@@ -222,7 +222,7 @@ if [ "$COMMAND" = "deploy" ]; then
   rm -rf "$TARGET/app"
   mkdir -p "$TARGET/app"
   git -C "$ROOT" archive --format=tar "$COMMIT" | tar -x -C "$TARGET/app"
-  ( cd "$TARGET/app" && npm ci --no-audit --no-fund )
+  ( cd "$TARGET/app" && npm_config_cache="$TARGET/.npm-cache" npm ci --no-audit --no-fund )
   cat > "$TARGET/deploy.env" <<ENV
 DEPLOY_FORMAT=1
 DEPLOY_DIR=$TARGET
