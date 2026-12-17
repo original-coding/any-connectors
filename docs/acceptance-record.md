@@ -9,7 +9,7 @@
 - 实现提交：`cf8fc1f`（最小运行时、Agent 接口、禅道 Provider、三页控制台）
 - 复核修复提交：`08589fe`（Token 持久轮换、跨文件系统恢复、Agent 接口收敛、MCP test、UI 修复）
 - 验收记录与 ticket 收口随当前分支最终文档提交；ticket 状态均已 `resolved`
-- 人工验收反馈修正：`7d3612a`、`4bd04d8` 及后续提交（最终确定本项目默认允许内网，沿用 OpenConnector 环境变量语义）
+- 人工验收反馈修正：`7d3612a`、`4bd04d8`、`56aa4ce`（最终确定本项目默认允许内网，沿用 OpenConnector 环境变量语义）
 
 ## 人工验收反馈修正
 
