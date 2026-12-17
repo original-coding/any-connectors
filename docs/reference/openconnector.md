@@ -8,7 +8,7 @@ OpenConnector Provider 是当前实施的基础参考。M01 必须记录实际�
 
 ## 1. 已观察到的实现
 
-本地运行 OpenConnector（官方镜像/源码）后确认：
+本地运行 OpenConnector（官方镜像/源码）后在调研时确认；以下数量为调研快照，实际以 M01 记录的版本为准：
 
 - 它提供 1,783 个 Provider 的目录与工具 Action；GitHub Provider 有上百个动作（一次观察为 147 个）；
 - Provider 以 TypeScript 源码组织，典型目录包含 `definition.ts`、`actions.ts`、`executors.ts` 与 provider-specific runtime/helper 文件；
@@ -22,7 +22,7 @@ OpenConnector Provider 是当前实施的基础参考。M01 必须记录实际�
 
 OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-connector`）：
 
-- 当前查到版本 1.12.0；支持 Node.js 22.23.4+/24.22.1+/26.12.1+ 或 Bun 1.4.4+；
+- 调研时查到版本 1.12.0（实际参考版本由 M01 固定）；支持 Node.js 22.23.4+/24.22.1+/26.12.1+ 或 Bun 1.4.4+；
 - 职责包括：Provider、授权、凭据与存储、Provider 目录、`/v1` 与 `/mcp` HTTP 边界；
 - 宿主负责 HTTP server、配置和进程生命周期；
 - API 包括 `createConnectorRuntime`、`customProviders`、`@oomol-lab/open-connector/provider` authoring helpers；
