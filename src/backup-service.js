@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, cp, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { strToU8, unzipSync, zipSync } from "fflate";
 
@@ -34,13 +33,12 @@ async function collectFiles(root) {
 }
 
 export class BackupService {
-  constructor({ config, settings, runtime, logger, packages, tokenRotated }) {
+  constructor({ config, settings, runtime, logger, packages }) {
     this.config = config;
     this.settings = settings;
     this.runtime = runtime;
     this.logger = logger;
     this.packages = packages;
-    this.tokenRotated = tokenRotated;
   }
 
   async backup() {
@@ -100,7 +98,8 @@ export class BackupService {
     for (const path of listed.keys()) {
       if (!files[`data/${path}`]) throw this.error(400, "invalid_backup", "备份内容不完整。");
     }
-    const staging = await mkdtemp(join(tmpdir(), "any-connectors-restore-"));
+    // Keep staging in the data directory so moves are on the same filesystem.
+    const staging = await mkdtemp(join(this.config.dataDir, ".restore-"));
     try {
       const dataRoot = join(staging, "data");
       await mkdir(dataRoot, { recursive: true, mode: 0o700 });
@@ -117,12 +116,12 @@ export class BackupService {
         for (const name of ["runtime", "packages"]) {
           await rm(join(this.config.dataDir, name), { recursive: true, force: true });
           const source = join(dataRoot, name);
-          try { await stat(source); await rename(source, join(this.config.dataDir, name)); } catch { /* absent in backup */ }
+          try { await stat(source); await this.move(source, join(this.config.dataDir, name)); } catch { /* absent in backup */ }
         }
         for (const name of ["settings.json", "master.key"]) {
           const source = join(dataRoot, name);
           await rm(join(this.config.dataDir, name), { force: true });
-          await rename(source, join(this.config.dataDir, name));
+          await this.move(source, join(this.config.dataDir, name));
           await chmod(join(this.config.dataDir, name), 0o600);
         }
         this.settings.reload();
@@ -136,7 +135,17 @@ export class BackupService {
     } finally {
       await rm(staging, { recursive: true, force: true });
     }
-    return { restored: true, files: listed.size, createdAt: manifest.createdAt };
+    return { restored: true, files: listed.size, createdAt: manifest.createdAt, token: this.settings.token() };
+  }
+
+  async move(source, target) {
+    try {
+      await rename(source, target);
+    } catch (error) {
+      if (error.code !== "EXDEV") throw error;
+      await cp(source, target, { recursive: true });
+      await rm(source, { recursive: true, force: true });
+    }
   }
 
   async rotateToken() {
@@ -155,7 +164,7 @@ export class BackupService {
     for (const name of ["runtime", "packages", "logs", "settings.json", "master.key"]) {
       await rm(join(this.config.dataDir, name), { recursive: true, force: true });
     }
-    this.settings.reload({ fresh: true });
+    this.settings.reload();
     await this.packages.ensureRoot();
     this.logger.clear();
     this.logger.addSecret(this.settings.token());

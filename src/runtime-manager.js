@@ -76,7 +76,7 @@ export class RuntimeManager {
   async request(path, { method = "GET", body, headers = {}, token = "admin" } = {}) {
     if (!this.runtime) throw new Error("Runtime is not ready.");
     const requestHeaders = new Headers(headers);
-    requestHeaders.set("authorization", `Bearer ${token === "runtime" ? this.settings.token() : this.settings.token()}`);
+    requestHeaders.set("authorization", `Bearer ${this.settings.token()}`);
     let payload;
     if (body !== undefined && !(body instanceof FormData) && !(body instanceof Uint8Array)) {
       requestHeaders.set("content-type", "application/json");

@@ -231,11 +231,6 @@ export function openApiDocument(config) {
         },
       },
       "/v1/actions/{actionId}": {
-        get: {
-          summary: "获取动作 schema 与元数据",
-          parameters: [{ name: "actionId", in: "path", required: true, schema: { type: "string" } }],
-          responses: { 200: { description: "动作定义" } },
-        },
         post: {
           summary: "执行动作",
           parameters: [{ name: "actionId", in: "path", required: true, schema: { type: "string" } }],

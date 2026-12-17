@@ -1,7 +1,3 @@
-import { randomUUID } from "node:crypto";
-import { getConnectorAssetDirectory } from "@oomol-lab/open-connector";
-import { access } from "node:fs/promises";
-import { join } from "node:path";
 
 function authLabel(auth) {
   return ({ no_auth: "无需凭据", api_key: "API Key / Token", oauth2: "OAuth", custom_credential: "自定义凭据" })[auth] || auth;
@@ -200,11 +196,6 @@ export class ConnectorService {
     return error;
   }
 
-  async setupAuth(service) {
-    const detail = await this.detail(service);
-    return detail.authMethods;
-  }
-
   async saveConnection(service, body) {
     if (!body || typeof body !== "object") throw this.httpError(400, "invalid_input", "请求体必须是 JSON 对象。");
     if (body.connectionName && body.connectionName !== "default") {
@@ -272,11 +263,6 @@ export class ConnectorService {
     }
   }
 
-  async actionList(service) {
-    const detail = await this.detail(service);
-    return detail.actions || [];
-  }
-
   async actionDetail(actionId) {
     if (!/^[a-z0-9][a-z0-9_-]{0,99}\.[A-Za-z0-9_]+$/.test(actionId)) throw this.httpError(404, "unknown_action", "动作不存在。");
     try { return await this.runtime.json(`/api/actions/${encodeURIComponent(actionId)}`); }
@@ -333,13 +319,13 @@ export class ConnectorService {
     }
   }
 
-  async syncMcpService(service) {
+  async syncMcpService(service, { test = false } = {}) {
     try {
       const result = await this.runtime.json(`/api/custom-mcp/${encodeURIComponent(service)}/sync`, { method: "POST", body: {} });
-      this.logger.info("mcp_service_synced", { service, actions: result.actions?.length || 0 });
-      return result;
+      this.logger.info(test ? "mcp_service_tested" : "mcp_service_synced", { service, actions: result.actions?.length || 0 });
+      return test ? { tested: true, syncError: result.syncError || null, actionCount: (result.actions || []).length, service: result.service } : result;
     } catch (error) {
-      throw this.upstreamError(error, "远端 MCP 工具同步失败");
+      throw this.upstreamError(error, test ? "远端 MCP 连接测试失败" : "远端 MCP 工具同步失败");
     }
   }
 

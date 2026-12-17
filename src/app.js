@@ -73,8 +73,6 @@ export class App {
     await this.runtime.close();
   }
 
-  token() { return this.settings.token(); }
-
   authorized(request) {
     const header = request.headers.get("authorization") || "";
     const match = /^Bearer\s+(.+)$/i.exec(header);
@@ -156,10 +154,6 @@ export class App {
     const action = /^\/v1\/actions\/([^/]+)$/.exec(pathname);
     if (action) {
       const actionId = decodeURIComponent(action[1]);
-      if (request.method === "GET") {
-        const detail = await this.connectors.actionDetail(actionId);
-        return json(envelope(detail));
-      }
       if (request.method === "POST") {
         let body;
         try { body = await request.json(); } catch { return envelopeError("invalid_input", "请求体必须是 JSON。", 400); }
@@ -199,6 +193,7 @@ export class App {
       if (method === "POST" && rest === "enable") return json(await this.connectors.enableConnector(service));
       if (method === "POST" && rest === "disable") return json(await this.connectors.disableConnector(service));
       if (method === "POST" && rest === "sync") return json(await this.connectors.syncMcpService(service));
+      if (method === "POST" && rest === "test") return json(await this.connectors.syncMcpService(service, { test: true }));
     }
     const action = /^\/api\/actions\/([^/]+)(?:\/(execute))?$/.exec(pathname);
     if (action) {

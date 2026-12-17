@@ -27,7 +27,7 @@ npm run token                     # 在另一个终端查看当前本地运行�
 | `ANY_CONNECTORS_HOST` | `127.0.0.1` | 只允许回环地址 |
 | `ANY_CONNECTORS_DATA_DIR` | `data/default` | 数据目录 |
 | `ANY_CONNECTORS_PUBLIC_ORIGIN` | `http://127.0.0.1:<port>` | OAuth 回调等的公开地址 |
-| `ANY_CONNECTORS_TOKEN` | 自动生成 | 首次启动用的运行时 Token；会写入设置文件 |
+| `ANY_CONNECTORS_TOKEN` | 自动生成 | 仅在尚无 `settings.json` 时作为初始运行时 Token；之后以设置文件为准，轮换后重启不会被环境变量覆盖 |
 
 开发示例：
 
@@ -85,14 +85,14 @@ curl -sS -X POST http://127.0.0.1:4310/api/packages/install \
 ```
 
 - 安装后在连接器详情中配置单连接；保存前 Provider 校验器会运行（禅道执行 `projects_list`），失败不会覆盖已有连接。
-- 远端 MCP：UI「添加远端 MCP」或 `POST /api/mcp-services`；支持 no-auth/headers/OAuth；连接后自动发现工具，后续可同步。
+- 远端 MCP：UI「添加远端 MCP」或 `POST /api/mcp-services`；支持 no-auth/headers/OAuth；连接后自动发现工具，后续可“测试并同步工具”（`POST /api/connectors/:service/test` / `sync`）。
 - 企业微信：安装 `wecom_mcp` 包后填写 MCP URL，或把企业微信 MCP 地址作为通用远端 MCP 添加。
 - 禁用包保留连接；卸载包删除包与对应本地连接；远端账号授权不自动撤销。
 
 ## 6. Agent 接入
 
 - MCP：`http://127.0.0.1:4310/mcp`，仅 4 个工具（`list_connectors`、`search_actions`、`get_action_guide`、`execute_action`）；无状态 POST JSON-RPC。
-- HTTP：`http://127.0.0.1:4310/v1`；等价能力由 `/v1/connectors`、`/v1/actions/search`、`/v1/actions/:id/guide`、`/v1/actions/:id` 提供。
+- HTTP：`http://127.0.0.1:4310/v1`；等价能力由 `/v1/connectors`、`/v1/actions/search`、`/v1/actions/:id/guide`、`/v1/actions/:id`（POST）提供。
 - OpenAPI：`http://127.0.0.1:4310/openapi.json`（或 `/v1/openapi.json`）。
 - 所有 Agent 与 `/api/*` 请求使用同一个 `Authorization: Bearer <token>`。
 - 示例：

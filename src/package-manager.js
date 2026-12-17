@@ -5,7 +5,7 @@ import {
 import { constants as fsConstants } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { unzipSync } from "fflate";
 import { getConnectorAssetDirectory } from "@oomol-lab/open-connector";
 
@@ -47,25 +47,28 @@ function validateManifest(manifest, directory) {
   }
   if (!SERVICE.test(manifest.service)) throw new Error("connector.json service must be a lowercase provider id.");
   if (typeof manifest.providerReference !== "string") throw new Error("connector.json providerReference must describe the upstream reference.");
-  const hasBuiltin = typeof manifest.builtinService === "string" && manifest.builtinService.length > 0;
-  if (!hasBuiltin) {
+  const hasBuiltin = manifest.builtinService !== undefined;
+  if (hasBuiltin) {
+    if (typeof manifest.builtinService !== "string" || !SERVICE.test(manifest.builtinService)) {
+      throw new Error("connector.json builtinService must be a lowercase provider id.");
+    }
+    if (manifest.entry !== undefined) throw new Error("A package must declare either builtinService or entry, not both.");
+  } else {
     if (typeof manifest.entry !== "string" || !manifest.entry.trim()) throw new Error("connector.json entry is required for a custom provider package.");
     const entry = resolve(directory, manifest.entry);
     const root = resolve(directory);
     if (!(entry === root || entry.startsWith(`${root}${sep}`))) throw new Error("connector.json entry escapes the package.");
-    if (manifest.builtinService) throw new Error("A package cannot be both built-in and custom.");
   }
   return manifest;
 }
 
 export class PackageManager {
-  constructor({ dataDir, logger, bundledDir, transport = "builtin" }) {
+  constructor({ dataDir, logger, bundledDir }) {
     this.root = join(dataDir, "packages");
     this.dataDir = dataDir;
     this.logger = logger;
     this.bundledDir = bundledDir;
-    this.transport = transport;
-    this.runtimeNodeModules = join(process.cwd(), "node_modules");
+    this.runtimeNodeModules = join(fileURLToPath(new URL("..", import.meta.url)), "node_modules");
   }
 
   installedDir(service) {
@@ -144,7 +147,7 @@ export class PackageManager {
     return provider;
   }
 
-  async installDirectory(sourceDirectory, { replace = true } = {}) {
+  async installDirectory(sourceDirectory) {
     await this.ensureRoot();
     const source = resolve(sourceDirectory);
     const manifestPath = join(source, MANIFEST);
@@ -156,7 +159,7 @@ export class PackageManager {
     }
     const destination = this.installedDir(manifest.service);
     const previously = await this.readInstalled(manifest.service);
-    if (previously && !replace) throw new Error("Provider package already installed.");
+    if (previously) this.logger.info("package_replaced", { service: manifest.service });
 
     const staging = await mkdtemp(join(this.root, ".install-"));
     try {
@@ -190,7 +193,9 @@ export class PackageManager {
     catch { throw new Error("Uploaded file is not a valid zip archive."); }
     const entries = Object.keys(files);
     for (const name of entries) {
-      if (name.startsWith("/") || name.split(/[\\/]/).includes("..")) throw new Error("Zip archive contains an unsafe path.");
+      if (name.startsWith("/") || name.startsWith("\\") || /^[A-Za-z]:/.test(name) || name.split(/[\\/]/).includes("..")) {
+        throw new Error("Zip archive contains an unsafe path.");
+      }
     }
     // Find the shallowest connector.json; a single wrapping directory is accepted.
     const manifests = entries.filter((name) => name.endsWith(`/${MANIFEST}`) || name === MANIFEST).sort((a, b) => a.split("/").length - b.split("/").length);
@@ -234,7 +239,7 @@ export class PackageManager {
 
   async loadEnabled() {
     const packages = await this.list();
-    const enabled = packages.filter((entry) => entry.enabled && !entry.builtinService && !entry.mcpService);
+    const enabled = packages.filter((entry) => entry.enabled && !entry.builtinService);
     const customProviders = [];
     for (const entry of enabled) {
       try {

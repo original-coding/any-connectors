@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { strToU8, unzipSync, zipSync } from "fflate";
+import { createApp } from "../src/app.js";
 import { makeApp, installBundled, installPath, saveConnection } from "./helpers.js";
 
 test("运行时 Token 轮换：旧 Token 失效，新 Token 生效", async () => {
@@ -17,6 +18,13 @@ test("运行时 Token 轮换：旧 Token 失效，新 Token 生效", async () =>
     assert.equal(fresh.response.status, 200);
     const again = await ctx.json("/api/agent/token", { token: rotated.data.token });
     assert.equal(again.data.token, rotated.data.token);
+    // A restart with the original startup env token must not undo a rotation.
+    await ctx.app.close();
+    const restarted = createApp(ctx.config);
+    await restarted.start();
+    try {
+      assert.equal(restarted.settings.token(), rotated.data.token);
+    } finally { await restarted.close(); }
   } finally { await ctx.cleanup(); }
 });
 

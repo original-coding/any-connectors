@@ -84,7 +84,7 @@ OpenAPI /openapi.json ───┘        │
 ### 3.7 Agent 接口
 
 - MCP 只暴露 `list_connectors`、`search_actions`、`get_action_guide`、`execute_action` 四个工具；无状态 POST JSON-RPC，支持 initialize/ping/tools list/tools call。
-- `/v1` 等价接口：`GET /v1/connectors`、`GET /v1/actions/search`、`GET /v1/actions/:id/guide`、`GET/POST /v1/actions/:id`。成功与错误沿用 OpenConnector 风格信封。
+- `/v1` 等价接口：`GET /v1/connectors`、`GET /v1/actions/search`、`GET /v1/actions/:id/guide`、`POST /v1/actions/:id`。成功与错误沿用 OpenConnector 风格信封。
 - 搜索只返回摘要（id/service/name/description/operationType/available），不返回 schema；schema 通过 guide/action detail 按需获取；执行走统一运行时路径，不暴露管理 API、连接名、凭据或 run 元数据。
 - OpenAPI 文档描述当前 Agent 接口与 4 元工具，入口 `/openapi.json` 与 `/v1/openapi.json`。
 

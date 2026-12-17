@@ -35,7 +35,7 @@ export class SettingsStore {
     }
     const settings = {
       formatVersion: 1,
-      runtimeToken: envToken || current.runtimeToken || newToken(),
+      runtimeToken: current.runtimeToken || envToken || newToken(),
       createdAt: current.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -57,12 +57,8 @@ export class SettingsStore {
     return this.settings.runtimeToken;
   }
 
-  reload({ fresh = false } = {}) {
-    if (fresh) {
-      this.settings = this.load(undefined);
-    } else {
-      this.settings = this.load(undefined);
-    }
+  reload() {
+    this.settings = this.load(undefined);
     return this.settings;
   }
 

@@ -108,6 +108,12 @@ test("通用远端 MCP：Headers 鉴权通过 OpenConnector 连接保存，同�
     detail = await ctx.json("/api/connectors/team_secret");
     assert.equal(detail.data.actions.some((action) => action.name === "echo"), true);
     assert.ok(detail.data.customMcp.syncError);
+    fake.control.failTools = false;
+    const tested = await ctx.json("/api/connectors/team_secret/test", { method: "POST", body: {} });
+    assert.equal(tested.response.status, 200, JSON.stringify(tested.data));
+    assert.equal(tested.data.tested, true);
+    assert.equal(tested.data.syncError, null);
+    assert.equal(tested.data.actionCount, 1);
     const logs = await ctx.json("/api/logs");
     assert.equal(JSON.stringify(logs.data).includes("secret-mcp-key"), false);
   } finally { await ctx.cleanup(); await fake.close(); }

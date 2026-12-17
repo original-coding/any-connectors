@@ -90,7 +90,7 @@ function confirmDialog({ title, message, confirmLabel = "确认", danger = false
       <h2>${esc(title)}</h2>
       <p class="modal-sub">${esc(message)}</p>
       ${requireText ? `<div class="field"><label for="confirm-text">输入 <code>${esc(requireText)}</code> 继续</label><input id="confirm-text" class="input" autocomplete="off"></div>` : ""}
-      <div class="modal-actions"><button class="button" data-cancel>取消</button><button class="button ${danger ? "danger" : "primary"}" data-ok disabled="${requireText ? "disabled" : ""}">${esc(confirmLabel)}</button></div>
+      <div class="modal-actions"><button class="button" data-cancel>取消</button><button class="button ${danger ? "danger" : "primary"}" data-ok ${requireText ? "disabled" : ""}>${esc(confirmLabel)}</button></div>
     `);
     const ok = $("[data-ok]", modal);
     if (requireText) {
@@ -283,7 +283,7 @@ function overviewHtml(detail) {
       <h3>远端 MCP 服务</h3>
       <p class="panel-sub">使用 OpenConnector 自定义 MCP 服务管理工具发现与调用；不会拉起本地 MCP 进程。</p>
       <dl class="kv"><dt>Endpoint</dt><dd>${esc(mcp.endpoint)}</dd><dt>传输</dt><dd>${esc(mcp.transport)}</dd><dt>上次同步</dt><dd>${esc(formatTime(mcp.syncedAt) || "尚未同步")}</dd>${mcp.syncError ? `<dt>同步错误</dt><dd><span class="badge red">需处理</span> ${esc(mcp.syncError)}</dd>` : ""}</dl>
-      <div class="row mt"><button class="button" id="sync-mcp">同步工具</button></div>
+      <div class="row mt"><button class="button" id="sync-mcp">测试并同步工具</button></div>
     </div>` : ""}
     ${pkg ? `<div class="panel">
       <h3>Provider 包</h3>
@@ -311,7 +311,14 @@ function bindOverview(detail) {
     if (!ok) return;
     await runSimple(`/api/connectors/${encodeURIComponent(detail.service)}/connection`, "删除连接", "DELETE");
   });
-  $("#sync-mcp")?.addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(detail.service)}/sync`, "同步工具"));
+  $("#sync-mcp")?.addEventListener("click", async () => {
+    try {
+      const result = await api(`/api/connectors/${encodeURIComponent(detail.service)}/test`, { method: "POST", body: {} });
+      if (result.syncError) toast(`连接测试失败：${result.syncError}`, "error");
+      else toast(`连接测试通过，发现 ${result.actionCount || 0} 个工具。`, "ok");
+      await renderDetail();
+    } catch (error) { toast(error.message, "error"); }
+  });
   renderConnectionForm(detail);
 }
 
@@ -588,8 +595,8 @@ async function openPackageModal() {
 async function openConnectorAfterInstall(service) {
   state.service = service;
   state.detailTab = "overview";
-  location.hash = `#/connectors/${encodeURIComponent(service)}`;
-  if (location.hash === `#/connectors/${encodeURIComponent(service)}`) await route();
+  history.replaceState(null, "", `#/connectors/${encodeURIComponent(service)}`);
+  await route();
 }
 
 async function openAddMcpModal() {
@@ -753,10 +760,9 @@ async function restoreBackup(file) {
   const form = new FormData();
   form.append("file", file);
   try {
-    await api("/api/restore", { method: "POST", formData: form });
-    toast("恢复成功。Token 可能已改变，请重新进入。", "ok");
-    const current = await api("/api/agent/token").catch(() => null);
-    if (current?.token) { state.token = current.token; localStorage.setItem(TOKEN_KEY, current.token); }
+    const result = await api("/api/restore", { method: "POST", formData: form });
+    toast("恢复成功。", "ok");
+    if (result.token) { state.token = result.token; state.tokenValue = result.token; localStorage.setItem(TOKEN_KEY, result.token); }
     await renderSettings();
   } catch (error) { toast(error.message, "error"); }
 }
@@ -782,7 +788,7 @@ $("#login-form").addEventListener("submit", async (event) => {
     localStorage.setItem(TOKEN_KEY, token);
     state.service = undefined;
     showApp();
-    if (!location.hash) location.hash = "#/connectors";
+    if (!location.hash) history.replaceState(null, "", "#/connectors");
     await route();
   } catch {
     state.token = "";
@@ -802,7 +808,7 @@ window.addEventListener("hashchange", () => { if (state.token) route(); });
   try {
     await api("/api/status");
     showApp();
-    if (!location.hash) location.hash = "#/connectors";
+    if (!location.hash) history.replaceState(null, "", "#/connectors");
     await route();
   } catch {
     showLogin();

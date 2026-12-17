@@ -4,7 +4,7 @@ export function loadConfig(env = process.env) {
   const port = Number(env.ANY_CONNECTORS_PORT ?? 4310);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("ANY_CONNECTORS_PORT must be a valid TCP port.");
   const host = env.ANY_CONNECTORS_HOST ?? "127.0.0.1";
-  if (!["127.0.0.1", "::1", "localhost"].includes(host)) {
+  if (!["127.0.0.1", "::1"].includes(host)) {
     throw new Error("Any Connectors only listens on a loopback address.");
   }
   const dataDir = resolve(env.ANY_CONNECTORS_DATA_DIR ?? "data/default");
