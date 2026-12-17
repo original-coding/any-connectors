@@ -20,3 +20,4 @@
 | D14 | 独立本地验收环境 | Accepted | 开发与验收使用独立端口、数据目录/卷、项目名；验收从干净状态开始，不删除开发数据 |
 | D15 | 当前版本只保留最新设计与代码 | Accepted | 删除旧 Go 实现、旧契约、旧 ticket 与历史设计；不写兼容层；从新的目标起点重新开始 |
 | D16 | Phase 0 先验证 Provider 运行时与打包 | Accepted | Node/Bun 选择、官方 headless runtime 按需构建/抽取 Provider 核心、Provider 包入口/动态加载、体积与内存均在 Phase 0 以实测确定后再固化 |
+| D17 | OpenConnector Provider 实现是实施基础参考 | Accepted | 任何 Provider/鉴权/MCP/动作/执行器实现先检查并复用 OpenConnector 现有 Provider；禅道等无现成 Provider 的实现以其 REST/MCP Provider 包为模板；不建立不兼容 Provider 框架；每个 Provider/包记录参考版本、来源与偏差；相关变化需同步设计/测试/文档 |

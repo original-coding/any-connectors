@@ -37,6 +37,7 @@
 
 ## 技术方向
 
+- **实施首位原则：以 OpenConnector Provider 实现为基础参考**——已有 Provider 直接复用；没有的（禅道）以其 REST Provider 包为模板；不另建不兼容的 Provider 框架；每个 Provider 变更记录参考来源与偏差。
 - 运行时：Node.js（22.23.4+/24.22.1+/26.12.1+）或 Bun（1.4.4+），最终发行形态由 Phase 0 的体积和加载验证决定；**不再使用 Go**。
 - Provider 基座：OpenConnector headless runtime 的 Provider 能力与 provider-facing API；不把 Provider 迁移到旧格式。
 - Provider 包：OpenConnector 兼容 Provider 模块 + 最小包装元数据；默认构建不包含全部 1,783 个 Provider，只包含/加载需要的 Provider 与依赖。

@@ -7,11 +7,11 @@
 
 ## 目标
 
-以 OpenConnector REST Provider 包实现禅道 21.7.9 只读接入；直接调用禅道 REST，不依赖任何 MCP 服务、本地进程或 `zentao-mcp`。
+**以 OpenConnector 现有 REST Provider 包为模板。** 以 OpenConnector REST Provider 包实现禅道 21.7.9 只读接入；直接调用禅道 REST，不依赖任何 MCP 服务、本地进程或 `zentao-mcp`。
 
 ## 交付物
 
-1. OpenConnector 兼容 Provider 包 `zentao`：
+1. OpenConnector 兼容 Provider 包 `zentao`（记录参考的 OpenConnector REST Provider 模板/版本与偏差）：
    - `definition`/`actions`/`executors`（及必要 helper）；
    - 自定义凭据：禅道 URL + 手动 token；token secret、不回显；
    - 只读动作：`projects_list`、`project_get`、`project_executions_list`、`execution_tasks_list`、`task_get`、`users_list`、`project_team_workhour`、`execution_get`、`task_detail`、`task_effort_list`；

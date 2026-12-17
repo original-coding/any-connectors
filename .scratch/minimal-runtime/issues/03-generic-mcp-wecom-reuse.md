@@ -7,7 +7,7 @@
 
 ## 目标
 
-复用 OpenConnector 已有能力接入：
+**以 OpenConnector 的 `wecom_mcp`、MCP Provider 与自定义 MCP 服务实现为基准。** 复用其已有能力接入：
 
 - 通用远端 MCP：OpenConnector 自定义 MCP 服务或对应 MCP Provider；
 - 企业微信：`wecom_mcp` 或自定义 MCP 服务。

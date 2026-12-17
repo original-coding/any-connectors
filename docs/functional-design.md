@@ -1,5 +1,7 @@
 # 功能设计
 
+> **实施基础原则：以 OpenConnector 的 Provider 实现为基准。** 已有 Provider 直接复用；禅道以 OpenConnector REST Provider 包为模板；不引入不兼容的 Provider 框架与格式。
+>
 > 本文件是当前产品行为基线。实现范围以本文件与 [decisions.md](decisions.md) 为准；架构和实现细节见 [technical-design.md](technical-design.md)。
 
 ## 1. 定位

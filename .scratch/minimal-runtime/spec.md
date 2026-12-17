@@ -3,6 +3,10 @@
 > 当前起点：旧实现、旧契约、旧 ticket 与历史均已删除；本计划只针对新版目标。
 > 基线文档：[README.md](../../README.md)、[AGENTS.md](../../AGENTS.md)、[功能设计](../../docs/functional-design.md)、[技术设计](../../docs/technical-design.md)、[决策记录](../../docs/decisions.md)、[Provider 包规范](../../docs/connector-packages.md)。
 
+## 首要原则
+
+**以 OpenConnector 的 Provider 实现作为实施基础参考。** 每个任务中涉及 Provider、鉴权、MCP、动作或执行器的部分，都必须先检查 OpenConnector 现有实现：已有则直接复用；没有的（禅道）以其现有 REST/MCP Provider 包为模板，不建立不兼容的 Provider 框架；任何 Provider/包必须记录参考的 OpenConnector 版本/来源与偏差。该原则优先于本计划中的其他实现选择。
+
 ## 目标
 
 以最小功能、最小依赖和最小体积，基于 OpenConnector 的 Provider 运行时重建本地单用户连接器网关：
@@ -40,6 +44,8 @@
 执行顺序：先完成 M01，再 M02；M03–M06 在 M02 完成后可并行（写作用域不冲突时）；M07 之后才能完成最终 UI；M08/M09 收口。当前只有 M01 可立即开始。
 
 ## 全局约束
+
+- **Provider 参考优先**：先查 OpenConnector Provider 实现并记录参考版本/来源；没有现成实现时复用其包结构/helpers；不得自建不兼容 Provider 框架。
 
 - 所有 ticket 遵守 [AGENTS.md](../../AGENTS.md) 的不变量：不引入 Go、本地 stdio、命名连接、多用户/托管、策略/多 scope、在线市场、审计/runs、触发器/CLI/SDK/完整 OpenConnector 控制台。
 - Provider 代码不得为接入而改写；需要的适配放在包入口/控制面。改动 provider-facing API 必须先更新决策与设计。

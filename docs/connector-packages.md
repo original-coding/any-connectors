@@ -1,5 +1,7 @@
 # Provider 包规范
 
+> **首要原则：以 OpenConnector 现有 Provider 实现为基础参考。** 已有 Provider 直接复用；自定义 Provider 以其 REST/MCP Provider 包为模板，不建立不兼容的 Provider 框架。
+>
 > 当前实现标准：**不再使用旧的 JSON manifest / E1 执行器格式**。Provider 包以 OpenConnector 兼容 Provider 模块为主体，直接复用其 Provider-facing API 与执行器；本项目只增加最小的本地包装元数据与加载规则。
 
 ## 1. 包形态
@@ -13,6 +15,7 @@
   - `version`：包版本；
   - `entry`：加载入口，返回 OpenConnector 的 Provider 定义/执行器（或 `CustomProvider`）；
   - `source`：来源说明（人工分发时填写）；
+  - `providerReference`：参考的 OpenConnector Provider/版本/commit/文件，以及任何偏差；禅道记录参考的 REST Provider 模板；
   - `license`：许可证标识与 NOTICE（如适用）。
 - 包不包含：旧的 JSON actions/executor、E1 规则、本地 stdio 命令、触发器运行代码（当前范围不支持触发器）、运行时 Token scope/策略。
 

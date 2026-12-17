@@ -2,6 +2,10 @@
 
 > 当前架构目标。Phase 0 验证前，标注“待验证”的条目不是已实现事实；验证结果回写本文件。
 
+## 0. 实施基础原则
+
+**OpenConnector 的 Provider 实现是当前架构与实现的基础参考。** 所有 Provider/鉴权/MCP/动作/执行器相关工作先检查 OpenConnector 现有实现；有则直接复用，无则以其现有 REST/MCP Provider 包为模板。不得建立不兼容的第二套 Provider 框架；Provider/包需记录参考的 OpenConnector 版本、来源与偏差（见 M01）。
+
 ## 1. 架构目标
 
 - 删除 Go 网关与旧资源包/E1 执行器；以一个 Node.js/Bun 应用为唯一进程。

@@ -2,6 +2,10 @@
 
 > 本文记录当前可参考的 OpenConnector 实现事实；实际接入方向以 [functional-design.md](../functional-design.md)、[technical-design.md](../technical-design.md) 与 [decisions.md](../decisions.md) 为准。
 
+## 0. 参考基准
+
+OpenConnector Provider 是当前实施的基础参考。M01 必须记录实际参考的 OpenConnector 版本（npm 包版本、GitHub commit/tag 或镜像 digest）、使用的 Provider 源文件/模板与任何偏差；未记录的版本升级不得静默改变 Provider 行为。
+
 ## 1. 已观察到的实现
 
 本地运行 OpenConnector（官方镜像/源码）后确认：

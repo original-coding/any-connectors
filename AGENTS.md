@@ -3,6 +3,16 @@
 > 项目入口：[README.md](README.md)；产品行为基线：[docs/functional-design.md](docs/functional-design.md)；架构基线：[docs/technical-design.md](docs/technical-design.md)；当前决策：[docs/decisions.md](docs/decisions.md)。
 > 当前处于新架构起点：旧 Go 实现、旧资源包/契约、旧 ticket 与历史设计已删除，产品代码尚未开始。
 
+## 首要原则
+
+**以 OpenConnector 的 Provider 实现作为实施基础参考。** 任何 Provider、鉴权、MCP、动作或执行器相关设计与实现，先检查 OpenConnector 现有实现并以其为基准：
+
+- OpenConnector 已有的 Provider 直接复用，不改写、不迁移到旧格式；
+- 需要自定义的 Provider（禅道）以 OpenConnector 现有 REST Provider 包（definition/actions/executors/provider-facing helpers）为模板，不自建另一套 Provider 框架；
+- 不引入与 OpenConnector Provider 格式、执行语义或 provider-facing API 不兼容的实现；
+- 每个 Provider 变更记录参考的 OpenConnector 版本/来源与任何偏差；
+- 只有 OpenConnector 没有相应能力且经过明确决策时，才通过薄适配或新 Provider 实现。
+
 ## 不变量
 
 1. **本地单用户**：只在本机回环使用；不引入远程访问、多客户端、多用户、多租户、托管服务。一个本地运行时 Token。
