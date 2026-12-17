@@ -13,7 +13,6 @@
 
 - 官方 `zentao-cli` 0.5.x 最低要求开源版 **22.0**；对 21.7.9 会因版本检查失败返回 `E2010`，数据操作不可用。
 - 官方新版禅道 MCP 随 `zentao-cli` 提供，同样受 22.0/22.5+ 门槛限制。
-- 旧版 `zentao-mcp` 1.0.3 虽标称支持 21.7.8+，但已停止维护；只覆盖 v2 基础读，缺项目/执行成员和工时日志，且筛选参数按 22.x 写，与 21.7.9 不一致。
 - 不升级禅道、不使用现成 CLI/MCP，因此本项目 ZenTao REST Provider 直接调用 21.7.9 的 REST：**v2 为主 + v1 补成员/逐人 team/工时日志**。
 
 ### 1.2 选定接口
@@ -662,6 +661,5 @@
 - v1 任务工时日志：<https://www.zentao.net/book/api/1199.html>
 - v1 用户：<https://www.zentao.net/book/api/666.html>
 - `zentao-cli` 版本要求（说明为什么不用）：<https://github.com/easysoft/zentao-cli>
-- 旧版 `zentao-mcp`（说明为什么不作为主路径）：<https://www.zentao.net/book/zentaopms/mcp-2536.html>
 
 > 本文档与上述官方文档冲突时，以真实目标站点 21.7.9 的响应为准；请记录差异并回改本文。

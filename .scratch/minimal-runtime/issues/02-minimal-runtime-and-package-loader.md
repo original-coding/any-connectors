@@ -3,7 +3,7 @@
 > Status: ready-for-agent
 > Slice: Phase 1
 > Blocked by: M01
-> Write scope: 按 M01 确定的源码目录、测试目录与包/构建清单；`docs/technical-design.md`、`docs/runbook.md`（命令与实现同步）；不写 UI（M07）。
+> Write scope: 按 M01 确定的源码目录、测试目录与包/构建清单；`docs/technical-design.md`、`docs/runbook.md`、`docs/roadmap.md`、`README.md`、`AGENTS.md`、`docs/acceptance-record.md` 中由实现改变的命令/当前状态；不写 UI（M07）。
 
 ## 目标
 
@@ -27,7 +27,7 @@
    - 单连接约束、凭据不回显、错误脱敏；
    - 默认构建不包含全量 Provider；
    - 明确不存在：策略/Token scope/命名连接/多用户/审计/本地 stdio。
-7. 回写技术设计/运行手册中的实际实现结构、构建与开发命令（只需覆盖本阶段已有命令）。
+7. 回写技术设计/运行手册中的实际实现结构、构建与开发命令（只需覆盖本阶段已有命令），并同步入口文档的当前状态。
 
 ## 验收
 
@@ -36,7 +36,7 @@
 - 一个 Provider 只有一份连接配置；失败的候选测试不覆盖已保存配置；
 - 凭据不出现在日志/错误/测试输出；
 - 默认构建不包含全部 Provider，且有体积/依赖记录；
-- 测试与文档同步。
+- 测试与文档同步；入口文档的当前状态与命令已更新，无过期占位描述。
 
 ## 备注
 

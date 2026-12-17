@@ -8,7 +8,7 @@
 
 ## 1. 架构目标
 
-- 删除 Go 网关与旧资源包/E1 执行器；以一个 Node.js/Bun 应用为唯一进程。
+- 使用一个 Node.js/Bun 应用作为唯一进程；Provider 使用 OpenConnector 兼容格式与执行器。
 - 以 OpenConnector 的 Provider 运行时为执行基础，直接复用其 Provider 定义、执行器、凭据/OAuth 与 MCP 能力。
 - 只实现最小控制面：本地单用户、单运行时 Token、单连接、Provider 包管理、UI、设置/备份/日志、Agent 接口。
 - 默认不打包全部 1,783 个 Provider；按需构建/加载 Provider 及其依赖，控制依赖与体积。
@@ -17,7 +17,7 @@
 
 - 候选：Node.js 22.23.4+/24.22.1+/26.12.1+，或 Bun 1.4.4+。
 - 使用 OpenConnector headless runtime 的 Provider 能力；如果官方按需构建仍带入不需要的功能/依赖，则抽取其 Provider 运行时核心，但必须保持 provider-facing API 兼容。
-- **禁止恢复 Go**、旧 Go 二进制、旧资源包或本地 stdio 运行时。
+- 运行时不使用 Go、本地 stdio 或其他非 OpenConnector Provider 格式。
 - 最终选择、发行形态（运行时 + 依赖 / 单文件）以及裁剪方式在 Phase 0 以体积、启动内存、动态加载能力和跨平台可行性为证据确定。
 
 ## 3. 组件
@@ -114,7 +114,7 @@ OpenConnector Provider 运行时（provider-facing API）
 - 开发与验收必须有独立端口、数据目录/卷、项目名；验收默认从干净状态开始，不删除开发数据。
 - 产品运行不依赖 Go、Python、外部数据库；Node/Bun 运行时由发行形态决定是外部依赖还是随包提供。
 - 具体启动、构建、测试、隔离验收命令在 Phase 1 固化到 [runbook.md](runbook.md)。
-- 验收记录只记录当前架构阶段的结果，不保留历史实现记录。
+- 验收记录只记录当前架构阶段的结果。
 
 ## 8. 测试策略
 

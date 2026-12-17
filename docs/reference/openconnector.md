@@ -10,7 +10,7 @@ OpenConnector Provider 是当前实施的基础参考。M01 必须记录实际�
 
 本地运行 OpenConnector（官方镜像/源码）后确认：
 
-- 它提供 1,783 个 Provider 的目录与工具 Action；GitHub Provider 有 142+ 动作；
+- 它提供 1,783 个 Provider 的目录与工具 Action；GitHub Provider 有上百个动作（一次观察为 147 个）；
 - Provider 以 TypeScript 源码组织，典型目录包含 `definition.ts`、`actions.ts`、`executors.ts` 与 provider-specific runtime/helper 文件；
 - Provider 执行器直接依赖 OpenConnector 的 provider-facing API（`ProviderDefinition`、`ActionDefinition`、execution context、fetcher、凭据/OAuth、ProviderRequestError 等）；
 - Provider 目录中包含大量 `*_mcp` Provider（约 31 个），包括 `wecom_mcp`；
