@@ -1,0 +1,100 @@
+# 功能设计
+
+> 本文件是当前产品行为基线。实现范围以本文件与 [decisions.md](decisions.md) 为准；架构和实现细节见 [technical-design.md](technical-design.md)。
+
+## 1. 定位
+
+Any Connectors 是本地单用户连接器网关：用户把外部系统的 Provider 接入本机，网关保存凭据、发现动作，Agent 通过本地 MCP 入口按需搜索与执行。目标是**用最少功能、最小依赖和体积**满足接入需要。
+
+## 2. 范围
+
+| 保留 | 不做 |
+| --- | --- |
+| 本地单用户、本地回环、单运行时 Token | 远程访问、多客户端、多用户、多租户、托管服务 |
+| OpenConnector Provider / MCP Provider / 自定义远端 MCP 的复用 | 本地 stdio MCP、本地 MCP 进程、Go 网关 |
+| 单连接配置/凭据 | 命名连接、多账号、多实例切换 |
+| 人工分发 Provider 包、按需加载/裁剪 | 在线市场、远程目录、OOMOL Key、托管 OAuth |
+| Provider 必需 OAuth 协议 scope | 运行时 Token 多 scope/授权分层、动作策略、JWT、PostgreSQL |
+| 4 个 Agent 元工具、本地 HTTP `/v1`、OpenAPI | 审计、runs/回放、触发器、CLI/SDK、完整 OpenConnector 控制台 |
+| 三页原生控制台、设置/备份/日志 | OpenAPI 模板、自定义接入 UI、响应映射/自定义脚本 |
+
+## 3. 概念
+
+- **Provider**：可执行外部动作的服务。当前复用 OpenConnector 的 Provider 定义与执行器；禅道由本项目提供 REST Provider 包。
+- **连接器 / Connection**：一个 Provider 在本机的接入配置。一个连接器只有一份配置/凭据，不提供命名连接。
+- **Action**：Provider 暴露的动作，按 `service.action` 命名、带输入/输出 schema 与读写提示。
+- **Provider 包**：人工分发的 Provider 代码与元数据，按需安装、启用、禁用或卸载。
+- **运行时 Token**：Agent 调用 `/mcp` 与 `/v1` 的单一本地 Bearer token。
+- **Agent**：通过 MCP 4 个发现式元工具访问连接器与动作的外部客户端。
+
+## 4. Provider 与接入
+
+### 4.1 复用 OpenConnector
+
+- OpenConnector 内置的 REST Provider（如 GitHub）和 MCP Provider（如 `wecom_mcp`）直接复用，不迁移为其他格式。
+- **通用远端 MCP**：使用 OpenConnector 自定义 MCP 服务或对应 MCP Provider，不另写通用 MCP 客户端。
+- **企业微信**：使用 OpenConnector `wecom_mcp` 或自定义 MCP 服务；MCP 执行由 OpenConnector 运行时负责。
+- 企业微信的二维码/深链引导、到期提示、双 upstream、直接工具名等增强不在最小版本中默认实现；如确需，只允许作为控制面/UI 的薄包装补充，不改 MCP 执行代码。
+
+### 4.2 禅道
+
+- 本项目提供 OpenConnector REST Provider 包 `zentao`，直接调用禅道 21.7.9 REST API，不依赖额外 MCP 服务、本地进程或 `zentao-mcp`。
+- 鉴权：禅道 URL + 手动 token；token 为凭据，不回显、不写日志。
+- 动作只读，沿用 [禅道接口参考](reference/zentao/api/zentao-21.7.9-read-only.md) 中已选定的接口子集：
+  `projects_list`、`project_get`、`project_executions_list`、`execution_tasks_list`、`task_get`、`users_list`、`project_team_workhour`、`execution_get`、`task_detail`、`task_effort_list`。
+- 真实禅道 21.7.9 验证通过前，相关验收标记为未验证。
+
+### 4.3 Provider 包
+
+- 资源包人工分发；不做在线获取或自动更新。
+- 包内使用 OpenConnector 兼容 Provider 模块，保留其 Provider-facing API 与执行器语义。
+- 默认构建不包含全部 Provider；只构建/加载已需要的 Provider 及其依赖。
+- 包的安装、更新、禁用、卸载由本地控制面管理；凭据语义遵循 OpenConnector Provider 的 auth 定义。
+
+## 5. Agent 接口
+
+- MCP 入口固定暴露 4 个发现式元工具：`list_connectors`、`search_actions`、`get_action_guide`、`execute_action`。
+- 搜索返回摘要，schema 按需获取；不把所有 Action 灌入 Agent 上下文。
+- 等价的本地 HTTP API `/v1` 与运行时 OpenAPI；非 MCP 客户端可使用本地运行时 Token。
+- 单一运行时 Token 拥有本地全部可用动作权限；不做运行时 scope、连接/动作授权或 allow/block。
+- Provider 自身的 OAuth scope/授权要求保留，否则 OAuth Provider 无法连接。
+
+## 6. 控制台
+
+三个一级页，原生 HTML/CSS/JS，采用 OpenConnector 的视觉语言（浅色、侧栏、卡片、状态徽章、计数筛选、Underline tabs、模态框、代码块与复制）：
+
+1. **连接器**：已安装 Provider 的搜索、带计数状态筛选、卡片/列表、接入与详情；Provider 配置、连接、测试、启用/禁用、动作浏览与调试、Provider 包管理。
+2. **Agent 接入**：本地 MCP/HTTP 地址、运行时 Token 状态与轮换、MCP 配置片段、OpenAPI 入口。
+3. **设置**：本地接入、数据/备份恢复/重置、最小运行日志与关于信息。
+
+不展示在线市场、策略/授权、审计/runs、触发器、CLI/SDK、完整 OpenConnector 页面或未使用的 OpenConnector 功能。
+
+## 7. 生命周期
+
+- Provider 包安装 → 配置/连接 → 测试 → 保存并启用 → 动作发现/执行 → 禁用/卸载。
+- 配置保存前必须通过测试（或明确的只读可用性验证）；测试失败不保存候选凭据。
+- 仅保存一份连接配置；不提供连接名、账号切换或多连接管理。
+- 失败时保留上次成功的配置/动作缓存，并展示可诊断但脱敏的错误。
+- 动作调用直接执行；不做策略拦截、审计记录或可回放运行库。
+
+## 8. 数据与安全
+
+- 仅监听本地回环；运行时 Token 与管理访问保护本机控制面。
+- Provider 凭据按 OpenConnector Provider 运行时的最小存储/加密能力保存；日志与错误不出现凭据或请求/响应正文。
+- 本地主密钥/加密数据需可备份、恢复和重置；具体文件布局在技术设计中定义。
+- 只保留最小脱敏运行日志；不建立审计库、不保存 runs 历史。
+
+## 9. 验收要求
+
+- 每个阶段必须通过可复现的测试/验收，并在 [acceptance-record.md](acceptance-record.md) 记录命令、环境、结果、证据与未验证项。
+- 开发环境与验收环境必须隔离（独立端口、数据目录/卷、项目名），不互相覆盖数据。
+- 真实禅道实例的验证必须在具备环境后另行执行，未执行时明确标记。
+- 体积/依赖变化必须记录；默认构建不得带入全部 OpenConnector Provider 生态。
+
+## 10. 当前待验证问题
+
+- 运行时最终选择与发行形态：Node.js / Bun，以及单文件还是运行时加依赖。
+- 最小 Provider 核心来源：官方 headless runtime 的按需构建，还是抽取 Provider 运行时核心。
+- Provider 包的确切入口、加载方式与版本/来源元数据。
+- 4 元工具 facade 如何最小化适配 OpenConnector 运行时。
+- 企业微信 A 类 UI 增强是否保留（默认不实现核心执行之外的增强）。

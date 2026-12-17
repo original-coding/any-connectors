@@ -1,0 +1,30 @@
+# dependencies / build outputs
+node_modules/
+dist/
+build/
+bin/
+coverage/
+*.tsbuildinfo
+*.log
+*.exe
+
+# local runtime data and acceptance env
+/data/
+/tmp/
+*.local.json
+/tmp/*.env
+
+# secrets
+.env
+.env.*
+!.env.example
+
+# local agent tooling/worktrees (not part of the repo)
+/.tools/
+/.worktrees/
+
+# editors / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
