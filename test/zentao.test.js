@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { loadConfig } from "../src/config.js";
 import { makeApp, installPath, lanAddress, saveConnection } from "./helpers.js";
 
 async function fakeZentao() {
@@ -119,14 +120,17 @@ test("禅道 Provider 包：只读动作集合、假 REST、凭据不回显", as
   } finally { await ctx.cleanup(); await fake.close(); }
 });
 
-test("默认 Provider 网络策略只允许公网；显式开关才允许内网", async (t) => {
+test("Provider 网络默认允许内网；OpenConnector 环境变量显式关闭时拒绝", async (t) => {
+  const defaults = loadConfig({});
+  assert.equal(defaults.allowPrivateNetwork, true);
+  const disabled = loadConfig({ OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK: "false" });
+  assert.equal(disabled.allowPrivateNetwork, false);
+
   const fake = await fakeZentao();
   if (!fake) { t.skip("没有可用于假 REST 服务的非回环 IPv4 地址。"); return; }
   const ctx = await makeApp({ allowPrivateNetwork: false });
   try {
     await installPath(ctx.app, ctx.request, "packages/zentao");
-    const settings = await ctx.json("/api/settings");
-    assert.equal(settings.data.allowPrivateNetwork, false);
     const rejected = await saveConnection(ctx.request, "zentao", {
       authType: "custom_credential",
       values: { baseUrl: fake.baseUrl, token: "valid-zentao-token" },

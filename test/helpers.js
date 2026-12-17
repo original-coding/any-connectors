@@ -15,6 +15,7 @@ export async function makeApp(overrides = {}) {
     publicOrigin: "http://127.0.0.1:4521",
     runtimeToken: TOKEN,
     allowPrivateNetwork: true,
+    trustedHosts: [],
     version: "0.1.0",
     openConnectorVersion: "1.12.1",
     maxBodyBytes: 64 * 1024 * 1024,

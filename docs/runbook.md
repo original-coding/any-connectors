@@ -28,7 +28,8 @@ npm run token                     # 在另一个终端查看当前本地运行�
 | `ANY_CONNECTORS_DATA_DIR` | `data/default` | 数据目录 |
 | `ANY_CONNECTORS_PUBLIC_ORIGIN` | `http://127.0.0.1:<port>` | OAuth 回调等的公开地址 |
 | `ANY_CONNECTORS_TOKEN` | 自动生成 | 仅在尚无 `settings.json` 时作为初始运行时 Token；之后以设置文件为准，轮换后重启不会被环境变量覆盖 |
-| `ANY_CONNECTORS_ALLOW_PRIVATE_NETWORK` | `0` | 设为 `1` 才允许 Provider 访问 RFC1918/内网地址；默认仅公网，回环/链路本地/云元数据始终阻止 |
+| `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK` | 本项目默认开启 | 未设置时允许 Provider 访问 RFC1918/内网地址；显式设为非真值（如 `false`）关闭。回环/链路本地/云元数据始终阻止 |
+| `OOMOL_CONNECT_EGRESS_TRUSTED_HOSTS` | 未设置 | 使用 OpenConnector 原语义：逗号分隔的可信主机名，用于企业 VPN 映射到私有/基准地址的 DNS 解析；不改变回环/元数据阻止 |
 
 开发示例：
 
@@ -52,7 +53,7 @@ ANY_CONNECTORS_PORT=4410 ANY_CONNECTORS_DATA_DIR=data/dev npm run token
 
 - 备份文件包含运行时数据库、Provider 包、设置和主密钥，等同于本机全部凭据；不要放入仓库或共享目录。
 - 日志只记录事件、服务/动作、错误码与脱敏字段；不记录请求/响应正文、凭据或 runs。
-- 服务只监听回环。Provider 网络默认仅公网；如需访问内网，显式设置 `ANY_CONNECTORS_ALLOW_PRIVATE_NETWORK=1` 并重启。即使开启，回环/链路本地/云元数据地址仍会被 OpenConnector 拒绝；禅道等内网服务请使用内网地址或主机名，而不是 `127.0.0.1`。
+- 服务只监听回环。本项目默认允许 Provider 访问内网；如需关闭，设置 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 并重启。回环/链路本地/云元数据地址始终会被 OpenConnector 拒绝；禅道等内网服务请使用内网地址或主机名，而不是 `127.0.0.1`。
 
 ## 4. 备份、恢复、重置与 Token 轮换
 
@@ -124,6 +125,6 @@ npm run test:ui                           # 可选：无头 Chrome UI 检查（�
 - 启动失败：确认 Node 版本、端口是否被占用、数据目录是否可写；查看 `logs/app.log`（脱敏）。
 - 401：运行 `npm run token` 重新获取 Token；Token 轮换后旧值立即失效。
 - 连接保存失败：检查 Provider 的 URL/Token/权限；禅道可先直接验证 `projects_list` 所需 REST 权限；错误只显示脱敏状态。
-- 禅道/内网 MCP 连接失败：确认服务监听在内网地址/主机名而非回环，并设置 `ANY_CONNECTORS_ALLOW_PRIVATE_NETWORK=1`；OpenConnector 仍会阻止 `127.0.0.1`。企业微信内置 `wecom_mcp` 的校验器不接受私有/回环地址，内网测试请改用自定义 MCP 服务。
+- 禅道/内网 MCP 连接失败：确认服务监听在内网地址/主机名而非回环，并设置 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=true`；OpenConnector 仍会阻止 `127.0.0.1`。企业微信内置 `wecom_mcp` 的校验器不接受私有/回环地址，内网测试请改用自定义 MCP 服务。
 - 内置 Provider 不可安装：默认构建只保留 GitHub、Hacker News、企业微信三个内置 Provider；其他 Provider 需要先扩展裁剪列表与可选包，不在当前范围。
 - 日志：`GET /api/logs`、`DELETE /api/logs` 或设置页；不提供 runs/审计/回放。

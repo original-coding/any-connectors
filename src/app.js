@@ -238,7 +238,7 @@ export class App {
       const token = await this.backups.rotateToken();
       return json({ token });
     }
-    if (method === "GET" && pathname === "/api/settings") return json({ dataDir: this.config.dataDir, version: this.config.version, openConnectorVersion: this.config.openConnectorVersion, publicOrigin: this.config.publicOrigin, allowPrivateNetwork: Boolean(this.config.allowPrivateNetwork) });
+    if (method === "GET" && pathname === "/api/settings") return json({ dataDir: this.config.dataDir, version: this.config.version, openConnectorVersion: this.config.openConnectorVersion, publicOrigin: this.config.publicOrigin });
     if (method === "POST" && pathname === "/api/backup") {
       const { buffer, manifest } = await this.backups.backup();
       const name = `any-connectors-backup-${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}.zip`;

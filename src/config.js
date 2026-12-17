@@ -1,7 +1,12 @@
 import { resolve } from "node:path";
 
-function parseBoolean(value) {
-  return ["1", "true", "yes", "on"].includes(String(value ?? "").toLowerCase());
+function parseOpenConnectorFlag(value) {
+  if (value === undefined) return false;
+  return ["1", "true", "yes", "on"].includes(String(value).trim().toLowerCase());
+}
+
+function parseTrustedHosts(value) {
+  return String(value ?? "").split(",").map((entry) => entry.trim()).filter(Boolean);
 }
 
 export function loadConfig(env = process.env) {
@@ -19,7 +24,12 @@ export function loadConfig(env = process.env) {
     dataDir,
     publicOrigin,
     runtimeToken: env.ANY_CONNECTORS_TOKEN,
-    allowPrivateNetwork: parseBoolean(env.ANY_CONNECTORS_ALLOW_PRIVATE_NETWORK),
+    // This project defaults to allowing self-hosted/internal Provider targets.
+    // When the OpenConnector variable is set, use its normal truthy semantics to override it.
+    allowPrivateNetwork: env.OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK === undefined
+      ? true
+      : parseOpenConnectorFlag(env.OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK),
+    trustedHosts: parseTrustedHosts(env.OOMOL_CONNECT_EGRESS_TRUSTED_HOSTS),
     version: "0.1.0",
     openConnectorVersion: "1.12.1",
     maxBodyBytes: 64 * 1024 * 1024,

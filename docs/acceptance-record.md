@@ -9,17 +9,17 @@
 - 实现提交：`cf8fc1f`（最小运行时、Agent 接口、禅道 Provider、三页控制台）
 - 复核修复提交：`08589fe`（Token 持久轮换、跨文件系统恢复、Agent 接口收敛、MCP test、UI 修复）
 - 验收记录与 ticket 收口随当前分支最终文档提交；ticket 状态均已 `resolved`
-- 人工验收反馈修正：`7d3612a`（Provider 网络访问由默认内网改为默认仅公网、环境变量显式开启）
+- 人工验收反馈修正：`7d3612a`、`4bd04d8` 及后续提交（最终确定本项目默认允许内网，沿用 OpenConnector 环境变量语义）
 
 ## 人工验收反馈修正
 
-人工验收时指出：Provider 网络应默认公网，内网访问需要本地显式开启。已按 OpenConnector 原项目规则修正：
+人工验收后确认：本项目默认允许 Provider 访问内网，不再新增自定义开关或 UI 展示；直接沿用 OpenConnector 的环境变量语义。
 
-- 默认 `allowPrivateNetwork` 为 `false`；只有 `ANY_CONNECTORS_ALLOW_PRIVATE_NETWORK=1` 才允许 RFC1918/内网地址。
-- 回环/链路本地/云元数据仍始终阻止；禅道内网连接使用内网地址或主机名，不能是 `127.0.0.1`。
-- 新增“默认仅公网”测试：假禅道内网地址在默认策略下被拒绝，显式测试夹具开启后才使用假服务。
-- 企业微信内置 `wecom_mcp` 的校验器是 OpenConnector 上游实现，不读取本项目的内网开关；它仍只接受公网 MCP URL。内网/本地测试使用自定义 MCP 服务。
-- 修正后重新执行 `npm test`（17 例）、`npm run verify`、`npm run test:ui`，均通过。
+- 未设置 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK` 时，本项目默认允许 RFC1918/内网 Provider 目标。
+- 显式设为非真值（如 `false`）可关闭内网访问；`OOMOL_CONNECT_EGRESS_TRUSTED_HOSTS` 沿用 OpenConnector 的可信主机语义。
+- 回环/链路本地/云元数据始终阻止；禅道内网连接使用内网地址或主机名，不能是 `127.0.0.1`。
+- 企业微信内置 `wecom_mcp` 的校验器是 OpenConnector 上游实现，自身不传递内网许可；它仍只接受公网 MCP URL。内网/本地测试使用自定义 MCP 服务。
+- 测试覆盖默认允许与显式关闭两种策略；修正后重新执行 `npm test`（17 例）、`npm run verify`、`npm run test:ui`，均通过。
 
 ## 环境
 
@@ -71,7 +71,7 @@ UI 检查：端口 `4516`，数据目录 `data/acceptance-ui`，使用假禅道 
 
 - 默认构建只保留 GitHub、Hacker News、企业微信三个 OpenConnector 可选 Provider；其他 OpenConnector Provider 当前不可安装（扩展需同步裁剪列表与可选包）。
 - OpenConnector 包裁剪后约 4.7MB，但其 npm 依赖树仍为 701 节点/约 128MB；未抽取 Provider 核心、未做 bundler 裁剪。
-- Provider 网络默认仅公网；内网访问需设置 `ANY_CONNECTORS_ALLOW_PRIVATE_NETWORK=1`。OpenConnector 始终阻止回环/链路本地/云元数据；禅道等服务不能直接用 `127.0.0.1`。企业微信内置校验器不读取该开关，只接受公网 URL；内网测试请走自定义 MCP 服务。
+- Provider 网络默认允许内网（本项目决定）；显式设置 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 可关闭。OpenConnector 始终阻止回环/链路本地/云元数据；禅道等服务不能直接用 `127.0.0.1`。企业微信内置校验器自身不传递内网许可，只接受公网 URL；内网测试请走自定义 MCP 服务。
 - 企业微信内置 Provider 的凭据校验器拒绝私有/回环测试地址，因此自动化只验证包/动作与凭据字段；通用 MCP 调用链由自定义 MCP 假服务覆盖。
 - 备份包含全部本地凭据与主密钥，文件本身等同敏感数据；UI 有确认，API `/api/restore` 以 Token 鉴权后直接执行，不包含二次交互确认（自动化/脚本友好）。
 

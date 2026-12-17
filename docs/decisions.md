@@ -26,5 +26,5 @@
 | D20 | Provider 包清单为 `connector.json`，入口导出 `CustomProvider` | Accepted | 自定义包使用 `entry`，内置选择使用 `builtinService`；安装元数据写 `.installed.json`，包含启用状态与校验和。 |
 | D21 | Agent facade 在控制面实现，不代理完整 OpenConnector MCP 工具面 | Accepted | 固定 4 元工具与 `/v1` 由控制面适配 runtime；执行、搜索、guide 走 runtime，但不暴露管理接口、连接名或 runs。 |
 | D22 | 不保留 runs/审计记录 | Accepted | runtime 设置 `runLimit: 0`，应用不提供 runs 接口；执行响应移除运行时 executionId/audit 元数据。 |
-| D23 | Provider 网络默认仅公网，内网访问显式开启 | Accepted | 与 OpenConnector 默认一致：默认拒绝 RFC1918/内网；设置 `ANY_CONNECTORS_ALLOW_PRIVATE_NETWORK=1` 才放行。回环、链路本地、云元数据始终阻止；禅道等不能直接使用 `127.0.0.1`。企业微信内置校验器不读取该开关，只接受公网 URL。 |
+| D23 | Provider 网络默认允许内网，沿用 OpenConnector 环境变量语义 | Accepted | 本项目本地单用户场景默认允许 RFC1918/内网 Provider 目标；不新增自定义开关，沿用 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK`（显式非真值可关闭）与 `OOMOL_CONNECT_EGRESS_TRUSTED_HOSTS`。回环、链路本地、云元数据始终阻止；禅道等不能直接使用 `127.0.0.1`。企业微信内置校验器自身不传递内网许可，只接受公网 URL。 |
 | D24 | 单一 Token 同时保护管理面与 Agent | Accepted | 当前版本不引入第二个管理凭据或 Token scope；Token 可轮换，旧 Token 立即失效。 |
