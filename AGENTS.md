@@ -35,6 +35,7 @@
 | 实施顺序 | [docs/roadmap.md](docs/roadmap.md) |
 | 当前可执行命令与限制 | [docs/runbook.md](docs/runbook.md) |
 | 上游事实 | [docs/reference/README.md](docs/reference/README.md) |
+| 当前实施计划 | [.scratch/minimal-runtime/spec.md](.scratch/minimal-runtime/spec.md) |
 | 全部文档 | [docs/README.md](docs/README.md) |
 
 ## 改动流程

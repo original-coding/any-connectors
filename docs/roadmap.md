@@ -1,6 +1,6 @@
 # 路线图
 
-> 当前从 Phase 0 重新开始；不使用旧 Go 实现的 ticket/进度。
+> 当前从 Phase 0 重新开始；任务卡、依赖与验收要求见 [.scratch/minimal-runtime/spec.md](../.scratch/minimal-runtime/spec.md)。
 
 ## Phase 0：Provider 运行时与打包验证
 

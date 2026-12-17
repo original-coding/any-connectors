@@ -52,4 +52,5 @@
 - [路线图](docs/roadmap.md) — 从 Phase 0 开始的实施顺序；
 - [运行手册](docs/runbook.md) — 当前状态与后续命令入口；
 - [验收记录](docs/acceptance-record.md) — 新架构验收记录（当前为空）；
+- [当前实施计划](.scratch/minimal-runtime/spec.md) — M01–M09 待实施任务与依赖。
 - [参考资料](docs/reference/README.md) — OpenConnector 运行时与禅道 API 事实。

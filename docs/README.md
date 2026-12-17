@@ -10,7 +10,8 @@
 - [决策记录](decisions.md) — 当前版本决策（不保留历史决策）；
 - [路线图](roadmap.md) — Phase 0 起的实施顺序；
 - [运行手册](runbook.md) — 当前状态与后续命令入口；
-- [验收记录](acceptance-record.md) — 当前架构验收结果（当前为空）。
+- [验收记录](acceptance-record.md) — 当前架构验收结果（当前为空）；
+- [当前实施计划](../.scratch/minimal-runtime/spec.md) — M01–M09 待实施任务、依赖与验收要求。
 
 ## 流程与参考
 

@@ -1,0 +1,43 @@
+# M02 最小运行时与 Provider 包加载
+
+> Status: ready-for-agent
+> Slice: Phase 1
+> Blocked by: M01
+> Write scope: 按 M01 确定的源码目录、测试目录与包/构建清单；`docs/technical-design.md`、`docs/runbook.md`（命令与实现同步）；不写 UI（M07）。
+
+## 目标
+
+实现无 Provider 可启动的最小运行时：本地单 Token、单连接、单配置/凭据，以及从本地安装/启用 OpenConnector 兼容 Provider 包的能力。**不引入完整目录、不做 UI、不做 Agent 接口**。
+
+## 交付物
+
+1. 服务进程：只监听本地回环；健康检查；运行时 Token（单一）；配置/数据目录；密钥与敏感数据保护；最小脱敏错误/日志。
+2. Provider 包管理：
+   - 本地目录/zip 的人工安装、更新、启用、禁用、卸载；
+   - 使用 M01 确定的加载路径（`customProviders`/选定 Provider 构建/等价机制）；
+   - 默认构建不包含全部 Provider；安装一个包只加载/带入其 Provider 与依赖；
+   - 包入口/包装字段遵循 [Provider 包规范](../../../docs/connector-packages.md)，并回写 M01 最终锁定的细节。
+3. 单连接：每个 Provider 仅一份配置/凭据；测试/保存/启用/禁用/删除；**不提供命名连接、多账号、多实例切换**。
+4. 动作发现与执行的基础运行时路径：能够列出 Provider 动作、读取/执行动作；具体 Agent/HTTP 契约由 M04 实现。
+5. 测试：
+   - 无 Provider 基线可启动；
+   - 未修改的 OpenConnector 内置 Provider（如 Hacker News）可通过包/选定方式加载并执行动作；
+   - 包安装/启用/禁用/卸载与失败保留；
+   - 单连接约束、凭据不回显、错误脱敏；
+   - 默认构建不包含全量 Provider；
+   - 明确不存在：策略/Token scope/命名连接/多用户/审计/本地 stdio。
+6. 回写技术设计/运行手册中的实际实现结构、构建与开发命令（只需覆盖本阶段已有命令）。
+
+## 验收
+
+- 全新数据目录启动成功，健康检查通过；
+- 能安装一个 Provider 包并执行其动作；移除后不再可用；
+- 一个 Provider 只有一份连接配置；失败的候选测试不覆盖已保存配置；
+- 凭据不出现在日志/错误/测试输出；
+- 默认构建不包含全部 Provider，且有体积/依赖记录；
+- 测试与文档同步。
+
+## 备注
+
+- 不实现 Agent 的 4 元工具（M04）、MCP/WeCom 专用接入（M03）、禅道 Provider（M05）、设置页面（M06/M07）。
+- Provider 代码不迁移、不修改；需要的适配在包入口/控制面完成。
