@@ -57,7 +57,7 @@ npm run test:ui           # 可选的无头浏览器 UI 检查（需要本机 Ch
 - **默认构建**：`npm install` 后自动执行 `scripts/prune-runtime.mjs`，把 OpenConnector 包裁剪到 GitHub、Hacker News、企业微信三个可选 Provider；其余 Provider 代码/目录不进入默认运行时。OpenConnector 自身依赖树仍然由 npm 安装（体积记录见 Phase 0 报告），未抽取 Provider 核心。
 - **Provider 包**：人工分发的目录/zip，`connector.json` 包装清单 + OpenConnector 兼容入口；仓库内置可选包位于 `packages/`。详见 [Provider 包规范](docs/connector-packages.md)。
 - **存储**：数据目录内含 `runtime/connect.sqlite`（OpenConnector 运行时数据库）、`packages/`、`settings.json`、`master.key`、`logs/app.log`。凭据由 OpenConnector 加密存储；`runLimit: 0`，不保留 runs。
-- **安全边界**：只监听回环；单一运行时 Token 同时保护管理面和 Agent 入口；日志与错误不回显凭据，不保存请求/响应正文。
+- **安全边界**：只监听回环；单一运行时 Token 同时保护管理面和 Agent 入口；Provider 网络默认仅公网，设置 `ANY_CONNECTORS_ALLOW_PRIVATE_NETWORK=1` 才允许内网（回环/链路本地/云元数据始终阻止）；日志与错误不回显凭据，不保存请求/响应正文。
 
 ## 文档
 

@@ -48,17 +48,18 @@ OpenAPI /openapi.json ───┘        │
 
 ### 3.2 运行时管理（`src/runtime-manager.js`）
 
-- 构造 `createConnectorRuntime` 时传入：数据目录下 `runtime/`、主密钥、管理 Token、运行时 Token、按启用包生成的目录资产、已加载自定义 Provider、`runLimit: 0`、`network: { allowPrivateNetwork: true }`。
+- 构造 `createConnectorRuntime` 时传入：数据目录下 `runtime/`、主密钥、管理 Token、运行时 Token、按启用包生成的目录资产、已加载自定义 Provider、`runLimit: 0`、`network: { allowPrivateNetwork: <显式开关> }`。
 - `runLimit: 0` 使动作执行后不保留 runs 记录；应用也不暴露 `/api/runs`。
 - Provider 包或内置选择变化时关闭并重建 runtime；SQLite 中的连接与 OAuth 状态保留。
 - 内置 Provider 复用未修改的 `executors.js` 与目录定义；自定义包通过 `customProviders` 注册 `load()` 返回的 `executors`（禅道另含 `credentialValidators`）。
-- `network.allowPrivateNetwork` 允许 RFC1918/内网访问以连接企业内网服务；OpenConnector 的 SSRF 保护仍阻止回环、链路本地和云元数据地址。禅道连接可使用内网地址或主机名，不能直接使用 `127.0.0.1`。
+- Provider 网络默认仅公网；显式设置 `ANY_CONNECTORS_ALLOW_PRIVATE_NETWORK=1` 后才允许 RFC1918/内网访问。即使开启，OpenConnector 的 SSRF 保护仍阻止回环、链路本地和云元数据地址。禅道等内网连接使用内网地址或主机名，不能直接使用 `127.0.0.1`。
 
 ### 3.3 Provider 包管理（`src/package-manager.js`）
 
 - 包目录：`dataDir/packages/<service>/`，包含 `connector.json`、入口或内置 Provider 选择、`.installed.json`（启用状态、SHA-256 校验和、安装时间）。
 - 目录/zip 人工安装，安装后重启 runtime；禁用不删包和连接；卸载删除包并尝试删除对应本地连接；失败保留上次成功配置/工具。
 - 自定义 Provider 包安装时不复制 `node_modules`，安装器在包目录创建指向宿主 `node_modules` 的符号链接；包应只依赖 OpenConnector provider-facing API 或自带依赖。当前禅道包使用宿主依赖。
+- 企业微信内置 `wecom_mcp` 的凭据校验器由 OpenConnector 提供，它不读取本项目的内网开关，因此只接受公网 MCP URL；本地/内网测试使用自定义 MCP 服务。
 - 包装清单字段与入口规则见 [connector-packages.md](connector-packages.md)。
 
 ### 3.4 连接与凭据
@@ -109,7 +110,7 @@ OpenAPI /openapi.json ───┘        │
 - 单一运行时 Token 同时保护管理面与 Agent 入口；Token 只保存在本地设置/内存中，不写日志、不进入验收证据。
 - Provider 凭据只保存在本地加密存储；UI 不回显已保存秘密，日志/错误/验收记录不出现凭据与请求/响应正文。
 - 安装 Provider 包可执行第三方代码；人工安装即视为信任。当前不承诺沙箱隔离，包来源/版本/校验和可见。
-- OpenConnector 的 Provider 网络策略启用内网访问，但仍阻止回环、链路本地与云元数据地址；不提供远程访问/托管服务。
+- Provider 网络策略默认仅公网，内网访问需显式开关；即使开启仍阻止回环、链路本地与云元数据地址。不提供远程访问/托管服务。
 - 复用 OpenConnector 代码保留其 `LICENSE.txt`、`LICENSE-APACHE-2.0.txt`、`NOTICE.md`（位于依赖包内）。
 
 ## 5. 依赖与体积

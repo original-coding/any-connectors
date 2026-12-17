@@ -48,5 +48,5 @@
 - 已实现：回环 Node 服务、单一运行时 Token、单连接、SQLite/主密钥、本地目录/zip 包安装/更新/启用/禁用/卸载、按需 Provider 目录资产。
 - 包装契约为 `connector.json`；内置选择 `builtinService`，自定义入口 `entry`；安装元数据 `.installed.json` 记录校验和。默认构建不注册全量 Provider。
 - 动作发现/执行基础路径可用；Provider 凭据校验失败保留旧连接。
-- 测试：`test/agent.test.js`、`test/lifecycle.test.js`；共 16 个自动化用例通过（离线），`ANY_CONNECTORS_NETWORK_TESTS=1` 另通过 Hacker News 外网执行。
+- 测试：`test/agent.test.js`、`test/lifecycle.test.js`；共 17 个自动化用例通过（离线），`ANY_CONNECTORS_NETWORK_TESTS=1` 另通过 Hacker News 外网执行。
 - 实现提交 `cf8fc1f`，复核修复 `08589fe`。

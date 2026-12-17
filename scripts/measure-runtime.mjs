@@ -20,7 +20,7 @@ const runtime = await createConnectorRuntime({
     catalogIndexFile: `${prepared.assets[0]}/catalog/apps-index.json`,
     migrationDirectory: `${prepared.assets[0]}/migrations`,
   },
-  network: { allowPrivateNetwork: true },
+  network: { allowPrivateNetwork: false },
   runLimit: 0,
   logger: { error() {}, info() {}, warn() {} },
 });

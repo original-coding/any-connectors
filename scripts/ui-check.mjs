@@ -65,7 +65,7 @@ await mkdir(dataDir, { recursive: true, mode: 0o700 });
 const token = `ac_${randomBytes(24).toString("hex")}`;
 const child = spawn(process.execPath, ["src/server.js"], {
   cwd: process.cwd(),
-  env: { ...process.env, ANY_CONNECTORS_DATA_DIR: dataDir, ANY_CONNECTORS_PORT: String(port), ANY_CONNECTORS_HOST: "127.0.0.1", ANY_CONNECTORS_TOKEN: token },
+  env: { ...process.env, ANY_CONNECTORS_DATA_DIR: dataDir, ANY_CONNECTORS_PORT: String(port), ANY_CONNECTORS_HOST: "127.0.0.1", ANY_CONNECTORS_TOKEN: token, ANY_CONNECTORS_ALLOW_PRIVATE_NETWORK: "1" },
   stdio: "ignore",
 });
 async function waitForHealth() {

@@ -24,8 +24,8 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` | **通过**：16 个用例，0 失败；包含未修改 Hacker News 的外网动作执行。 |
-| `npm test` | **通过**：16 个用例，0 失败；Hacker News 外网执行按环境变量跳过，禅道/远端 MCP 使用假 HTTP 服务。 |
+| `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` | **通过**：17 个用例，0 失败；包含未修改 Hacker News 的外网动作执行。 |
+| `npm test` | **通过**：17 个用例，0 失败；Hacker News 外网执行按环境变量跳过，禅道/远端 MCP 使用假 HTTP 服务。 |
 | `npm run verify`（设置 `ANY_CONNECTORS_NETWORK_TESTS=1`） | **通过**：自动化测试 + 文档检查（24 个 Markdown 文件）+ 独立验收环境。 |
 | `npm run test:ui` | **通过**：登录、安装/禁用/启用包、凭据连接保存/删除、动作调试真实执行、Token 轮换、备份恢复。 |
 | `npm run check` | **通过**：Markdown 相对链接与 9 个 ticket 状态检查。 |
@@ -60,7 +60,7 @@ UI 检查：端口 `4516`，数据目录 `data/acceptance-ui`，使用假禅道 
 
 - 默认构建只保留 GitHub、Hacker News、企业微信三个 OpenConnector 可选 Provider；其他 OpenConnector Provider 当前不可安装（扩展需同步裁剪列表与可选包）。
 - OpenConnector 包裁剪后约 4.7MB，但其 npm 依赖树仍为 701 节点/约 128MB；未抽取 Provider 核心、未做 bundler 裁剪。
-- 运行时允许内网 Provider 访问，但 OpenConnector 始终阻止回环/链路本地/云元数据；禅道等服务不能直接用 `127.0.0.1`。
+- Provider 网络默认仅公网；内网访问需设置 `ANY_CONNECTORS_ALLOW_PRIVATE_NETWORK=1`。OpenConnector 始终阻止回环/链路本地/云元数据；禅道等服务不能直接用 `127.0.0.1`。企业微信内置校验器不读取该开关，只接受公网 URL；内网测试请走自定义 MCP 服务。
 - 企业微信内置 Provider 的凭据校验器拒绝私有/回环测试地址，因此自动化只验证包/动作与凭据字段；通用 MCP 调用链由自定义 MCP 假服务覆盖。
 - 备份包含全部本地凭据与主密钥，文件本身等同敏感数据；UI 有确认，API `/api/restore` 以 Token 鉴权后直接执行，不包含二次交互确认（自动化/脚本友好）。
 

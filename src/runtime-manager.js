@@ -45,7 +45,7 @@ export class RuntimeManager {
         assets,
         customProviders: loaded.customProviders,
         logger: this.logger.runtimeLogger(),
-        network: { allowPrivateNetwork: true },
+        network: { allowPrivateNetwork: Boolean(this.config.allowPrivateNetwork) },
         runLimit: 0,
         lazySchemas: true,
       });

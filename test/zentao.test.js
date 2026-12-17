@@ -119,6 +119,24 @@ test("禅道 Provider 包：只读动作集合、假 REST、凭据不回显", as
   } finally { await ctx.cleanup(); await fake.close(); }
 });
 
+test("默认 Provider 网络策略只允许公网；显式开关才允许内网", async (t) => {
+  const fake = await fakeZentao();
+  if (!fake) { t.skip("没有可用于假 REST 服务的非回环 IPv4 地址。"); return; }
+  const ctx = await makeApp({ allowPrivateNetwork: false });
+  try {
+    await installPath(ctx.app, ctx.request, "packages/zentao");
+    const settings = await ctx.json("/api/settings");
+    assert.equal(settings.data.allowPrivateNetwork, false);
+    const rejected = await saveConnection(ctx.request, "zentao", {
+      authType: "custom_credential",
+      values: { baseUrl: fake.baseUrl, token: "valid-zentao-token" },
+    });
+    assert.equal(rejected.status, 400);
+    const text = await rejected.text();
+    assert.equal(text.includes("valid-zentao-token"), false);
+  } finally { await ctx.cleanup(); await fake.close(); }
+});
+
 test("禅道 Provider 错误：404/500 为脱敏失败", async (t) => {
   const fake = await fakeZentao();
   if (!fake) { t.skip("没有可用于假 REST 服务的非回环 IPv4 地址。"); return; }
