@@ -9,6 +9,17 @@
 - 实现提交：`cf8fc1f`（最小运行时、Agent 接口、禅道 Provider、三页控制台）
 - 复核修复提交：`08589fe`（Token 持久轮换、跨文件系统恢复、Agent 接口收敛、MCP test、UI 修复）
 - 验收记录与 ticket 收口随当前分支最终文档提交；ticket 状态均已 `resolved`
+- 人工验收反馈修正：`7d3612a`（Provider 网络访问由默认内网改为默认仅公网、环境变量显式开启）
+
+## 人工验收反馈修正
+
+人工验收时指出：Provider 网络应默认公网，内网访问需要本地显式开启。已按 OpenConnector 原项目规则修正：
+
+- 默认 `allowPrivateNetwork` 为 `false`；只有 `ANY_CONNECTORS_ALLOW_PRIVATE_NETWORK=1` 才允许 RFC1918/内网地址。
+- 回环/链路本地/云元数据仍始终阻止；禅道内网连接使用内网地址或主机名，不能是 `127.0.0.1`。
+- 新增“默认仅公网”测试：假禅道内网地址在默认策略下被拒绝，显式测试夹具开启后才使用假服务。
+- 企业微信内置 `wecom_mcp` 的校验器是 OpenConnector 上游实现，不读取本项目的内网开关；它仍只接受公网 MCP URL。内网/本地测试使用自定义 MCP 服务。
+- 修正后重新执行 `npm test`（17 例）、`npm run verify`、`npm run test:ui`，均通过。
 
 ## 环境
 
