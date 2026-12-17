@@ -54,6 +54,8 @@ cd tmp/acceptance
 - `start` 不重置数据；`reset` 停止并删除该环境的数据目录，下次启动生成新的 Token 与主密钥。
 - `token` 只在本机终端输出当前 Token；不要写入文档、日志或验收记录。
 - 默认部署了 Node 应用但没有构建步骤；`npm ci` 只在部署快照中安装依赖并裁剪默认 Provider。
+- 管理脚本会自动选择满足项目要求的 Node：优先 `ANY_CONNECTORS_NODE`，其次当前 PATH、仓库 `.tools/node*/bin/node`、`~/.nvm` 中已安装的版本；部署时使用的绝对路径会写入 `deploy.env` 的 `DEPLOY_NODE`，后续 `token`/`start`/`status` 直接复用它。
+- 若机器没有兼容 Node，可显式指定：`ANY_CONNECTORS_NODE=/path/to/node ./acceptance-env.sh start`。
 
 ## 4. 验收操作规则
 

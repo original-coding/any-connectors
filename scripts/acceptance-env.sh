@@ -48,10 +48,46 @@ validate_port() {
     4515|4516) die "人工验收端口不能使用自动化验收端口 4515/4516。" ;;
   esac
 }
+node_compatible() {
+  local bin="$1"
+  [ -n "$bin" ] || return 1
+  command -v "$bin" >/dev/null 2>&1 || [ -x "$bin" ] || return 1
+  "$bin" -e 'const [major,minor]=process.versions.node.split(".").map(Number); const ok=(major===22&&minor>=23)||(major===24&&minor>=22)||major>=26; process.exit(ok?0:1)' >/dev/null 2>&1
+}
 check_node() {
   require_cmd "$NODE_BIN"
-  "$NODE_BIN" -e 'const [major,minor]=process.versions.node.split(".").map(Number); const ok=(major===22&&minor>=23)||(major===24&&minor>=22)||major>=26; process.exit(ok?0:1)' \
+  node_compatible "$NODE_BIN" \
     || die "Node.js 版本不满足要求：需要 22.23.4+/24.22.1+/26.12.1+。可用 ANY_CONNECTORS_NODE 指定 Node 路径。"
+}
+detect_node() {
+  local candidate
+  if [ -n "${ANY_CONNECTORS_NODE:-}" ]; then
+    candidate="$(command -v "$ANY_CONNECTORS_NODE" 2>/dev/null || echo "$ANY_CONNECTORS_NODE")"
+    node_compatible "$candidate" || die "ANY_CONNECTORS_NODE 指定的 Node 不满足版本要求: $candidate"
+    NODE_BIN="$candidate"
+    return 0
+  fi
+  if node_compatible node; then NODE_BIN="$(command -v node)"; return 0; fi
+  local candidates=()
+  if [ -n "${ROOT:-}" ]; then candidates+=("$ROOT"/.tools/node*/bin/node); fi
+  candidates+=("$SCRIPT_DIR"/../../.tools/node*/bin/node)
+  candidates+=("${HOME:-}"/.nvm/versions/node/*/bin/node)
+  for candidate in "${candidates[@]}"; do
+    [ -x "$candidate" ] || continue
+    if node_compatible "$candidate"; then NODE_BIN="$candidate"; return 0; fi
+  done
+  die "Node.js 版本不满足要求：需要 22.23.4+/24.22.1+/26.12.1+。仓库可用 .tools/node24；也可用 ANY_CONNECTORS_NODE 指定 Node 路径。"
+}
+select_node() {
+  if [ -n "${ANY_CONNECTORS_NODE:-}" ]; then
+    detect_node
+    return 0
+  fi
+  if [ -n "${DEPLOY_NODE:-}" ] && node_compatible "$DEPLOY_NODE"; then
+    NODE_BIN="$DEPLOY_NODE"
+    return 0
+  fi
+  detect_node
 }
 resolve_target() {
   local candidate="$1"
@@ -70,12 +106,14 @@ load_target() {
   PORT=""
   DEPLOY_REF=""
   DEPLOY_COMMIT=""
+  DEPLOY_NODE=""
   while IFS='=' read -r key value; do
     case "$key" in
       DEPLOY_APP) APP_DIR="$value" ;;
       DEPLOY_PORT) PORT="$value" ;;
       DEPLOY_REF) DEPLOY_REF="$value" ;;
       DEPLOY_COMMIT) DEPLOY_COMMIT="$value" ;;
+      DEPLOY_NODE) DEPLOY_NODE="$value" ;;
     esac
   done < "$TARGET/deploy.env"
   [ -n "$PORT" ] || die "deploy.env 缺少 DEPLOY_PORT。"
@@ -209,7 +247,9 @@ if [ "$COMMAND" = "deploy" ]; then
   require_cmd git
   require_cmd npm
   require_cmd curl
-  check_node
+  detect_node
+  PATH="$(dirname "$NODE_BIN"):$PATH"
+  export PATH
   COMMIT="$(git -C "$ROOT" rev-parse --verify "$REF^{commit}" 2>/dev/null)" || die "无法解析 git ref: $REF"
   if [ -f "$TARGET/deploy.env" ] && [ -d "$TARGET/app" ]; then
     load_target
@@ -230,6 +270,7 @@ DEPLOY_APP=$TARGET/app
 DEPLOY_PORT=$PORT
 DEPLOY_REF=$REF
 DEPLOY_COMMIT=$COMMIT
+DEPLOY_NODE=$NODE_BIN
 ENV
   cp "$ROOT/scripts/acceptance-env.sh" "$TARGET/acceptance-env.sh"
   chmod 0755 "$TARGET/acceptance-env.sh"
@@ -268,6 +309,7 @@ fi
 TARGET="${TARGET_ARG:-$SELF_TARGET}"
 resolve_target "$TARGET"
 load_target
+select_node
 PORT="${PORT_OVERRIDE:-$PORT}"
 validate_port
 TARGET_DATA="$DATA_DIR"
