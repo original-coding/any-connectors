@@ -1,6 +1,6 @@
 # M05 禅道 OpenConnector REST Provider
 
-> Status: ready-for-agent
+> Status: resolved
 > Slice: Phase 2
 > Blocked by: M02
 > Write scope: `providers/zentao/**` 或 M01 确定的 Provider 包目录、对应测试；`docs/functional-design.md`、`docs/connector-packages.md` 的必要同步；不写 UI（M07）。
@@ -37,3 +37,11 @@
 
 - 真实禅道 21.7.9 的字段/权限/Token 行为以 [禅道接口参考](../../../docs/reference/zentao/api/zentao-21.7.9-read-only.md) 为准；真实环境未验证前不得声称通过。
 - 若 M01 决定 Provider 核心的 API 与 OpenConnector 现有 REST Provider 不完全相同，以保持 Provider 代码原样为优先，先补最小适配并记录决策。
+
+## Resolution
+
+- 新增 `packages/zentao`（OpenConnector 兼容自定义 Provider 包）：`baseUrl` + 手动 `token`（secret），10 个只读动作，直接调用禅道 21.7.9 REST v2+v1。
+- 复用 OpenConnector `defineProviderAction`/`defineProviderExecutors`/`ProviderRequestError`/`createProviderFetch`/`isPrivateNetworkAccessAllowed`；提供凭据校验器，保存前执行 `projects_list`。
+- 假 REST 测试覆盖项目/执行/任务/用户/成员/工时、404/500、403 类认证失败、Token 不回显与旧连接保留。未实现登录动作：当前设计使用手动 Token（见 `docs/connector-packages.md`）。
+- 真实禅道 21.7.9 字段/权限/Token TTL 仍未验证，列入人工门。
+- 实现提交 `cf8fc1f`，复核修复 `08589fe`。

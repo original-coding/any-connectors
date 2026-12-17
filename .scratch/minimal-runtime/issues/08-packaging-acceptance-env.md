@@ -1,6 +1,6 @@
 # M08 打包、隔离验收环境与资源基线
 
-> Status: ready-for-agent
+> Status: resolved
 > Slice: Phase 4
 > Blocked by: M07
 > Write scope: 构建/运行/验收脚本与打包清单、`docs/runbook.md`、`docs/acceptance-record.md` 的必要记录、`docs/technical-design.md` 的体积/依赖说明。
@@ -41,3 +41,10 @@
 
 - 不实现新功能；只做打包、运行、验收与资源基线。
 - 真实外部环境（禅道实例等）验证在 M09 记录。
+
+## Resolution
+
+- 已固化 Node.js 运行时 + 依赖形态；`npm start`、`npm run token`、`npm test`（16 例）、`npm run check`、`npm run verify`、`npm run test:ui`、`npm run prepare-runtime` 写入 runbook。
+- `npm run verify` 使用独立端口 4515 与 `data/acceptance`，从干净数据开始，检查健康、鉴权、包安装、Agent 搜索、MCP 4 元工具；失败非零；不打印 Token；完成后清理。
+- 体积/启动内存与依赖记录见 Phase 0 报告与验收记录；默认构建仅保留 3 个可选 Provider 的代码/目录；npm 依赖树 701 节点约 128MB 的容量限制已记录。
+- 实现提交 `cf8fc1f`，复核修复 `08589fe`。

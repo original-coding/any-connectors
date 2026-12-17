@@ -1,6 +1,6 @@
 # M01 Phase 0：Provider 运行时与打包验证
 
-> Status: ready-for-agent
+> Status: resolved
 > Slice: Phase 0
 > Blocked by: none
 > Write scope: `.scratch/minimal-runtime/**`、`docs/reports/phase0-provider-runtime.md`、`docs/README.md`、`docs/technical-design.md`、`docs/decisions.md`、`docs/connector-packages.md`、`docs/reference/openconnector.md`、`docs/roadmap.md`、`docs/runbook.md`；临时实验放在被忽略的 `tmp/phase0/**`，不提交依赖或密钥。
@@ -44,3 +44,12 @@
 
 - 复用 OpenConnector 代码/Provider 时记录其许可证/NOTICE 要求。
 - 如果网络/运行时版本不满足，记录阻塞原因和已尝试验证，不用假结果替代。
+
+## Resolution
+
+- 运行环境：Linux x86_64、Node.js 24.22.1、npm 11.19.1；参考版本固定 `@oomol-lab/open-connector@1.12.1`。
+- 已验证：未修改 Hacker News 执行、GitHub 147 个动作目录、`customProviders` 禅道包、OpenConnector 自定义 MCP 服务、按 Provider 选择目录资产。
+- 默认构建：`scripts/prune-runtime.mjs` 只保留 GitHub/Hacker News/企业微信代码与目录；空载 Provider 0 个。
+- 实测：空载体启动 RSS 84.2MB；Hacker News 14 动作 86.7MB；GitHub 147 动作 87.5MB；OpenConnector 包裁剪后约 4.7MB；npm 依赖树 701 节点约 128MB（未抽取核心）。
+- 报告：[docs/reports/phase0-provider-runtime.md](../../../docs/reports/phase0-provider-runtime.md)。源文件 SHA-256 证据见报告；GitHub OAuth、真实企业微信/禅道未验证。
+- 实现提交 `cf8fc1f`，复核修复 `08589fe`。

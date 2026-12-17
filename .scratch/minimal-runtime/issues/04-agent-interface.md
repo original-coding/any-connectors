@@ -1,6 +1,6 @@
 # M04 Agent 接口：4 元工具、本地 HTTP 与 OpenAPI
 
-> Status: ready-for-agent
+> Status: resolved
 > Slice: Phase 1
 > Blocked by: M02
 > Write scope: Agent MCP/HTTP 适配层、OpenAPI 定义与生成、相关测试、`docs/technical-design.md` 与接口说明；不写 UI（M07）。
@@ -37,3 +37,11 @@
 
 - 不新增 Provider 的 UI/连接管理能力；这些由 M02/M03/M06/M07 负责。
 - 与 OpenConnector 内部 MCP 的映射应保持薄层；不要为了复用而暴露其全部 management/connection 工具。
+
+## Resolution
+
+- MCP 固定 4 个元工具：`list_connectors`、`search_actions`、`get_action_guide`、`execute_action`。
+- `/v1` 等价能力：`GET /v1/connectors`、`GET /v1/actions/search`、`GET /v1/actions/:id/guide`、`POST /v1/actions/:id`；OpenAPI 位于 `/openapi.json`。
+- 搜索仅返回摘要；schema 通过 guide 按需获取；执行走统一 runtime；不暴露管理接口、连接名、凭据或 run 元数据；未添加 Token scope/策略/审计。
+- 测试覆盖工具数量/名称、MCP/HTTP 一致、401/错误 Token、未知动作、guide、不暴露管理接口。
+- 实现提交 `cf8fc1f`，复核修复 `08589fe`。

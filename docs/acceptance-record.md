@@ -1,26 +1,73 @@
 # 验收记录
 
-> 当前架构从头开始；后续每个 Phase 的验收只追加当前架构的结果。
+> 当前版本验收只记录 M01–M09 最小运行时。凭据、请求/响应正文不进入本文件。
 
-## 当前状态
+## 验收概览
 
-- 产品代码尚未开始；无构建/运行/自动化验收结果；
-- Phase 0 先验证 Provider 运行时、Provider 包加载与资源占用。
+- 日期：2026-12-17
+- 分支：`feature/minimal-runtime`
+- 实现提交：`cf8fc1f`（最小运行时、Agent 接口、禅道 Provider、三页控制台）
+- 复核修复提交：`08589fe`（Token 持久轮换、跨文件系统恢复、Agent 接口收敛、MCP test、UI 修复）
+- 验收记录与 ticket 收口随当前分支最终文档提交；ticket 状态均已 `resolved`
 
-## 记录格式
+## 环境
 
-每阶段记录必须包含：
+- 操作系统：Linux x86_64（WSL2 环境）
+- Node.js：`v24.22.1`
+- npm：`11.19.1`
+- OpenConnector：`@oomol-lab/open-connector@1.12.1`（headless runtime，Node.js）
+- 依赖：直接依赖 `@oomol-lab/open-connector`、`fflate`；npm 依赖树 701 个节点、约 128MB `node_modules`
+- 浏览器：本机 Chrome，无头 UI 检查使用 playwright-core
+- 未使用 Docker、Go、Bun；未使用真实外部凭据
 
-- 日期、阶段、提交/版本；
-- 环境（Node/Bun 版本、操作系统、依赖版本、是否使用 Docker）；
-- 执行的命令与结果；
-- 覆盖范围与未验证项；
-- 体积/内存/依赖变化（如适用）；
-- 凭据、请求/响应正文等敏感信息不进入记录。
+## 已执行命令与结果
 
-## 待验证项
+| 命令 | 结果 |
+| --- | --- |
+| `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` | **通过**：16 个用例，0 失败；包含未修改 Hacker News 的外网动作执行。 |
+| `npm test` | **通过**：16 个用例，0 失败；Hacker News 外网执行按环境变量跳过，禅道/远端 MCP 使用假 HTTP 服务。 |
+| `npm run verify`（设置 `ANY_CONNECTORS_NETWORK_TESTS=1`） | **通过**：自动化测试 + 文档检查（24 个 Markdown 文件）+ 独立验收环境。 |
+| `npm run test:ui` | **通过**：登录、安装/禁用/启用包、凭据连接保存/删除、动作调试真实执行、Token 轮换、备份恢复。 |
+| `npm run check` | **通过**：Markdown 相对链接与 9 个 ticket 状态检查。 |
+| `npm run prepare-runtime` | **通过**：OpenConnector 默认 Provider 集裁剪为 GitHub/Hacker News/企业微信。 |
+| `node scripts/measure-runtime.mjs`（空/HN/GitHub） | **通过**：Provider 数 0/1/1，动作数 0/14/147；RSS 84.2/86.7/87.5MB；启动耗时 12/15/18ms。 |
 
-- 真实禅道 21.7.9 环境下的字段、权限、分页与错误行为；
-- 运行时/发行形态在目标平台的体积、启动内存和 Provider 动态加载；
-- 若保留企业微信 A 类 UI 增强，其与 OpenConnector Provider 的组合行为；
-- 任何后续 Phase 引入的新依赖与资源开销。
+独立验收环境：端口 `4515`，数据目录 `data/acceptance`，从空目录启动，验证管理鉴权、Provider 包安装、Agent 动作搜索、MCP 4 元工具，结束后停止进程并删除验收数据；不读取 `data/default`，不打印 Token。
+
+UI 检查：端口 `4516`，数据目录 `data/acceptance-ui`，使用假禅道 REST 服务完成真实凭据保存/校验与动作调试；截图输出 `data/acceptance-ui-result.png`（被 gitignore，不提交）；结束后清理验收数据和备份文件。
+
+## 覆盖范围
+
+- M01：未修改 Hacker News/GitHub Provider 加载与执行/动作目录；自定义 Provider `customProviders`；OpenConnector 自定义 MCP 服务；默认构建裁剪；体积/内存/依赖基线。
+- M02：无 Provider 启动、单一 Token、单连接、包安装/启用/禁用/卸载、校验失败保留、动作发现/执行、默认不含全量 Provider。
+- M03：通用远端 MCP（no-auth/headers）发现/调用/失败保留；企业微信 `wecom_mcp` 包动作与凭据字段；无本地 stdio/MCP 子进程。
+- M04：MCP 固定 4 元工具、`/v1` 等价、OpenAPI、鉴权失败/未知动作/guide、无凭证/管理接口泄露。
+- M05：禅道包 10 个只读动作、假 REST v2+v1、分页/字段/404/500/凭据失败、Token 不回显、无 runs。
+- M06：Token 轮换及重启持久、备份/恢复/损坏校验/跨文件系统、重置、日志与备份文件名脱敏。
+- M07：三页 UI 与无头关键路径；不引入 React/Vite。
+- M08：可复现命令、隔离验收环境、文档/依赖状态检查、资源基线。
+- M09：自动化、范围复核、独立 review、验收记录与 ticket 收口。
+
+## 独立复核
+
+使用 code-review 技能的标准轴与规格轴两个全新上下文 subagent 审查 `main...HEAD`：
+
+- 发现并修复：验收记录过期、包装清单 `entry`/`builtinService` 互斥校验不可达、zip 绝对路径校验、host 配置重复、Token 轮换被环境变量覆盖、恢复 Token 交接错误、跨文件系统恢复 EXDEV、MCP 显式测试入口、UI 确认按钮禁用、UI 依赖弹窗关闭与测试覆盖不足。
+- 修复后重新执行 `npm test`、`npm run verify`、`npm run test:ui`，均通过。
+- 未发现范围外的 Go/stdio/策略/多用户/审计/触发器/CLI/SDK 实现；未发现默认注册全量 Provider。
+
+## 已知限制
+
+- 默认构建只保留 GitHub、Hacker News、企业微信三个 OpenConnector 可选 Provider；其他 OpenConnector Provider 当前不可安装（扩展需同步裁剪列表与可选包）。
+- OpenConnector 包裁剪后约 4.7MB，但其 npm 依赖树仍为 701 节点/约 128MB；未抽取 Provider 核心、未做 bundler 裁剪。
+- 运行时允许内网 Provider 访问，但 OpenConnector 始终阻止回环/链路本地/云元数据；禅道等服务不能直接用 `127.0.0.1`。
+- 企业微信内置 Provider 的凭据校验器拒绝私有/回环测试地址，因此自动化只验证包/动作与凭据字段；通用 MCP 调用链由自定义 MCP 假服务覆盖。
+- 备份包含全部本地凭据与主密钥，文件本身等同敏感数据；UI 有确认，API `/api/restore` 以 Token 鉴权后直接执行，不包含二次交互确认（自动化/脚本友好）。
+
+## 未验证项（不得视为通过）
+
+- **真实禅道 21.7.9**：字段/分页/权限/Token TTL 未验证；仅使用假 REST 验证请求路径、错误与只读动作设计。
+- **真实企业微信**：MCP URL、权限、授权到期/失效未验证。
+- **真实 GitHub OAuth**：仅验证 Provider 加载、动作目录与鉴权声明；未执行真实 OAuth 授权。
+- **Platform/发行**：仅在本机 Node.js 24.22.1/Linux 验证；其他 Node 版本与平台未执行。
+- 依赖树最小化（701 节点）未进一步裁剪。

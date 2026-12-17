@@ -1,6 +1,6 @@
 # M06 设置、备份/恢复与最小日志
 
-> Status: ready-for-agent
+> Status: resolved
 > Slice: Phase 1
 > Blocked by: M02
 > Write scope: 设置/数据/日志模块、备份恢复脚本或接口、测试、`docs/functional-design.md`、`docs/technical-design.md` 与 `docs/runbook.md` 的必要同步；不写 UI（M07）。
@@ -35,3 +35,11 @@
 
 - 不实现 UI（M07）或 Agent 接口（M04）。
 - 设置/备份/日志直接使用当前格式。
+
+## Resolution
+
+- 实现设置、数据目录说明、单一 Token 查看/复制/轮换；Token 轮换后旧 Token 立即失效，且重启不会被启动环境变量覆盖。
+- 备份包含 runtime/packages/settings/master key，zip manifest + SHA-256；恢复前校验并可跨文件系统移动，失败不替换当前数据；重置生成新 Token/主密钥并清理已知本地状态。
+- 最小日志脱敏、可查看/清空；`runLimit: 0`，不保存 runs/审计数据。
+- 测试：Token 轮换/重启持久、备份恢复往返/损坏校验、重置、日志与备份文件名脱敏。
+- 实现提交 `cf8fc1f`，复核修复 `08589fe`。

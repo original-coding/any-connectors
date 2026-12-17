@@ -1,6 +1,6 @@
 # M03 通用远端 MCP 与企业微信复用
 
-> Status: ready-for-agent
+> Status: resolved
 > Slice: Phase 1
 > Blocked by: M02
 > Write scope: Provider/MCP 接入模块、测试、`docs/technical-design.md` 与必要的接入文档；不写 UI（M07）。
@@ -40,3 +40,10 @@
 
 - 不实现企业微信 A 类 UI 增强；如未来要求，单独追加控制面/UI 薄包装任务，不改动 Provider 执行代码。
 - 真实企业微信授权与文档/通讯录权限验证需真实环境，缺少时记录未验证。
+
+## Resolution
+
+- 通用远端 MCP 通过 OpenConnector `/api/custom-mcp` 管理：添加、headers/no-auth/OAuth 鉴权、连接保存在单连接模型下、工具发现/同步/调用、失败保留上次工具。
+- 企业微信复用内置 `wecom_mcp`（单 MCP URL + `list_tools`/`call_tool`）；也可用自定义 MCP 服务。二维码/到期/双 upstream/直出工具名增强未实现。
+- 无本地 MCP 客户端、无 stdio 子进程；测试使用假 HTTP MCP 服务（`test/mcp.test.js`），并验证不保留 runs。真实企业微信 URL/权限/授权到期未验证。
+- 实现提交 `cf8fc1f`，复核修复 `08589fe`。

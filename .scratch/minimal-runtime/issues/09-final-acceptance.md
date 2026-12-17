@@ -1,6 +1,6 @@
 # M09 最终验收与复核
 
-> Status: ready-for-agent
+> Status: resolved
 > Slice: Phase 5
 > Blocked by: M07、M08
 > Write scope: 验收记录、必要文档同步、修复验证发现的问题；不引入新功能。
@@ -37,3 +37,11 @@
 
 - 最终验收不引入 M01–M08 之外的新功能；需要的修复在本 ticket 内完成并记录。
 - 若存在用户未接受的限制，保留明确记录，不伪造“全部通过”。
+
+## Resolution
+
+- 自动化：16 个用例通过；`ANY_CONNECTORS_NETWORK_TESTS=1` 下 Hacker News 外网执行通过；`npm run verify` 与 `npm run test:ui` 通过（见验收记录）。
+- 范围复核：无 Go、本地 stdio、`zentao-mcp`、策略/多 scope/多用户/命名连接/市场/审计/runs/触发器/CLI/SDK；默认 Provider 集为空；OpenConnector LICENSE/NOTICE 保留在依赖包内。
+- 独立复核：Standards/Spec 两个全新上下文 subagent 审查 `main...HEAD`，发现并修复：验收记录缺失、包清单双向校验、zip 绝对路径、host 配置重复、Token 轮换被环境变量覆盖、恢复 token 交接与跨文件系统移动、MCP test 入口、UI 确认按钮禁用、UI 测试覆盖。修复提交 `08589fe`。
+- 真实禅道 21.7.9、真实企业微信 URL/权限/到期、真实 GitHub OAuth 未验证；验收记录明确标注，未伪造通过。
+- 验收记录：[docs/acceptance-record.md](../../../docs/acceptance-record.md)。

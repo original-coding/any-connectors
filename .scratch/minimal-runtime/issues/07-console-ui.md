@@ -1,6 +1,6 @@
 # M07 三页原生控制台
 
-> Status: ready-for-agent
+> Status: resolved
 > Slice: Phase 3
 > Blocked by: M03、M04、M05、M06
 > Write scope: 新 UI 源码/静态资源、UI 测试、必要 API 呈现字段与对应测试、`docs/functional-design.md` 与 `docs/technical-design.md` 的必要同步。
@@ -47,3 +47,11 @@
 
 - 不重做 Agent/设置/Provider 后端逻辑，只消费已有接口。
 - 企业微信二维码/到期/双 upstream 等增强默认不做。
+
+## Resolution
+
+- 三页原生 HTML/CSS/JS：连接器、Agent 接入、设置；无 React/Vite。
+- 连接器页：搜索/状态计数筛选/卡片/详情、单连接表单（含 OAuth 客户端配置与授权入口）、包安装（内置包/目录/zip）/启用/禁用/卸载、远端 MCP 添加/测试同步、动作列表与真实调试、最小日志。
+- Agent 页：MCP/HTTP/OpenAPI、Token 显示/复制/轮换、MCP 配置片段。设置页：数据目录、备份/恢复确认、重置确认、日志、关于。
+- `scripts/ui-check.mjs` 无头验证：登录、安装/禁用/启用包、凭据连接保存/删除、动作调试真实执行、Token 轮换、备份恢复。未展示超范围功能。
+- 实现提交 `cf8fc1f`，复核修复 `08589fe`。
