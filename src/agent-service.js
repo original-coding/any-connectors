@@ -41,7 +41,7 @@ export class AgentService {
     if (service) params.set("service", service);
     let response;
     try {
-      response = await this.runtime.json(`/v1/actions/search?${params}`, { token: "runtime" });
+      response = await this.runtime.json(`/v1/actions/search?${params}`);
     } catch (error) {
       throw this.upstream(error);
     }
@@ -67,8 +67,18 @@ export class AgentService {
       throw this.error(404, "unknown_action", "Action is not available.");
     }
     try {
-      const guide = await this.connectors.actionGuide(actionId);
-      return { actionId, guide };
+      const [guide, detail] = await Promise.all([
+        this.connectors.actionGuide(actionId),
+        this.connectors.actionDetail(actionId),
+      ]);
+      return {
+        actionId,
+        guide,
+        description: detail.description,
+        operationType: detail.operationType,
+        inputSchema: detail.inputSchema,
+        outputSchema: detail.outputSchema,
+      };
     } catch (error) {
       throw this.upstream(error, "unknown_action");
     }
@@ -204,7 +214,13 @@ export function openApiDocument(config) {
       },
     },
     paths: {
-      "/v1/health": { get: { summary: "本地健康检查（无需认证）", responses: { 200: { description: "OK" } } } },
+      "/v1/health": {
+        get: {
+          summary: "本地健康检查（无需认证）",
+          security: [],
+          responses: { 200: { description: "OK" } },
+        },
+      },
       "/v1/connectors": {
         get: {
           summary: "列出已安装并启用的连接器",

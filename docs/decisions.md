@@ -28,3 +28,9 @@
 | D22 | 不保留 runs/审计记录 | Accepted | runtime 设置 `runLimit: 0`，应用不提供 runs 接口；执行响应移除运行时 executionId/audit 元数据。 |
 | D23 | Provider 网络默认允许内网，沿用 OpenConnector 环境变量语义 | Accepted | 本项目本地单用户场景默认允许 RFC1918/内网 Provider 目标；不新增自定义开关，沿用 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK`（显式非真值可关闭）与 `OOMOL_CONNECT_EGRESS_TRUSTED_HOSTS`。回环、链路本地、云元数据始终阻止；禅道等不能直接使用 `127.0.0.1`。企业微信内置校验器自身不传递内网许可，只接受公网 URL。 |
 | D24 | 单一 Token 同时保护管理面与 Agent | Accepted | 当前版本不引入第二个管理凭据或 Token scope；Token 可轮换，旧 Token 立即失效。 |
+| D25 | 恢复确认只在 UI，API 由 Token 保护 | Accepted | 不增加服务端二次确认；恢复前校验 backups 与 settings/master key，替换失败时回滚当前数据。 |
+| D26 | 凭据校验能力由 Provider 包声明，未声明显示未验证 | Accepted | `connector.json` 可声明 `credentialValidation`；有校验器则保存前测试，没有校验器允许保存但控制台明确显示“未验证”。 |
+| D27 | Agent guide 同时返回 markdown 与完整 schema | Accepted | `get_action_guide` 返回 guide、inputSchema、outputSchema；搜索仍只返回摘要。 |
+| D28 | 保留 OAuth，GitHub 为人工验收门 | Accepted | OAuth 客户端配置在控制台本地完成；GitHub OAuth 人工走通接入流程；不实现托管 OAuth。 |
+| D29 | 回环始终阻止，本机服务走局域网 IP/域名 | Accepted | 沿用 OpenConnector SSRF 边界；`127.0.0.1`/`localhost`/解析到回环的域名不可用；局域网 IP 或解析到局域网 IP 的域名可用；测试使用本机非回环 IP。 |
+| D30 | 企业微信人工验证，依赖树限制接受 | Accepted | 内置 `wecom_mcp` 由人工真实 URL 验证；通用 MCP 自动化；接受 701 节点/约128MB 运行时依赖，聚焦核心功能。 |

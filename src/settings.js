@@ -69,9 +69,5 @@ export class SettingsStore {
     return key;
   }
 
-  reset() {
-    this.settings.runtimeToken = newToken();
-    this.settings.createdAt = new Date().toISOString();
-    this.save();
-  }
+
 }

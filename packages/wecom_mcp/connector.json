@@ -5,5 +5,6 @@
   "builtinService": "wecom_mcp",
   "source": "OpenConnector 1.12.1 bundled provider (single remote MCP URL, list_tools/call_tool)",
   "providerReference": "@oomol-lab/open-connector@1.12.1 assets/open-connector/catalog/apps/wecom_mcp.json + src/providers/wecom_mcp/executors.js; no code changes; QR/expiry/dual-upstream enhancements omitted",
+  "credentialValidation": true,
   "license": "Modified Apache-2.0 (OpenConnector); see NOTICE.md"
 }

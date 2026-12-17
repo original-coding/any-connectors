@@ -70,6 +70,7 @@ test("通用远端 MCP：无认证服务可发现工具并执行", async (t) => 
     const detail = await ctx.json("/api/connectors/team_inventory");
     assert.equal(detail.response.status, 200);
     assert.equal(detail.data.actions.some((action) => action.name === "echo"), true);
+    assert.equal(detail.data.credentialValidation, false);
     const search = await ctx.json("/v1/actions/search?query=echo&service=team_inventory");
     assert.equal(search.data.data.length, 1);
     assert.equal(search.data.data[0].id, "team_inventory.echo");

@@ -56,7 +56,7 @@ Any Connectors 是本地单用户连接器网关：用户把外部系统的 Prov
 ## 5. Agent 接口
 
 - MCP 入口固定暴露 4 个发现式元工具：`list_connectors`、`search_actions`、`get_action_guide`、`execute_action`。
-- 搜索返回摘要，schema 按需获取；不把所有 Action 灌入 Agent 上下文。
+- 搜索返回摘要；`get_action_guide` 按需返回指南与完整输入/输出 schema，不把所有 Action 灌入 Agent 上下文。
 - 等价的本地 HTTP API `/v1` 与运行时 OpenAPI；非 MCP 客户端可使用本地运行时 Token。
 - 单一运行时 Token 拥有本地全部可用动作权限；不做运行时 scope、连接/动作授权或 allow/block。
 - Provider 自身的 OAuth scope/授权要求保留，否则 OAuth Provider 无法连接。
@@ -74,7 +74,7 @@ Any Connectors 是本地单用户连接器网关：用户把外部系统的 Prov
 ## 7. 生命周期
 
 - Provider 包安装 → 配置/连接 → 测试 → 保存并启用 → 动作发现/执行 → 禁用/卸载。
-- 配置保存前必须通过测试（或明确的只读可用性验证）；测试失败不保存候选凭据。
+- Provider 提供凭据校验器时，保存前执行测试；测试失败不保存候选凭据。Provider 未声明校验能力时允许保存，但连接在控制台明确显示“未验证”，不得声称已测试。
 - 仅保存一份连接配置；不提供连接名、账号切换或多连接管理。
 - 失败时保留上次成功的配置/动作缓存，并展示可诊断但脱敏的错误。
 - 动作调用直接执行；不做策略拦截、审计记录或可回放运行库。
@@ -100,4 +100,5 @@ Any Connectors 是本地单用户连接器网关：用户把外部系统的 Prov
 - Provider 包：`connector.json` + OpenConnector 兼容入口；内置 Provider 通过 `builtinService` 选择；详见 [connector-packages.md](connector-packages.md)。
 - Agent facade：控制面直接实现固定 4 元工具与 `/v1`，执行走 OpenConnector runtime；不直接暴露其管理/多连接 MCP 工具面。
 - 企业微信：复用 `wecom_mcp` 或自定义 MCP 服务；二维码、到期提示、双 upstream、直出工具名等增强不实现。
+- OAuth：保留 Provider OAuth 接入；GitHub OAuth 是当前人工验收门，客户端配置在控制台本地完成。
 - 未验证：真实企业微信 URL/权限/授权到期、真实禅道 21.7.9 字段/权限/Token TTL、真实 GitHub OAuth 授权流程；这些不得用假服务结果替代。

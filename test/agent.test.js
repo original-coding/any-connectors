@@ -91,6 +91,14 @@ test("安装未修改的 OpenConnector GitHub 复杂 Provider 后动作目录与
     assert.equal(detail.data.authTypes.includes("oauth2"), true);
     assert.equal(detail.data.authTypes.includes("api_key"), true);
     assert.equal(detail.data.authMethods.some((method) => method.type === "oauth2" && method.clientFields.length >= 2), true);
+    const oauthConfig = await ctx.json("/api/connectors/github/oauth/config", {
+      method: "PUT", body: { clientId: "test-oauth-client", clientSecret: "test-oauth-secret" },
+    });
+    assert.equal(oauthConfig.response.status, 200, JSON.stringify(oauthConfig.data));
+    assert.equal(JSON.stringify(oauthConfig.data).includes("test-oauth-secret"), false);
+    const oauthStart = await ctx.json("/api/connectors/github/oauth/start", { method: "POST", body: {} });
+    assert.equal(oauthStart.response.status, 200, JSON.stringify(oauthStart.data));
+    assert.match(oauthStart.data.authorizationUrl, /^https:\/\/github\.com\/login\/oauth\/authorize/);
   } finally { await ctx.cleanup(); }
 });
 
@@ -98,6 +106,10 @@ test("Provider 包可禁用、启用与卸载，禁用后动作不可用", async
   const ctx = await makeApp();
   try {
     await installBundled(ctx.app, ctx.request, "hackernews");
+    const filteredOut = await ctx.json("/api/connectors?q=does-not-exist");
+    assert.equal(filteredOut.data.connectors.length, 0);
+    const filteredIn = await ctx.json("/api/connectors?q=hacker");
+    assert.equal(filteredIn.data.connectors.length, 1);
     let response = await ctx.request("/api/connectors/hackernews/disable", { method: "POST", body: {} });
     assert.equal(response.status, 200);
     let connectors = await ctx.json("/api/connectors");
@@ -123,11 +135,14 @@ test("Agent guide 按需返回 schema，且不暴露管理接口", async () => {
     const guide = await ctx.json("/v1/actions/hackernews.get_item/guide");
     assert.equal(guide.response.status, 200);
     assert.match(guide.data.data.guide, /get_item/);
+    assert.equal(guide.data.data.inputSchema.properties.id.type, "integer");
+    assert.equal(guide.data.data.outputSchema.anyOf.length, 2);
     const admin = await ctx.json("/api/runs", { token: TOKEN });
     assert.equal(admin.response.status, 404);
     const openapi = await ctx.request("/openapi.json");
     assert.equal(openapi.status, 200);
     const document = await openapi.json();
     assert.deepEqual(document["x-agent-tools"], ["list_connectors", "search_actions", "get_action_guide", "execute_action"]);
+    assert.deepEqual(document.paths["/v1/health"].get.security, []);
   } finally { await ctx.cleanup(); }
 });

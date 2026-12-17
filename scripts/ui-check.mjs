@@ -108,6 +108,7 @@ try {
   await page.fill("#cred-token", fakeToken);
   await page.click("#save-connection");
   await page.waitForSelector(".detail-head .badge.connected");
+  await page.waitForFunction(() => document.querySelector("#view")?.textContent?.includes("已校验"));
   // Real action debug path using the fake ZenTao REST service.
   await page.click('[data-tab="actions"]');
   await page.fill("#action-search", "projects_list");
@@ -128,6 +129,20 @@ try {
   await page.fill("#cred-token", fakeToken);
   await page.click("#save-connection");
   await page.waitForSelector(".detail-head .badge.connected");
+  // GitHub OAuth configuration and authorization link (no real consent in automation).
+  await page.click("#back");
+  await page.waitForSelector("#install-package");
+  await page.click("#install-package");
+  await page.click('[data-bundled="github"]');
+  await page.waitForSelector(".detail-head h1");
+  await page.selectOption("#auth-type", "oauth2");
+  await page.fill("#oauth-clientId", "ui-test-client");
+  await page.fill("#oauth-clientSecret", "ui-test-secret");
+  await page.click("#save-oauth-config");
+  await page.waitForFunction(() => [...document.querySelectorAll(".toast")].some((node) => node.textContent.includes("OAuth 客户端配置已保存")));
+  await page.click("#start-oauth");
+  await page.waitForSelector('.modal a[href*="github.com/login/oauth/authorize"]');
+  await page.evaluate(() => { document.querySelector("#modal-root").innerHTML = ""; });
   // Agent token reveal and rotation.
   await page.click('.nav-item[data-page="agent"]');
   await page.waitForSelector("#agent-token");
@@ -151,7 +166,7 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll(".toast")].some((node) => node.textContent.includes("恢复成功")), undefined, { timeout: 20_000 });
   await page.screenshot({ path: "data/acceptance-ui-result.png", fullPage: true });
   if (errors.length) throw new Error(`页面错误：${errors.join(" | ")}`);
-  console.log("UI 无头检查通过：登录、安装/禁用/启用包、凭据连接保存/删除、动作调试真实执行、Token 轮换、备份恢复。");
+  console.log("UI 无头检查通过：登录、安装/禁用/启用包、凭据连接保存/删除、已校验标记、GitHub OAuth 配置/授权入口、动作调试真实执行、Token 轮换、备份恢复。");
 } catch (error) {
   failed = true;
   console.error(error.message);

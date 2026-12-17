@@ -18,7 +18,7 @@ async function collectFiles(root) {
     try { entries = await readdir(directory, { withFileTypes: true }); } catch { return; }
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
-      if (entry.name === "node_modules" || entry.name === ".install-") continue;
+      if (entry.name === ".install-") continue;
       const full = join(directory, entry.name);
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) await walk(full);
@@ -89,8 +89,13 @@ export class BackupService {
     for (const [name, content] of Object.entries(files)) {
       if (name === "manifest.json") continue;
       if (!name.startsWith("data/")) throw this.error(400, "invalid_backup", "备份包含未知路径。");
-      if (name.split(/[\\/]/).includes("..") || name.startsWith("/")) throw this.error(400, "invalid_backup", "备份包含不安全的路径。");
+      if (name.startsWith("/") || name.startsWith("\\") || /^[A-Za-z]:/.test(name) || name.split(/[\\/]/).includes("..")) {
+        throw this.error(400, "invalid_backup", "备份包含不安全的路径。");
+      }
       const path = name.slice("data/".length);
+      if (!INCLUDED.some((root) => path === root || path.startsWith(`${root}/`))) {
+        throw this.error(400, "invalid_backup", "备份包含未知的顶层路径。");
+      }
       const entry = listed.get(path);
       if (!entry) continue;
       if (sha256(Buffer.from(content)) !== entry.sha256) throw this.error(400, "invalid_backup", "备份文件校验失败。");
@@ -98,8 +103,12 @@ export class BackupService {
     for (const path of listed.keys()) {
       if (!files[`data/${path}`]) throw this.error(400, "invalid_backup", "备份内容不完整。");
     }
+    this.validateRestoredSettings(files["data/settings.json"]);
+    this.validateRestoredMasterKey(files["data/master.key"]);
+
     // Keep staging in the data directory so moves are on the same filesystem.
     const staging = await mkdtemp(join(this.config.dataDir, ".restore-"));
+    const rollback = await mkdtemp(join(this.config.dataDir, ".rollback-"));
     try {
       const dataRoot = join(staging, "data");
       await mkdir(dataRoot, { recursive: true, mode: 0o700 });
@@ -113,29 +122,68 @@ export class BackupService {
       }
       await this.runtime.close();
       try {
-        for (const name of ["runtime", "packages"]) {
-          await rm(join(this.config.dataDir, name), { recursive: true, force: true });
+        for (const name of INCLUDED) {
+          const current = join(this.config.dataDir, name);
+          if (await this.exists(current)) await this.move(current, join(rollback, name));
+        }
+        for (const name of INCLUDED) {
           const source = join(dataRoot, name);
-          try { await stat(source); await this.move(source, join(this.config.dataDir, name)); } catch { /* absent in backup */ }
+          if (await this.exists(source)) await this.move(source, join(this.config.dataDir, name));
         }
         for (const name of ["settings.json", "master.key"]) {
-          const source = join(dataRoot, name);
-          await rm(join(this.config.dataDir, name), { force: true });
-          await this.move(source, join(this.config.dataDir, name));
-          await chmod(join(this.config.dataDir, name), 0o600);
+          const target = join(this.config.dataDir, name);
+          if (await this.exists(target)) await chmod(target, 0o600);
         }
         this.settings.reload();
         this.logger.addSecret(this.settings.token());
         await this.runtime.open();
         this.logger.info("backup_restored");
       } catch (error) {
+        await this.runtime.close().catch(() => {});
+        for (const name of INCLUDED) {
+          await rm(join(this.config.dataDir, name), { recursive: true, force: true });
+          const old = join(rollback, name);
+          if (await this.exists(old)) await this.move(old, join(this.config.dataDir, name));
+        }
+        for (const name of ["settings.json", "master.key"]) {
+          const target = join(this.config.dataDir, name);
+          if (await this.exists(target)) await chmod(target, 0o600);
+        }
+        this.settings.reload();
+        this.logger.addSecret(this.settings.token());
         await this.runtime.open().catch(() => {});
-        throw error;
+        this.logger.warn("backup_restore_rolled_back");
+        throw this.error(400, "restore_failed", "备份恢复失败，当前数据已回滚。");
       }
     } finally {
       await rm(staging, { recursive: true, force: true });
+      await rm(rollback, { recursive: true, force: true });
     }
     return { restored: true, files: listed.size, createdAt: manifest.createdAt, token: this.settings.token() };
+  }
+
+  validateRestoredSettings(content) {
+    let settings;
+    try { settings = JSON.parse(new TextDecoder().decode(content)); }
+    catch { throw this.error(400, "invalid_backup", "备份中的 settings.json 无法解析。"); }
+    if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+      throw this.error(400, "invalid_backup", "备份中的 settings.json 格式无效。");
+    }
+    if (settings.formatVersion !== undefined && settings.formatVersion !== 1) {
+      throw this.error(400, "invalid_backup", "备份中的设置版本不受支持。");
+    }
+    if (typeof settings.runtimeToken !== "string" || settings.runtimeToken.length < 8) {
+      throw this.error(400, "invalid_backup", "备份中的运行时 Token 无效。");
+    }
+  }
+
+  validateRestoredMasterKey(content) {
+    const key = new TextDecoder().decode(content).trim();
+    if (!/^[0-9a-f]{64}$/i.test(key)) throw this.error(400, "invalid_backup", "备份中的本地密钥无效。");
+  }
+
+  async exists(path) {
+    try { await stat(path); return true; } catch { return false; }
   }
 
   async move(source, target) {

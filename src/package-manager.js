@@ -24,7 +24,7 @@ async function treeChecksum(directory) {
     const entries = await readdir(current, { withFileTypes: true });
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
-      if (entry.name === "node_modules" || entry.name === INSTALLED) continue;
+      if (entry.name === INSTALLED) continue;
       const full = join(current, entry.name);
       const relative = full.slice(directory.length + 1).split(sep).join("/");
       if (entry.isDirectory()) await walk(full);
@@ -46,6 +46,9 @@ function validateManifest(manifest, directory) {
     if (typeof manifest[field] !== "string" || !manifest[field].trim()) throw new Error(`connector.json is missing ${field}.`);
   }
   if (!SERVICE.test(manifest.service)) throw new Error("connector.json service must be a lowercase provider id.");
+  if (manifest.credentialValidation !== undefined && typeof manifest.credentialValidation !== "boolean") {
+    throw new Error("connector.json credentialValidation must be a boolean.");
+  }
   if (typeof manifest.providerReference !== "string") throw new Error("connector.json providerReference must describe the upstream reference.");
   const hasBuiltin = manifest.builtinService !== undefined;
   if (hasBuiltin) {
@@ -167,7 +170,7 @@ export class PackageManager {
         recursive: true,
         filter: (path) => {
           const name = basename(path);
-          return name !== "node_modules" && name !== INSTALLED;
+          return name !== INSTALLED;
         },
       });
       const staged = join(staging, "package");

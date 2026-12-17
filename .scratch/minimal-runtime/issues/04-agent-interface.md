@@ -45,3 +45,7 @@
 - 搜索仅返回摘要；schema 通过 guide 按需获取；执行走统一 runtime；不暴露管理接口、连接名、凭据或 run 元数据；未添加 Token scope/策略/审计。
 - 测试覆盖工具数量/名称、MCP/HTTP 一致、401/错误 Token、未知动作、guide、不暴露管理接口。
 - 实现提交 `cf8fc1f`，复核修复 `08589fe`。
+
+## 代码审查后补充
+
+- `get_action_guide` 同时返回 markdown guide 与完整输入/输出 JSON Schema；OpenAPI `/v1/health` 标记为免认证。

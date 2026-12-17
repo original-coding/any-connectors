@@ -179,7 +179,7 @@ export class App {
         if (!query) return true;
         return connector.service.includes(query) || connector.displayName.toLowerCase().includes(query);
       });
-      return json({ connectors, total: connectors.length });
+      return json({ connectors: filtered, total: connectors.length, matched: filtered.length });
     }
     const connector = /^\/api\/connectors\/([^/]+)(?:\/(.+))?$/.exec(pathname);
     if (connector) {

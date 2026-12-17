@@ -5,5 +5,6 @@
   "builtinService": "github",
   "source": "OpenConnector 1.12.1 bundled provider (REST + OAuth/API key/custom credential)",
   "providerReference": "@oomol-lab/open-connector@1.12.1 assets/open-connector/catalog/apps/github.json + src/providers/github/**; no provider code changes",
+  "credentialValidation": true,
   "license": "Modified Apache-2.0 (OpenConnector); see NOTICE.md"
 }

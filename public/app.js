@@ -260,16 +260,27 @@ async function renderDetailBody() {
   }
 }
 
+function connectionValidationLabel(detail) {
+  const connection = detail.connection;
+  if (!connection?.configured) return "";
+  if (connection.authType === "no_auth") return "无需凭据";
+  if (connection.authType === "oauth2") return "OAuth 已授权";
+  if (detail.credentialValidation) return "已校验";
+  return "未验证";
+}
+
 function overviewHtml(detail) {
   const pkg = detail.package;
   const mcp = detail.customMcp;
+  const validationLabel = connectionValidationLabel(detail);
   return `
     <div class="panel">
       <h3>连接</h3>
-      <p class="panel-sub">${detail.connection?.configured ? "当前已保存一份本机连接。凭据不会回显。" : "当前没有连接。保存前会通过 Provider 的校验动作测试凭据。"}</p>
+      <p class="panel-sub">${detail.connection?.configured ? "当前已保存一份本机连接。凭据不会回显。" : "当前没有连接。保存时，若 Provider 提供校验器会先测试凭据；否则连接会标记为未验证。"}</p>
       ${detail.connection?.configured ? `
         <div class="kv">
           <dt>连接类型</dt><dd>${esc(detail.connection.authType)}</dd>
+          <dt>校验状态</dt><dd><span class="badge ${validationLabel === "未验证" ? "red" : validationLabel === "已校验" ? "connected" : "neutral"}">${esc(validationLabel)}</span></dd>
           ${detail.connection.profile?.displayName ? `<dt>账号</dt><dd>${esc(detail.connection.profile.displayName)}</dd>` : ""}
           ${detail.connection.profile?.accountId ? `<dt>账号标识</dt><dd>${esc(detail.connection.profile.accountId)}</dd>` : ""}
           ${detail.connection.profile?.grantedScopes?.length ? `<dt>Provider 授权范围</dt><dd>${esc(detail.connection.profile.grantedScopes.join(", "))}</dd>` : ""}
@@ -340,6 +351,7 @@ function renderConnectionForm(detail) {
       <p class="small-text">此 Provider 不需要凭据，虚拟连接已启用。</p>` : `
       ${auth.description ? `<p class="small-text">${esc(auth.description)}</p>` : ""}
       ${type === "no_auth" ? `<p class="small-text">此 Provider 不需要凭据；启用后会创建虚拟连接。</p>` : ""}
+      <p class="hint">${type === "no_auth" ? "" : detail.credentialValidation ? "Provider 声明了凭据校验能力：保存前会测试，失败不会覆盖旧连接。" : "此 Provider 未声明凭据校验器：允许保存，但连接会标记为未验证。"}</p>
       <div class="form-grid mt">
         ${fields.map((field) => `<div class="field ${field.inputType === "textarea" || field.inputType === "json" ? "full" : ""}">
           <label for="cred-${esc(field.key)}">${esc(field.label)}${field.required ? " *" : ""}</label>
@@ -350,7 +362,7 @@ function renderConnectionForm(detail) {
           ${field.secret ? `<p class="help">不会回显；更新时留空表示保留原值（如 Provider 支持）。</p>` : ""}
         </div>`).join("")}
       </div>
-      <div class="row mt"><button class="button primary" id="save-connection">${type === "no_auth" ? "启用连接" : "测试并保存"}</button></div>`;
+      <div class="row mt"><button class="button primary" id="save-connection">${type === "no_auth" ? "启用连接" : detail.credentialValidation ? "测试并保存" : "保存（未验证）"}</button></div>`;
     if (isOAuth) bindOAuthForm(detail, auth);
     else bindCredentialForm(detail, type, fields);
   };
@@ -399,8 +411,15 @@ function bindOAuthForm(detail, auth) {
   $("#start-oauth")?.addEventListener("click", async () => {
     try {
       const result = await api(`/api/connectors/${encodeURIComponent(detail.service)}/oauth/start`, { method: "POST", body: {} });
-      window.open(result.authorizationUrl, "_blank", "noopener,noreferrer");
-      toast("已打开 Provider 授权页面；完成后回到本页刷新。", "ok");
+      const m = openModal(`
+        <h2>OAuth 授权</h2>
+        <p class="modal-sub">在 Provider 页面完成授权后，关闭授权窗口并回到本页刷新连接状态。</p>
+        <p><a class="button primary" href="${esc(result.authorizationUrl)}" target="_blank" rel="noopener noreferrer">打开 Provider 授权页面</a></p>
+        <p class="hint">如果授权窗口没有打开，请复制下面的地址到浏览器：</p>
+        <div class="code-block">${esc(result.authorizationUrl)}</div>
+        <div class="modal-actions"><button class="button" data-close>关闭</button></div>
+      `, { wide: true });
+      $("[data-close]", m).addEventListener("click", closeModal);
     } catch (error) { toast(error.message, "error"); }
   });
 }
@@ -414,7 +433,7 @@ function bindCredentialForm(detail, type, fields) {
     }
     try {
       await api(`/api/connectors/${encodeURIComponent(detail.service)}/connection`, { method: "PUT", body: { authType: type, values } });
-      toast(type === "no_auth" ? "无需凭据连接已启用。" : "连接已通过校验并保存。", "ok");
+      toast(type === "no_auth" ? "无需凭据连接已启用。" : detail.credentialValidation ? "连接已通过校验并保存。" : "连接已保存，当前标记为未验证。", "ok");
       await renderDetail();
     } catch (error) { toast(error.message, "error"); }
   });

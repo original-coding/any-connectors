@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { createApp } from "../src/app.js";
 import { makeApp, installBundled, installPath, saveConnection } from "./helpers.js";
@@ -65,6 +66,31 @@ test("备份/恢复往返一致，恢复前校验，包与连接都能恢复", a
     assert.equal(bad.data.error.code, "invalid_backup");
     const stillThere = await ctx.json("/api/connectors");
     assert.equal(stillThere.data.connectors.length, 1);
+  } finally { await ctx.cleanup(); }
+});
+
+test("恢复前校验 settings/master.key，损坏备份不会替换当前数据", async () => {
+  const ctx = await makeApp();
+  try {
+    await installBundled(ctx.app, ctx.request, "hackernews");
+    const backup = await ctx.request("/api/backup", { method: "POST" });
+    const entries = unzipSync(new Uint8Array(await backup.arrayBuffer()));
+    const manifest = JSON.parse(new TextDecoder().decode(entries["manifest.json"]));
+    const settings = strToU8("not valid settings json");
+    entries["data/settings.json"] = settings;
+    const record = manifest.files.find((entry) => entry.path === "settings.json");
+    record.sha256 = createHash("sha256").update(Buffer.from(settings)).digest("hex");
+    record.bytes = settings.length;
+    entries["manifest.json"] = strToU8(JSON.stringify(manifest));
+    const corrupted = Buffer.from(zipSync(entries));
+    const form = new FormData();
+    form.append("file", new File([corrupted], "bad-settings.zip", { type: "application/zip" }));
+    const result = await ctx.json("/api/restore", { method: "POST", body: form });
+    assert.equal(result.response.status, 400);
+    assert.equal(result.data.error.code, "invalid_backup");
+    const stillThere = await ctx.json("/api/connectors");
+    assert.equal(stillThere.data.connectors.length, 1);
+    assert.equal(stillThere.data.connectors[0].service, "hackernews");
   } finally { await ctx.cleanup(); }
 });
 

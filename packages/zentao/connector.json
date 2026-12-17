@@ -5,5 +5,6 @@
   "entry": "index.js",
   "source": "本项目 OpenConnector REST Provider 包；禅道 21.7.9 只读接口",
   "providerReference": "OpenConnector 1.12.1 REST provider package conventions (definition/actions/executors using @oomol-lab/open-connector/provider); no direct upstream zentao provider exists; deviations: URL + manual token auth (no login action), read-only 10 actions, v2+v1 mix per docs/reference/zentao/api/zentao-21.7.9-read-only.md",
+  "credentialValidation": true,
   "license": "MIT"
 }

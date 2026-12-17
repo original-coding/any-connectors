@@ -143,6 +143,9 @@ export class ConnectorService {
       homepageUrl: provider.homepageUrl,
       authTypes: provider.authTypes || [],
       authMethods,
+      credentialValidation: Boolean(
+        !mcp && (packageEntry?.credentialValidation ?? authMethods.some((auth) => auth.testAction)),
+      ),
       oauthClient: setup.data?.oauthClient,
       actions: (provider.actions || []).map((action) => ({
         id: action.id,
@@ -169,6 +172,7 @@ export class ConnectorService {
       source: entry.source,
       providerReference: entry.providerReference,
       license: entry.license,
+      credentialValidation: entry.credentialValidation,
       enabled: entry.enabled,
       checksum: entry.checksum,
       installedAt: entry.installedAt,
@@ -186,6 +190,7 @@ export class ConnectorService {
       syncedAt: entry.syncedAt,
       syncError: entry.syncError,
       actionCount: (entry.actions || []).length,
+      credentialValidation: false,
     };
   }
 
@@ -277,7 +282,7 @@ export class ConnectorService {
   async executeAction(actionId, input) {
     try {
       const result = await this.runtime.json(`/v1/actions/${encodeURIComponent(actionId)}`, {
-        method: "POST", token: "runtime", body: { input: input && typeof input === "object" ? input : {} },
+        method: "POST", body: { input: input && typeof input === "object" ? input : {} },
       });
       // This product keeps no audit/run history; never surface runtime run identifiers.
       return { success: true, message: result.message || "OK", data: result.data, meta: {} };
@@ -403,7 +408,6 @@ export class ConnectorService {
     const safe = new Error(message);
     safe.status = status;
     safe.code = error.code || "upstream_failed";
-    safe.detailMessage = error.message;
     return safe;
   }
 }

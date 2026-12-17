@@ -9,7 +9,6 @@ export class RuntimeManager {
     this.config = config;
     this.runtime = undefined;
     this.prepared = undefined;
-    this.context = undefined;
     this.queue = Promise.resolve();
   }
 
@@ -54,7 +53,6 @@ export class RuntimeManager {
       throw error;
     }
     this.prepared = prepared;
-    this.context = loaded;
     this.logger.info("runtime_started", {
       enabledProviders: loaded.all.filter((entry) => entry.enabled).map((entry) => entry.service),
       builtinCount: loaded.builtinServices.length,
@@ -70,10 +68,9 @@ export class RuntimeManager {
       try { await this.prepared.dispose(); } catch { /* temp files already gone */ }
       this.prepared = undefined;
     }
-    this.context = undefined;
   }
 
-  async request(path, { method = "GET", body, headers = {}, token = "admin" } = {}) {
+  async request(path, { method = "GET", body, headers = {} } = {}) {
     if (!this.runtime) throw new Error("Runtime is not ready.");
     const requestHeaders = new Headers(headers);
     requestHeaders.set("authorization", `Bearer ${this.settings.token()}`);

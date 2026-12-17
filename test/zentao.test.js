@@ -70,6 +70,7 @@ test("禅道 Provider 包：只读动作集合、假 REST、凭据不回显", as
     assert.deepEqual(detail.data.actions.map((action) => action.name).sort(), expectedActions.sort());
     assert.equal(detail.data.actions.every((action) => action.operationType === "read"), true);
     assert.equal(detail.data.authMethods[0].fields.find((field) => field.key === "token").secret, true);
+    assert.equal(detail.data.credentialValidation, true);
 
     const saved = await saveConnection(ctx.request, "zentao", {
       authType: "custom_credential",
@@ -116,7 +117,6 @@ test("禅道 Provider 包：只读动作集合、假 REST、凭据不回显", as
     const logsText = JSON.stringify(logs.data);
     assert.equal(logsText.includes("valid-zentao-token"), false);
     assert.equal(logsText.includes("wrong-secret-token"), false);
-    assert.equal(JSON.stringify(ctx.app.runtime.context).includes("valid-zentao-token"), false);
   } finally { await ctx.cleanup(); await fake.close(); }
 });
 

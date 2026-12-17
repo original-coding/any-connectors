@@ -51,9 +51,9 @@ ANY_CONNECTORS_PORT=4410 ANY_CONNECTORS_DATA_DIR=data/dev npm run token
   logs/app.log       # 最小脱敏运行日志
 ```
 
-- 备份文件包含运行时数据库、Provider 包、设置和主密钥，等同于本机全部凭据；不要放入仓库或共享目录。
+- 备份文件包含运行时数据库、Provider 包（含包自带依赖）、设置和主密钥，等同于本机全部凭据；不要放入仓库或共享目录。
 - 日志只记录事件、服务/动作、错误码与脱敏字段；不记录请求/响应正文、凭据或 runs。
-- 服务只监听回环。本项目默认允许 Provider 访问内网；如需关闭，设置 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 并重启。回环/链路本地/云元数据地址始终会被 OpenConnector 拒绝；禅道等内网服务请使用内网地址或主机名，而不是 `127.0.0.1`。
+- 服务只监听回环。本项目默认允许 Provider 访问内网；如需关闭，设置 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 并重启。回环/链路本地/云元数据地址始终会被 OpenConnector 拒绝；`127.0.0.1`、`localhost` 和解析到回环的域名不可用。本机服务请使用局域网 IP，或解析到局域网 IP 的自定义域名。
 
 ## 4. 备份、恢复、重置与 Token 轮换
 
@@ -61,7 +61,7 @@ ANY_CONNECTORS_PORT=4410 ANY_CONNECTORS_DATA_DIR=data/dev npm run token
 
 ```sh
 curl -sS -X POST http://127.0.0.1:4310/api/backup -H "Authorization: Bearer $TOKEN" -o backup.zip
-# 恢复（上传 zip；恢复会校验格式/校验和并替换运行时数据）
+# 恢复（上传 zip；恢复会校验格式/完整性/settings/master key，失败回滚；API 不再重复确认）
 curl -sS -X POST http://127.0.0.1:4310/api/restore -H "Authorization: Bearer $TOKEN" -F file=@backup.zip
 # 重置（需明确确认；生成新的 Token 与主密钥）
 curl -sS -X POST http://127.0.0.1:4310/api/reset -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"confirm":"RESET"}'
@@ -86,10 +86,21 @@ curl -sS -X POST http://127.0.0.1:4310/api/packages/install \
   -H "Authorization: Bearer $TOKEN" -F file=@provider-package.zip
 ```
 
-- 安装后在连接器详情中配置单连接；保存前 Provider 校验器会运行（禅道执行 `projects_list`），失败不会覆盖已有连接。
+- 安装后在连接器详情中配置单连接；Provider 声明了 `credentialValidation` 时保存前会运行校验，失败不会覆盖已有连接。未声明校验能力的连接允许保存，但控制台会标记“未验证”，不能当作已测试。
 - 远端 MCP：UI「添加远端 MCP」或 `POST /api/mcp-services`；支持 no-auth/headers/OAuth；连接后自动发现工具，后续可“测试并同步工具”（`POST /api/connectors/:service/test` / `sync`）。
-- 企业微信：安装 `wecom_mcp` 包后填写 MCP URL，或把企业微信 MCP 地址作为通用远端 MCP 添加。
+- 企业微信：内置 `wecom_mcp` 路径由人工使用真实 URL 验证（上游校验器不接受私有/回环假地址）；通用“添加远端 MCP”路径有自动化测试，也可用于内网企业微信 MCP。
 - 禁用包保留连接；卸载包删除包与对应本地连接；远端账号授权不自动撤销。
+
+## 5.1 GitHub OAuth 人工接入验收
+
+1. 安装 `github` Provider 包，打开连接器详情。
+2. 在连接方式中选择 OAuth。
+3. 在 GitHub 创建 OAuth App，Homepage URL 填本机控制台地址，Authorization callback URL 填详情页显示的 `expectedRedirectUri`（默认 `http://127.0.0.1:4310/oauth/callback`）。
+4. 在控制台填写 clientId/clientSecret 并保存 OAuth 客户端配置；secret 不会回显。
+5. 点击“开始 OAuth 授权”，打开弹窗中的 Provider 授权页面并完成授权。
+6. 回到控制台刷新连接器详情；连接应显示为已连接/OAuth 已授权，并可调试只读动作。
+
+GitHub OAuth 是人工验收门；本地自动化只验证客户端配置保存与授权 URL 生成，不替代真实授权。不要把真实 clientId/clientSecret 写入仓库或验收记录。
 
 ## 6. Agent 接入
 
@@ -109,7 +120,7 @@ curl -sS -X POST http://127.0.0.1:4310/v1/actions/hackernews.get_item \
 ## 7. 测试与隔离验收
 
 ```sh
-npm test                                  # 离线自动化测试（共 17 个用例）
+npm test                                  # 离线自动化测试（共 19 个用例）
 ANY_CONNECTORS_NETWORK_TESTS=1 npm test   # 额外执行未修改 Hacker News 外网动作
 npm run check                             # Markdown 相对链接 + ticket 状态
 npm run verify                            # 测试 + 文档检查 + 独立验收环境
@@ -125,6 +136,6 @@ npm run test:ui                           # 可选：无头 Chrome UI 检查（�
 - 启动失败：确认 Node 版本、端口是否被占用、数据目录是否可写；查看 `logs/app.log`（脱敏）。
 - 401：运行 `npm run token` 重新获取 Token；Token 轮换后旧值立即失效。
 - 连接保存失败：检查 Provider 的 URL/Token/权限；禅道可先直接验证 `projects_list` 所需 REST 权限；错误只显示脱敏状态。
-- 禅道/内网 MCP 连接失败：确认服务监听在内网地址/主机名而非回环，并设置 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=true`；OpenConnector 仍会阻止 `127.0.0.1`。企业微信内置 `wecom_mcp` 的校验器不接受私有/回环地址，内网测试请改用自定义 MCP 服务。
+- 禅道/内网 MCP 连接失败：确认服务监听在内网地址/主机名而非回环（默认可访问内网；若显式设置了 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 请移除），且 DNS 解析结果是局域网地址；OpenConnector 仍会阻止 `127.0.0.1` 和解析到回环的域名。企业微信内置 `wecom_mcp` 的校验器不接受私有/回环地址，内网测试请改用自定义 MCP 服务。
 - 内置 Provider 不可安装：默认构建只保留 GitHub、Hacker News、企业微信三个内置 Provider；其他 Provider 需要先扩展裁剪列表与可选包，不在当前范围。
 - 日志：`GET /api/logs`、`DELETE /api/logs` 或设置页；不提供 runs/审计/回放。

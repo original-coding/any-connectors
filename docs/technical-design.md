@@ -50,9 +50,9 @@ OpenAPI /openapi.json ───┘        │
 
 - 构造 `createConnectorRuntime` 时传入：数据目录下 `runtime/`、主密钥、管理 Token、运行时 Token、按启用包生成的目录资产、已加载自定义 Provider、`runLimit: 0`、`network: { allowPrivateNetwork, trustedHosts }`（来自 OpenConnector 的 `OOMOL_CONNECT_*` 环境变量）。
 - `runLimit: 0` 使动作执行后不保留 runs 记录；应用也不暴露 `/api/runs`。
-- Provider 包或内置选择变化时关闭并重建 runtime；SQLite 中的连接与 OAuth 状态保留。
+- Provider 包或内置选择变化时关闭并重建 runtime；SQLite 中的连接与 OAuth 状态保留。包安装保留包自带 `node_modules`；没有自带依赖时才创建指向宿主依赖的符号链接。
 - 内置 Provider 复用未修改的 `executors.js` 与目录定义；自定义包通过 `customProviders` 注册 `load()` 返回的 `executors`（禅道另含 `credentialValidators`）。
-- Provider 网络默认允许 RFC1918/内网访问（本项目决定）；沿用 OpenConnector 的 `OOMOL_CONNECT_*` 环境变量语义，显式设置 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK` 为非真值（如 `false`）可关闭内网访问。`OOMOL_CONNECT_EGRESS_TRUSTED_HOSTS` 可配置可信主机。OpenConnector 的 SSRF 保护始终阻止回环、链路本地和云元数据地址；禅道等内网连接使用内网地址或主机名，不能直接使用 `127.0.0.1`。
+- Provider 网络默认允许 RFC1918/内网访问（本项目决定）；沿用 OpenConnector 的 `OOMOL_CONNECT_*` 环境变量语义，显式设置 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK` 为非真值（如 `false`）可关闭内网访问。`OOMOL_CONNECT_EGRESS_TRUSTED_HOSTS` 可配置可信主机。OpenConnector 的 SSRF 保护始终阻止回环、链路本地和云元数据地址；`127.0.0.1`、`localhost`、`*.localhost` 以及解析到回环的域名均不可用。本机服务需使用局域网 IP，或解析到局域网 IP 的自定义域名。
 
 ### 3.3 Provider 包管理（`src/package-manager.js`）
 
@@ -67,7 +67,8 @@ OpenAPI /openapi.json ───┘        │
 - 每个 Provider 仅开放一个默认连接；所有写入走 OpenConnector `/api/connections/:service`，界面/API 不接受 `connectionName`。
 - 保存前由 OpenConnector 的 Provider credential validator 或自定义 Provider 校验器验证；禅道包的校验器执行 `projects_list`，失败不覆盖旧连接。
 - Provider 凭据保存在 OpenConnector SQLite 中，以 `master.key` 加密；凭据值不回显。自定义 MCP 的 header 鉴权也使用 OpenConnector 连接存储。
-- 支持 `no_auth`、`api_key`、`custom_credential`、`oauth2`。OAuth 需要用户在 Provider 侧注册本地应用并配置回调地址；控制台提供客户端配置保存与授权启动入口，回调由 OpenConnector 处理。
+- 支持 `no_auth`、`api_key`、`custom_credential`、`oauth2`。OAuth 需要用户在 Provider 侧注册本地应用并配置回调地址；控制台提供客户端配置保存与授权启动入口，回调由 OpenConnector 处理。GitHub OAuth 是当前人工验收门。
+- Provider 包可在 `connector.json` 用 `credentialValidation` 声明是否提供凭据校验；声明为真时保存前会测试，缺失或为假时连接保存后在 UI 标记“未验证”。
 
 ### 3.5 自定义 MCP 服务
 
@@ -86,13 +87,13 @@ OpenAPI /openapi.json ───┘        │
 
 - MCP 只暴露 `list_connectors`、`search_actions`、`get_action_guide`、`execute_action` 四个工具；无状态 POST JSON-RPC，支持 initialize/ping/tools list/tools call。
 - `/v1` 等价接口：`GET /v1/connectors`、`GET /v1/actions/search`、`GET /v1/actions/:id/guide`、`POST /v1/actions/:id`。成功与错误沿用 OpenConnector 风格信封。
-- 搜索只返回摘要（id/service/name/description/operationType/available），不返回 schema；schema 通过 guide/action detail 按需获取；执行走统一运行时路径，不暴露管理 API、连接名、凭据或 run 元数据。
+- 搜索只返回摘要（id/service/name/description/operationType/available），不返回 schema；`get_action_guide` 返回 markdown guide 加完整 `inputSchema`/`outputSchema`，schema 只在按需获取时返回；执行走统一运行时路径，不暴露管理 API、连接名、凭据或 run 元数据。
 - OpenAPI 文档描述当前 Agent 接口与 4 元工具，入口 `/openapi.json` 与 `/v1/openapi.json`。
 
 ### 3.8 设置、备份、日志
 
 - `settings.json` 保存版本、单一运行时 Token、时间戳；`master.key` 为本地主密钥；文件权限 0600。Token 轮换会关闭重建 runtime，旧 Token 立即失效。
-- 备份 zip 包含 `runtime/`、`packages/`、`settings.json`、`master.key`，不包含日志；含 `manifest.json` 与逐文件 SHA-256。恢复前校验格式/完整性，失败不替换当前数据；恢复需要显式确认。
+- 备份 zip 包含 `runtime/`、`packages/`、`settings.json`、`master.key`，不包含日志；含 `manifest.json` 与逐文件 SHA-256。恢复前校验格式/完整性及 setting/master key 可加载性；替换前保留回滚副本，runtime 打开失败时回滚。恢复确认只在 UI；API 由运行时 Token 保护，不追加二次确认。
 - 重置会清空运行数据、包、日志、设置与主密钥，生成新 Token/主密钥；只删除 `ANY_CONNECTORS_DATA_DIR` 内已知条目。
 - 日志只记录事件、服务/动作、错误码和脱敏字段，不记录请求/响应正文、凭据或 runs；可通过 UI/`/api/logs` 查看、清空。日志不会因单个请求日志写失败而阻塞。
 
@@ -122,9 +123,10 @@ OpenAPI /openapi.json ───┘        │
 
 ## 6. 测试策略
 
-- `test/agent.test.js`：空运行时、Token/鉴权、MCP 4 工具与 `/v1` 等价、包安装/禁用/卸载、Hacker News（可选外网执行）、GitHub 目录与鉴权、guide、不暴露管理接口。
+- `test/agent.test.js`：空运行时、Token/鉴权、MCP 4 工具与 `/v1` 等价、包安装/禁用/卸载、Hacker News（可选外网执行）、GitHub 目录/鉴权/OAuth 配置与授权启动、guide schema、不暴露管理接口。
 - `test/zentao.test.js`：假禅道 REST（v2+v1、分页/字段/错误）、10 个只读动作、凭据校验失败保留旧连接、错误脱敏、日志不含 Token。
 - `test/mcp.test.js`：假远端 HTTP MCP（no-auth 与 headers）发现/调用/失败保留、企业微信包动作面、无 runs；不使用 stdio。
-- `test/lifecycle.test.js`：Token 轮换、备份/恢复/校验、重置、日志/文件名脱敏。
-- `scripts/ui-check.mjs`：无头 Chrome 登录、安装包、Provider 详情、动作调试真实执行（可选，需本机 Chrome/playwright-core）。
+- `test/lifecycle.test.js`：Token 轮换、备份/恢复/校验、损坏 settings 拒绝、重置、日志/文件名脱敏。
+- `test/package.test.js`：Provider 包自带 `node_modules` 在安装、备份、恢复后仍可用。
+- `scripts/ui-check.mjs`：无头 Chrome 登录、安装/禁用/启用包、凭据连接保存/删除、“已校验”标记、GitHub OAuth 配置/授权入口、动作调试真实执行、Token 轮换、备份恢复（可选，需本机 Chrome/playwright-core）。
 - 真实禅道、真实企业微信、真实 GitHub OAuth 授权属于人工/外部环境验证，不以假服务结果替代。

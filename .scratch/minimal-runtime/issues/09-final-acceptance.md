@@ -40,8 +40,12 @@
 
 ## Resolution
 
-- 自动化：17 个用例通过；`ANY_CONNECTORS_NETWORK_TESTS=1` 下 Hacker News 外网执行通过；`npm run verify` 与 `npm run test:ui` 通过（见验收记录）。
+- 自动化：19 个用例通过；`ANY_CONNECTORS_NETWORK_TESTS=1` 下 Hacker News 外网执行通过；`npm run verify` 与 `npm run test:ui` 通过（见验收记录）。
 - 范围复核：无 Go、本地 stdio、`zentao-mcp`、策略/多 scope/多用户/命名连接/市场/审计/runs/触发器/CLI/SDK；默认 Provider 集为空；OpenConnector LICENSE/NOTICE 保留在依赖包内。
 - 独立复核：Standards/Spec 两个全新上下文 subagent 审查 `main...HEAD`，发现并修复：验收记录缺失、包清单双向校验、zip 绝对路径、host 配置重复、Token 轮换被环境变量覆盖、恢复 token 交接与跨文件系统移动、MCP test 入口、UI 确认按钮禁用、UI 测试覆盖。修复提交 `08589fe`。
 - 真实禅道 21.7.9、真实企业微信 URL/权限/到期、真实 GitHub OAuth 未验证；验收记录明确标注，未伪造通过。
 - 验收记录：[docs/acceptance-record.md](../../../docs/acceptance-record.md)。
+
+## 代码审查后补充
+
+- 代码审查后按人工确认完成 bug 修复、guide schema、凭据校验标识、OAuth 本地配置与授权入口、回环/局域网策略、依赖限制等处理；最新验收记录见 `docs/acceptance-record.md`。
