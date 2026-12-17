@@ -1,34 +1,128 @@
 # 运行手册
 
-> 当前处于新架构起点，产品代码尚未开始。**没有可运行的产品命令**。
+> 当前最小运行时已实现。所有命令都在仓库根目录执行。开发与验收使用独立端口/数据目录；不要把生产/个人凭据放入验收数据。
 
-## 当前状态
+## 1. 前置条件
 
-- 仓库当前只保留新方向文档、流程文档和上游参考资料；
-- 下一步是 Phase 0 最小运行时验证，见 [roadmap.md](roadmap.md)。
+- Node.js `^22.23.4 || ^24.22.1 || >=26.12.1`；当前实测 24.22.1。
+- npm 可访问 registry（仅安装依赖时需要）。
+- 不需要 Go、Python、Docker 或外部数据库。
+- 浏览器使用现代 Chrome/Firefox；UI 不依赖 CDN 或前端构建链。
 
-## Phase 0 前置条件
+## 2. 安装与启动
 
-- Node.js 22.23.4+ / 24.22.1+ / 26.12.1+，或 Bun 1.4.4+；
-- 本地可访问 npm 镜像（仅用于安装 OpenConnector headless runtime 及所需依赖）；
-- Docker 仅在需要对比容器体积/行为时使用，不是产品运行必需；
-- 不要求 Go、Python 或外部数据库作为产品运行时。
+```sh
+npm install                       # 安装依赖，并在 postinstall 中裁剪 OpenConnector Provider
+npm start                         # 默认 http://127.0.0.1:4310，数据目录 data/default
+npm run token                     # 在另一个终端查看当前本地运行时 Token
+```
 
-Phase 0 的具体命令、脚本与输出会在验证时写入本文件；首次实现前的 README 不提供不可执行命令。
+浏览器打开 `http://127.0.0.1:4310`，输入 Token 进入控制台。Token 不在标准输出/日志中打印；它保存在 `data/default/settings.json`，请按本地秘密处理。
 
-## 后续必须固化的命令
+可用环境变量：
 
-- 本地开发启动/重置；
-- `make`/脚本形式的一条外环检查；
-- 独立本地验收环境的启动、健康检查、停止、清理；
-- 依赖/体积/启动内存基线采集；
-- Provider 包安装/卸载的验证入口。
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `ANY_CONNECTORS_PORT` | `4310` | 监听端口 |
+| `ANY_CONNECTORS_HOST` | `127.0.0.1` | 只允许回环地址 |
+| `ANY_CONNECTORS_DATA_DIR` | `data/default` | 数据目录 |
+| `ANY_CONNECTORS_PUBLIC_ORIGIN` | `http://127.0.0.1:<port>` | OAuth 回调等的公开地址 |
+| `ANY_CONNECTORS_TOKEN` | 自动生成 | 首次启动用的运行时 Token；会写入设置文件 |
 
-这些命令必须在实际可用后再写入，禁止先写占位命令或伪造通过结果。
+开发示例：
 
-## 安全约定
+```sh
+ANY_CONNECTORS_PORT=4410 ANY_CONNECTORS_DATA_DIR=data/dev npm start
+ANY_CONNECTORS_PORT=4410 ANY_CONNECTORS_DATA_DIR=data/dev npm run token
+```
 
-- 服务只监听本地回环；
-- Provider 凭据不回显、不写日志、不进入验收证据；
-- 日志只保留最小脱敏运行信息；不做审计库/runs；
-- 不引入远程访问、多用户、托管或在线分发。
+## 3. 数据与安全
+
+数据目录结构：
+
+```text
+<dataDir>/
+  settings.json      # 单一运行时 Token 与设置（0600）
+  master.key         # 本地加密主密钥（0600）
+  runtime/           # OpenConnector SQLite 与运行时数据
+  packages/          # 已安装 Provider 包
+  logs/app.log       # 最小脱敏运行日志
+```
+
+- 备份文件包含运行时数据库、Provider 包、设置和主密钥，等同于本机全部凭据；不要放入仓库或共享目录。
+- 日志只记录事件、服务/动作、错误码与脱敏字段；不记录请求/响应正文、凭据或 runs。
+- 服务只监听回环。Provider 访问内网需要允许私有网络，但回环/链路本地/云元数据地址仍会被 OpenConnector 拒绝；禅道等内网服务请使用内网地址或主机名，而不是 `127.0.0.1`。
+
+## 4. 备份、恢复、重置与 Token 轮换
+
+控制台「设置」页提供对应按钮，也可用 API（需 `Authorization: Bearer <token>`）：
+
+```sh
+curl -sS -X POST http://127.0.0.1:4310/api/backup -H "Authorization: Bearer $TOKEN" -o backup.zip
+# 恢复（上传 zip；恢复会校验格式/校验和并替换运行时数据）
+curl -sS -X POST http://127.0.0.1:4310/api/restore -H "Authorization: Bearer $TOKEN" -F file=@backup.zip
+# 重置（需明确确认；生成新的 Token 与主密钥）
+curl -sS -X POST http://127.0.0.1:4310/api/reset -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"confirm":"RESET"}'
+# Token 轮换
+curl -sS -X POST http://127.0.0.1:4310/api/agent/token/rotate -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{}'
+```
+
+`$TOKEN` 请从本机运行 `npm run token` 获取，不要在命令行历史/文档/验收证据中保存真实 Token。重置只删除当前 `ANY_CONNECTORS_DATA_DIR` 内已知条目，不删除外部数据。
+
+## 5. Provider 包与连接
+
+仓库内置可选包：`github`、`hackernews`、`wecom_mcp`、`zentao`。通过 UI「安装 Provider 包」安装，或调用 API：
+
+```sh
+# 安装仓库内置包
+curl -sS -X POST http://127.0.0.1:4310/api/packages/install \
+  -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"service":"hackernews"}'
+# 从本机目录或 zip 安装
+curl -sS -X POST http://127.0.0.1:4310/api/packages/install \
+  -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"path":"/absolute/path/to/package"}'
+curl -sS -X POST http://127.0.0.1:4310/api/packages/install \
+  -H "Authorization: Bearer $TOKEN" -F file=@provider-package.zip
+```
+
+- 安装后在连接器详情中配置单连接；保存前 Provider 校验器会运行（禅道执行 `projects_list`），失败不会覆盖已有连接。
+- 远端 MCP：UI「添加远端 MCP」或 `POST /api/mcp-services`；支持 no-auth/headers/OAuth；连接后自动发现工具，后续可同步。
+- 企业微信：安装 `wecom_mcp` 包后填写 MCP URL，或把企业微信 MCP 地址作为通用远端 MCP 添加。
+- 禁用包保留连接；卸载包删除包与对应本地连接；远端账号授权不自动撤销。
+
+## 6. Agent 接入
+
+- MCP：`http://127.0.0.1:4310/mcp`，仅 4 个工具（`list_connectors`、`search_actions`、`get_action_guide`、`execute_action`）；无状态 POST JSON-RPC。
+- HTTP：`http://127.0.0.1:4310/v1`；等价能力由 `/v1/connectors`、`/v1/actions/search`、`/v1/actions/:id/guide`、`/v1/actions/:id` 提供。
+- OpenAPI：`http://127.0.0.1:4310/openapi.json`（或 `/v1/openapi.json`）。
+- 所有 Agent 与 `/api/*` 请求使用同一个 `Authorization: Bearer <token>`。
+- 示例：
+
+```sh
+curl -sS http://127.0.0.1:4310/v1/connectors -H "Authorization: Bearer $TOKEN"
+curl -sS "http://127.0.0.1:4310/v1/actions/search?query=item&limit=2" -H "Authorization: Bearer $TOKEN"
+curl -sS -X POST http://127.0.0.1:4310/v1/actions/hackernews.get_item \
+  -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"input":{"id":8863}}'
+```
+
+## 7. 测试与隔离验收
+
+```sh
+npm test                                  # 离线自动化测试（共 16 个用例）
+ANY_CONNECTORS_NETWORK_TESTS=1 npm test   # 额外执行未修改 Hacker News 外网动作
+npm run check                             # Markdown 相对链接 + ticket 状态
+npm run verify                            # 测试 + 文档检查 + 独立验收环境
+npm run test:ui                           # 可选：无头 Chrome UI 检查（需要 playwright-core）
+```
+
+`npm run verify` 启动 `data/acceptance`、端口 `4515` 的独立进程，检查健康、鉴权、包安装、Agent 搜索和 MCP 4 元工具；完成后停止进程并删除验收数据。它不读取/覆盖 `data/default`。`npm run test:ui` 使用 `data/acceptance-ui` 与端口 `4516`，截图输出到 `data/acceptance-ui-result.png`；需要本机 Chrome 与 `playwright-core`，不满足时脚本明确跳过。
+
+测试/验收不打印 Token；不要把真实凭据放入测试数据。真实禅道、真实企业微信、真实 GitHub OAuth 尚未在自动化中验证，见 [验收记录](acceptance-record.md)。
+
+## 8. 排障
+
+- 启动失败：确认 Node 版本、端口是否被占用、数据目录是否可写；查看 `logs/app.log`（脱敏）。
+- 401：运行 `npm run token` 重新获取 Token；Token 轮换后旧值立即失效。
+- 连接保存失败：检查 Provider 的 URL/Token/权限；禅道可先直接验证 `projects_list` 所需 REST 权限；错误只显示脱敏状态。
+- 禅道/内网 MCP 连接失败：确认服务监听在内网地址/主机名而非回环，且本机网络策略允许私有网络；OpenConnector 仍会阻止 `127.0.0.1`。
+- 内置 Provider 不可安装：默认构建只保留 GitHub、Hacker News、企业微信三个内置 Provider；其他 Provider 需要先扩展裁剪列表与可选包，不在当前范围。
+- 日志：`GET /api/logs`、`DELETE /api/logs` 或设置页；不提供 runs/审计/回放。

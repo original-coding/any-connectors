@@ -22,6 +22,7 @@ coverage/
 # local agent tooling/worktrees (not part of the repo)
 /.tools/
 /.worktrees/
+/.browser-tmp/
 
 # editors / OS
 .DS_Store

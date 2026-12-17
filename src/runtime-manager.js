@@ -1,0 +1,117 @@
+import { createConnectorRuntime } from "@oomol-lab/open-connector";
+import { getConnectorBuildOptions } from "@oomol-lab/open-connector/build";
+
+export class RuntimeManager {
+  constructor({ settings, packages, logger, config }) {
+    this.settings = settings;
+    this.packages = packages;
+    this.logger = logger;
+    this.config = config;
+    this.runtime = undefined;
+    this.prepared = undefined;
+    this.context = undefined;
+    this.queue = Promise.resolve();
+  }
+
+  async start() {
+    this.queue = this.queue.then(() => this.open());
+    return this.queue;
+  }
+
+  async restart() {
+    this.queue = this.queue.then(async () => {
+      await this.close();
+      await this.open();
+    });
+    return this.queue;
+  }
+
+  async open() {
+    const loaded = await this.packages.loadEnabled();
+    const prepared = await getConnectorBuildOptions({ providers: loaded.builtinServices });
+    const assetsRoot = prepared.assets[0];
+    const assets = {
+      catalogDir: `${assetsRoot}/catalog/apps`,
+      catalogIndexFile: `${assetsRoot}/catalog/apps-index.json`,
+      migrationDirectory: `${assetsRoot}/migrations`,
+    };
+    try {
+      this.runtime = await createConnectorRuntime({
+        dataDir: `${this.config.dataDir}/runtime`,
+        publicOrigin: this.config.publicOrigin,
+        encryptionKey: this.settings.encryptionKey(),
+        adminToken: this.settings.token(),
+        runtimeToken: this.settings.token(),
+        assets,
+        customProviders: loaded.customProviders,
+        logger: this.logger.runtimeLogger(),
+        network: { allowPrivateNetwork: true },
+        runLimit: 0,
+        lazySchemas: true,
+      });
+    } catch (error) {
+      await prepared.dispose();
+      throw error;
+    }
+    this.prepared = prepared;
+    this.context = loaded;
+    this.logger.info("runtime_started", {
+      enabledProviders: loaded.all.filter((entry) => entry.enabled).map((entry) => entry.service),
+      builtinCount: loaded.builtinServices.length,
+    });
+  }
+
+  async close() {
+    if (this.runtime) {
+      try { await this.runtime.close(); } catch { /* already closed */ }
+      this.runtime = undefined;
+    }
+    if (this.prepared) {
+      try { await this.prepared.dispose(); } catch { /* temp files already gone */ }
+      this.prepared = undefined;
+    }
+    this.context = undefined;
+  }
+
+  async request(path, { method = "GET", body, headers = {}, token = "admin" } = {}) {
+    if (!this.runtime) throw new Error("Runtime is not ready.");
+    const requestHeaders = new Headers(headers);
+    requestHeaders.set("authorization", `Bearer ${token === "runtime" ? this.settings.token() : this.settings.token()}`);
+    let payload;
+    if (body !== undefined && !(body instanceof FormData) && !(body instanceof Uint8Array)) {
+      requestHeaders.set("content-type", "application/json");
+      payload = JSON.stringify(body);
+    } else {
+      payload = body;
+    }
+    const response = await this.runtime.fetch(new Request(`${this.config.publicOrigin}${path}`, {
+      method, headers: requestHeaders, body: payload,
+    }));
+    return response;
+  }
+
+  async json(path, options) {
+    const response = await this.request(path, options);
+    const text = await response.text();
+    let parsed;
+    try { parsed = text ? JSON.parse(text) : undefined; } catch { parsed = text; }
+    if (!response.ok) {
+      const error = new Error(parsed?.error?.message || parsed?.message || `Runtime request failed (${response.status}).`);
+      error.status = response.status;
+      error.code = parsed?.error?.code || parsed?.errorCode;
+      error.body = parsed;
+      throw error;
+    }
+    return parsed;
+  }
+
+  async text(path, options) {
+    const response = await this.request(path, options);
+    if (!response.ok) {
+      const error = new Error(`Runtime request failed (${response.status}).`);
+      error.status = response.status;
+      throw error;
+    }
+    return response.text();
+  }
+}

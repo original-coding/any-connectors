@@ -1,7 +1,7 @@
 # Any Connectors Agent 工作指南
 
 > 项目入口：[README.md](README.md)；产品行为基线：[docs/functional-design.md](docs/functional-design.md)；架构基线：[docs/technical-design.md](docs/technical-design.md)；当前决策：[docs/decisions.md](docs/decisions.md)。
-> 当前处于新架构起点：产品代码尚未开始。
+> 当前最小运行时（M01–M09）已实现；命令见 [docs/runbook.md](docs/runbook.md)，验收状态见 [docs/acceptance-record.md](docs/acceptance-record.md)。
 
 ## 首要原则
 
@@ -20,7 +20,7 @@
 3. **不支持本地 stdio**：不捆绑、不拉起本地 MCP 子进程；不使用 `zentao-mcp`；仅使用 OpenConnector Provider、远端 MCP/自定义 MCP 服务与必要的 REST 执行器。
 4. **最少功能**：不做运行时 Token 多 scope/授权分层、策略/动作拦截、命名连接/多账号、在线市场/远程目录、审计/runs、触发器/Webhook、CLI/SDK、完整 OpenConnector 控制台。Provider 必需的 OAuth 协议 scope 保留。
 5. **单连接**：一个连接器一份配置/凭据；不提供命名连接、多账号或多实例切换。
-6. **最小依赖与体积**：默认构建不包含全部 1,783 个 Provider；按需打包/加载 Provider 及其依赖；不引入未使用的 OpenConnector 能力；具体体积/内存目标在 Phase 0 实测后写入。
+6. **最小依赖与体积**：默认构建不包含全部 1,783 个 Provider；按需打包/加载 Provider 及其依赖；不引入未使用的 OpenConnector 能力；体积/内存基线见 [Phase 0 报告](docs/reports/phase0-provider-runtime.md) 与 [验收记录](docs/acceptance-record.md)。
 7. **只保留当前版本**：当前版本只使用当前设计与实现；变更直接更新/重置，不维护兼容层。
 8. **最小披露**：日志、错误与验收证据不出现凭据、请求/响应正文或未脱敏敏感数据；只保留最小运行日志，不做审计库。
 
@@ -62,7 +62,7 @@
 
 ## 命令
 
-当前没有可运行的产品命令。Phase 0 只做最小运行时验证；Phase 1 开始后再在 `docs/runbook.md` 固化开发、构建、测试与隔离验收命令。
+当前可运行命令（开发启动、Token、测试、隔离验收、UI 检查、运行时裁剪）见 [docs/runbook.md](docs/runbook.md)。
 
 ## 约定
 
@@ -70,7 +70,7 @@
 - 安全默认：只监听本地回环；凭据由 OpenConnector 运行时的最小存储能力或本地加密文件管理，不回显、不写日志。
 - 代码路径、Provider 包和提交信息使用当前命名，不混入 Go/E1/`zentao-mcp` 等非当前实现名称。
 - 复用 OpenConnector 代码/Provider 时保留其许可证与 NOTICE；本地自用不得扩展为其托管服务。
-- 新增文件应属于当前目标；不确定时先放进 Phase 0 验证，不要提前固化。
+- 新增文件应属于当前目标；实验性内容放入被忽略的 `tmp/`，不要提前固化为产品功能。
 
 ## Agent skills
 

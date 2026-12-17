@@ -1,0 +1,9 @@
+{
+  "service": "hackernews",
+  "displayName": "Hacker News",
+  "version": "1.0.0",
+  "builtinService": "hackernews",
+  "source": "OpenConnector 1.12.1 bundled provider (no-auth public Firebase/Algolia API)",
+  "providerReference": "@oomol-lab/open-connector@1.12.1 assets/open-connector/catalog/apps/hackernews.json + src/providers/hackernews/executors.js; no code changes",
+  "license": "Modified Apache-2.0 (OpenConnector); see NOTICE.md"
+}

@@ -83,7 +83,7 @@ Any Connectors 是本地单用户连接器网关：用户把外部系统的 Prov
 
 - 仅监听本地回环；运行时 Token 与管理访问保护本机控制面。
 - Provider 凭据按 OpenConnector Provider 运行时的最小存储/加密能力保存；日志与错误不出现凭据或请求/响应正文。
-- 本地主密钥/加密数据需可备份、恢复和重置；具体文件布局在技术设计中定义。
+- 本地主密钥/加密数据可备份、恢复和重置；当前 `master.key`、`settings.json`、`runtime/`、`packages/` 的文件布局见 [technical-design.md](technical-design.md)。
 - 只保留最小脱敏运行日志；不建立审计库、不保存 runs 历史。
 
 ## 9. 验收要求
@@ -93,10 +93,11 @@ Any Connectors 是本地单用户连接器网关：用户把外部系统的 Prov
 - 真实禅道实例的验证必须在具备环境后另行执行，未执行时明确标记。
 - 体积/依赖变化必须记录；默认构建不得带入全部 OpenConnector Provider 生态。
 
-## 10. 当前待验证问题
+## 10. 当前实现结论与未验证项
 
-- 运行时最终选择与发行形态：Node.js / Bun，以及单文件还是运行时加依赖。
-- 最小 Provider 核心来源：官方 headless runtime 的按需构建，还是抽取 Provider 运行时核心。
-- Provider 包的确切入口、加载方式与版本/来源元数据。
-- 4 元工具 facade 如何最小化适配 OpenConnector 运行时。
-- 企业微信 A 类 UI 增强是否保留（默认不实现核心执行之外的增强）。
+- 运行时与发行形态：Node.js（已验证 24.22.1），运行时 + 依赖；不使用 Bun/Go，不做单文件。
+- Provider 核心：使用 OpenConnector 1.12.1 headless runtime，裁剪默认 Provider 代码与目录；未抽取核心。
+- Provider 包：`connector.json` + OpenConnector 兼容入口；内置 Provider 通过 `builtinService` 选择；详见 [connector-packages.md](connector-packages.md)。
+- Agent facade：控制面直接实现固定 4 元工具与 `/v1`，执行走 OpenConnector runtime；不直接暴露其管理/多连接 MCP 工具面。
+- 企业微信：复用 `wecom_mcp` 或自定义 MCP 服务；二维码、到期提示、双 upstream、直出工具名等增强不实现。
+- 未验证：真实企业微信 URL/权限/授权到期、真实禅道 21.7.9 字段/权限/Token TTL、真实 GitHub OAuth 授权流程；这些不得用假服务结果替代。

@@ -21,3 +21,10 @@
 | D15 | 当前版本只保留当前设计与代码 | Accepted | 当前版本只使用当前设计与实现；不写兼容层；变更直接更新/重置 |
 | D16 | Phase 0 先验证 Provider 运行时与打包 | Accepted | Node/Bun 选择、官方 headless runtime 按需构建/抽取 Provider 核心、Provider 包入口/动态加载、体积与内存均在 Phase 0 以实测确定后再固化 |
 | D17 | OpenConnector Provider 实现是实施基础参考 | Accepted | 任何 Provider/鉴权/MCP/动作/执行器实现先检查并复用 OpenConnector 现有 Provider；禅道等无现成 Provider 的实现以其 REST/MCP Provider 包为模板；不建立不兼容 Provider 框架；每个 Provider/包记录参考版本、来源与偏差；相关变化需同步设计/测试/文档 |
+| D18 | 运行时选择 Node.js + OpenConnector 1.12.1 headless runtime | Accepted | Phase 0 实测 Node.js 24.22.1；未选 Bun/Go。运行形态为运行时 + 依赖，不做单文件。 |
+| D19 | 默认构建裁剪 Provider 代码与目录 | Accepted | `scripts/prune-runtime.mjs` 只保留 GitHub、Hacker News、企业微信 `wecom_mcp` 三个可选 Provider；默认 runtime 不注册其余 Provider。npm 依赖树尚未抽取/裁剪到最小，作为已知容量限制。 |
+| D20 | Provider 包清单为 `connector.json`，入口导出 `CustomProvider` | Accepted | 自定义包使用 `entry`，内置选择使用 `builtinService`；安装元数据写 `.installed.json`，包含启用状态与校验和。 |
+| D21 | Agent facade 在控制面实现，不代理完整 OpenConnector MCP 工具面 | Accepted | 固定 4 元工具与 `/v1` 由控制面适配 runtime；执行、搜索、guide 走 runtime，但不暴露管理接口、连接名或 runs。 |
+| D22 | 不保留 runs/审计记录 | Accepted | runtime 设置 `runLimit: 0`，应用不提供 runs 接口；执行响应移除运行时 executionId/audit 元数据。 |
+| D23 | 允许内网 Provider 访问，仍保留 OpenConnector SSRF 保护 | Accepted | runtime 设置 `allowPrivateNetwork: true` 以支持企业内网；回环、链路本地、云元数据仍被 OpenConnector 阻止；禅道等不能直接使用 `127.0.0.1`。 |
+| D24 | 单一 Token 同时保护管理面与 Agent | Accepted | 当前版本不引入第二个管理凭据或 Token scope；Token 可轮换，旧 Token 立即失效。 |

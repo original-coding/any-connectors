@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Any Connectors</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <div id="login" class="login-shell" hidden>
+    <form id="login-form" class="login-card">
+      <div class="brand-mark">AC</div>
+      <h1>Any Connectors</h1>
+      <p class="muted">本地单用户连接器网关。请输入本地运行时 Token 进入。</p>
+      <label class="field-label" for="token-input">运行时 Token</label>
+      <input id="token-input" class="input" type="password" autocomplete="off" placeholder="ac_…" required>
+      <p id="login-error" class="form-error" hidden></p>
+      <button class="button primary wide" type="submit">进入控制台</button>
+      <p class="hint">Token 只保存在本机数据目录。终端运行 <code>npm run token</code> 可查看。</p>
+    </form>
+  </div>
+
+  <div id="app" class="app-shell" hidden>
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark small">AC</span><div><strong>Any Connectors</strong><span class="brand-sub">local gateway</span></div></div>
+      <nav class="nav" aria-label="主导航">
+        <button class="nav-item" data-page="connectors"><span class="nav-icon">▦</span>连接器</button>
+        <button class="nav-item" data-page="agent"><span class="nav-icon">⌘</span>Agent 接入</button>
+        <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span>设置</button>
+      </nav>
+      <div class="sidebar-foot">
+        <span class="dot green"></span>仅本机回环
+        <button id="logout-button" class="link-button">退出</button>
+      </div>
+    </aside>
+    <main class="main">
+      <div id="view" class="view"></div>
+    </main>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+  <script src="/assets/app.js" type="module"></script>
+</body>
+</html>

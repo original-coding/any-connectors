@@ -1,0 +1,423 @@
+import { randomUUID } from "node:crypto";
+import { getConnectorAssetDirectory } from "@oomol-lab/open-connector";
+import { access } from "node:fs/promises";
+import { join } from "node:path";
+
+function authLabel(auth) {
+  return ({ no_auth: "无需凭据", api_key: "API Key / Token", oauth2: "OAuth", custom_credential: "自定义凭据" })[auth] || auth;
+}
+
+export class ConnectorService {
+  constructor({ runtime, packages, logger }) {
+    this.runtime = runtime;
+    this.packages = packages;
+    this.logger = logger;
+  }
+
+  async customMcpServices() {
+    return this.runtime.json("/api/custom-mcp");
+  }
+
+  async providerCatalog() {
+    const list = await this.runtime.json("/api/providers?locale=zh-CN");
+    return Array.isArray(list) ? list : [];
+  }
+
+  async connectionList() {
+    const list = await this.runtime.json("/api/connections");
+    return Array.isArray(list) ? list : [];
+  }
+
+  async availableServices() {
+    const [installed, customMcp] = await Promise.all([this.packages.list(), this.customMcpServices()]);
+    const names = new Map();
+    for (const entry of installed) {
+      if (entry.builtinService) names.set(entry.builtinService, { kind: "builtin", package: entry });
+      else names.set(entry.service, { kind: "custom", package: entry });
+    }
+    for (const service of customMcp) names.set(service.service, { kind: "mcp", service });
+    return { installed, customMcp, names };
+  }
+
+  async listConnectors() {
+    const [{ installed, customMcp, names }, catalog, connections] = await Promise.all([
+      this.availableServices(), this.providerCatalog(), this.connectionList(),
+    ]);
+    const connectionByService = new Map();
+    for (const connection of connections) {
+      if (connection.connectionName && connection.connectionName !== "default") continue;
+      if (!connectionByService.has(connection.service)) connectionByService.set(connection.service, connection);
+    }
+    const catalogByService = new Map(catalog.map((entry) => [entry.service, entry]));
+    const connectors = [];
+    for (const [service, source] of names) {
+      const provider = catalogByService.get(service);
+      if (!provider) {
+        if (source.package) {
+          connectors.push({
+            service,
+            displayName: source.package.displayName,
+            categories: [],
+            authTypes: [],
+            authLabels: [],
+            actionCount: 0,
+            status: "disabled",
+            kind: source.kind,
+            version: source.package.version,
+            source: source.package.source,
+          });
+        }
+        continue;
+      }
+      const connection = connectionByService.get(service);
+      const configured = Boolean(connection?.configured);
+      const noAuth = (provider.authTypes || []).includes("no_auth");
+      const mcp = source.kind === "mcp" ? source.service : customMcp.find((item) => item.service === service);
+      const disabled = mcp ? mcp.enabled === false : source.package?.enabled === false;
+      let status = "not_configured";
+      if (disabled) status = "disabled";
+      else if (configured || noAuth) status = "connected";
+      connectors.push({
+        service,
+        displayName: provider.displayName || service,
+        categories: provider.categories || [],
+        authTypes: provider.authTypes || [],
+        authLabels: (provider.authTypes || []).map(authLabel),
+        actionCount: Array.isArray(provider.actions) ? provider.actions.length : 0,
+        connection: connection ? this.publicConnection(connection) : undefined,
+        status,
+        kind: source.kind,
+        version: source.package?.version,
+        source: source.package?.source,
+        endpoint: mcp?.endpoint,
+        syncError: mcp?.syncError,
+      });
+    }
+    return connectors.sort((a, b) => a.displayName.localeCompare(b.displayName));
+  }
+
+  publicConnection(connection) {
+    return {
+      configured: Boolean(connection.configured),
+      authType: connection.authType,
+      virtual: Boolean(connection.virtual),
+      profile: connection.profile ? {
+        displayName: connection.profile.displayName,
+        accountId: connection.profile.accountId,
+        grantedScopes: connection.profile.grantedScopes || [],
+      } : undefined,
+    };
+  }
+
+  async detail(service) {
+    if (!/^[a-z0-9][a-z0-9_-]{0,99}$/.test(service)) throw this.httpError(404, "connector_not_found", "连接器不存在。");
+    const { installed, customMcp, names } = await this.availableServices();
+    const source = names.get(service);
+    const packageEntry = installed.find((entry) => entry.service === service || entry.builtinService === service);
+    const mcp = customMcp.find((entry) => entry.service === service);
+    if (!source && !packageEntry && !mcp) throw this.httpError(404, "connector_not_found", "连接器不存在。");
+    let provider;
+    try {
+      provider = await this.runtime.json(`/api/providers/${encodeURIComponent(service)}?locale=zh-CN`);
+    } catch (error) {
+      if (packageEntry && !packageEntry.enabled) {
+        return {
+          service,
+          displayName: packageEntry.displayName,
+          disabledPackage: true,
+          package: this.publicPackage(packageEntry),
+        };
+      }
+      throw error;
+    }
+    let setup;
+    try { setup = await this.runtime.json(`/v1/providers/${encodeURIComponent(service)}/setup`); }
+    catch { setup = { auth: provider.auth || [] }; }
+    const connection = (await this.connectionList()).find((item) => item.service === service && (!item.connectionName || item.connectionName === "default"));
+    const authMethods = (setup.data?.auth || setup.auth || provider.auth || []).map((auth) => ({
+      ...auth,
+      label: auth.label || authLabel(auth.type),
+      requiresClientConfig: auth.type === "oauth2",
+    }));
+    return {
+      service,
+      displayName: provider.displayName || packageEntry?.displayName || service,
+      description: provider.description,
+      categories: provider.categories || [],
+      homepageUrl: provider.homepageUrl,
+      authTypes: provider.authTypes || [],
+      authMethods,
+      oauthClient: setup.data?.oauthClient,
+      actions: (provider.actions || []).map((action) => ({
+        id: action.id,
+        name: action.name,
+        description: action.description,
+        operationType: action.operationType,
+        requiredScopes: action.requiredScopes || [],
+      })),
+      actionCount: (provider.actions || []).length,
+      connection: connection ? this.publicConnection(connection) : undefined,
+      package: packageEntry ? this.publicPackage(packageEntry) : undefined,
+      customMcp: mcp ? this.publicMcp(mcp) : undefined,
+      kind: source?.kind || (packageEntry ? (packageEntry.builtinService ? "builtin" : "custom") : "mcp"),
+    };
+  }
+
+  publicPackage(entry) {
+    return {
+      service: entry.service,
+      builtinService: entry.builtinService,
+      displayName: entry.displayName,
+      version: entry.version,
+      entry: entry.entry,
+      source: entry.source,
+      providerReference: entry.providerReference,
+      license: entry.license,
+      enabled: entry.enabled,
+      checksum: entry.checksum,
+      installedAt: entry.installedAt,
+    };
+  }
+
+  publicMcp(entry) {
+    return {
+      service: entry.service,
+      displayName: entry.displayName,
+      endpoint: entry.endpoint,
+      transport: entry.transport,
+      enabled: entry.enabled,
+      auth: entry.auth,
+      syncedAt: entry.syncedAt,
+      syncError: entry.syncError,
+      actionCount: (entry.actions || []).length,
+    };
+  }
+
+  httpError(status, code, message) {
+    const error = new Error(message);
+    error.status = status;
+    error.code = code;
+    return error;
+  }
+
+  async setupAuth(service) {
+    const detail = await this.detail(service);
+    return detail.authMethods;
+  }
+
+  async saveConnection(service, body) {
+    if (!body || typeof body !== "object") throw this.httpError(400, "invalid_input", "请求体必须是 JSON 对象。");
+    if (body.connectionName && body.connectionName !== "default") {
+      throw this.httpError(400, "unsupported_connection_name", "当前版本仅支持单连接，不接受连接名。");
+    }
+    if (!body.authType) throw this.httpError(400, "invalid_input", "authType 是必需的。");
+    if (body.authType === "oauth2") throw this.httpError(400, "invalid_input", "OAuth 连接请通过授权流程完成。");
+    try {
+      const connection = await this.runtime.json(`/api/connections/${encodeURIComponent(service)}`, {
+        method: "PUT", body: { authType: body.authType, values: body.values || {} },
+      });
+      this.logger.info("connection_saved", { service, authType: body.authType });
+      return this.publicConnection(connection);
+    } catch (error) {
+      this.logger.warn("connection_failed", { service, authType: body.authType, errorCode: error.code });
+      throw this.upstreamError(error, "连接保存失败");
+    }
+  }
+
+  async deleteConnection(service) {
+    try {
+      const result = await this.runtime.json(`/api/connections/${encodeURIComponent(service)}`, { method: "DELETE", body: { revoke: false } });
+      this.logger.info("connection_deleted", { service });
+      return result;
+    } catch (error) {
+      throw this.upstreamError(error, "连接删除失败");
+    }
+  }
+
+  async saveOAuthConfig(service, body) {
+    if (!body?.clientId || typeof body.clientId !== "string") throw this.httpError(400, "invalid_input", "clientId 是必需的。");
+    try {
+      const result = await this.runtime.json(`/api/oauth/configs/${encodeURIComponent(service)}`, {
+        method: "PUT",
+        body: {
+          clientId: body.clientId,
+          ...(body.clientSecret ? { clientSecret: body.clientSecret } : {}),
+          ...(body.requestedScopes !== undefined ? { requestedScopes: body.requestedScopes } : {}),
+          ...(body.redirectUri ? { redirectUri: body.redirectUri } : {}),
+          ...(body.extra ? { extra: body.extra } : {}),
+          ...(body.secretExtra ? { secretExtra: body.secretExtra } : {}),
+        },
+      });
+      this.logger.info("oauth_config_saved", { service });
+      return result;
+    } catch (error) {
+      throw this.upstreamError(error, "OAuth 客户端配置保存失败");
+    }
+  }
+
+  async startOAuth(service, body = {}) {
+    try {
+      const result = await this.runtime.json("/api/oauth/authorizations", {
+        method: "POST",
+        body: {
+          service,
+          ...(body.requestedScopes ? { requestedScopes: body.requestedScopes } : {}),
+          ...(body.authorizationOptionIds ? { authorizationOptionIds: body.authorizationOptionIds } : {}),
+        },
+      });
+      this.logger.info("oauth_started", { service });
+      return result;
+    } catch (error) {
+      throw this.upstreamError(error, "OAuth 授权启动失败");
+    }
+  }
+
+  async actionList(service) {
+    const detail = await this.detail(service);
+    return detail.actions || [];
+  }
+
+  async actionDetail(actionId) {
+    if (!/^[a-z0-9][a-z0-9_-]{0,99}\.[A-Za-z0-9_]+$/.test(actionId)) throw this.httpError(404, "unknown_action", "动作不存在。");
+    try { return await this.runtime.json(`/api/actions/${encodeURIComponent(actionId)}`); }
+    catch (error) { throw this.upstreamError(error, "动作不存在或不可用"); }
+  }
+
+  async actionGuide(actionId) {
+    try { return await this.runtime.text(`/api/actions/${encodeURIComponent(actionId)}/agent.md`); }
+    catch (error) { throw this.upstreamError(error, "动作指南不可用"); }
+  }
+
+  async executeAction(actionId, input) {
+    try {
+      const result = await this.runtime.json(`/v1/actions/${encodeURIComponent(actionId)}`, {
+        method: "POST", token: "runtime", body: { input: input && typeof input === "object" ? input : {} },
+      });
+      // This product keeps no audit/run history; never surface runtime run identifiers.
+      return { success: true, message: result.message || "OK", data: result.data, meta: {} };
+    } catch (error) {
+      this.logger.warn("action_failed", { actionId, errorCode: error.code });
+      throw this.upstreamError(error, "动作执行失败");
+    }
+  }
+
+  async addMcpService(body) {
+    if (!body || typeof body !== "object") throw this.httpError(400, "invalid_input", "请求体必须是 JSON 对象。");
+    const payload = {
+      displayName: body.displayName,
+      endpoint: body.endpoint,
+      transport: body.transport || "streamable_http",
+      auth: body.auth || { type: "none" },
+      ...(body.service ? { service: body.service } : {}),
+    };
+    try {
+      const service = await this.runtime.json("/api/custom-mcp", { method: "POST", body: payload });
+      this.logger.info("mcp_service_added", { service: service.service });
+      return service;
+    } catch (error) {
+      throw this.upstreamError(error, "远端 MCP 服务添加失败");
+    }
+  }
+
+  async updateMcpService(service, body) {
+    const current = (await this.customMcpServices()).find((entry) => entry.service === service);
+    if (!current) throw this.httpError(404, "connector_not_found", "远端 MCP 服务不存在。");
+    const payload = {
+      displayName: typeof body.displayName === "string" && body.displayName.trim() ? body.displayName : current.displayName,
+      enabled: typeof body.enabled === "boolean" ? body.enabled : current.enabled,
+    };
+    try {
+      return await this.runtime.json(`/api/custom-mcp/${encodeURIComponent(service)}`, { method: "PATCH", body: payload });
+    } catch (error) {
+      throw this.upstreamError(error, "远端 MCP 服务更新失败");
+    }
+  }
+
+  async syncMcpService(service) {
+    try {
+      const result = await this.runtime.json(`/api/custom-mcp/${encodeURIComponent(service)}/sync`, { method: "POST", body: {} });
+      this.logger.info("mcp_service_synced", { service, actions: result.actions?.length || 0 });
+      return result;
+    } catch (error) {
+      throw this.upstreamError(error, "远端 MCP 工具同步失败");
+    }
+  }
+
+  async deleteMcpService(service) {
+    await this.deleteConnection(service).catch(() => {});
+    try {
+      await this.runtime.json(`/api/custom-mcp/${encodeURIComponent(service)}`, { method: "DELETE" });
+      this.logger.info("mcp_service_deleted", { service });
+    } catch (error) {
+      throw this.upstreamError(error, "远端 MCP 服务删除失败");
+    }
+  }
+
+  async enableConnector(service) {
+    const { installed, customMcp } = await this.availableServices();
+    const mcp = customMcp.find((entry) => entry.service === service);
+    if (mcp) {
+      const updated = await this.updateMcpService(service, { enabled: true });
+      return { kind: "mcp", service: updated.service, enabled: updated.enabled };
+    }
+    const packageEntry = installed.find((entry) => entry.service === service || entry.builtinService === service);
+    if (!packageEntry) throw this.httpError(404, "connector_not_found", "连接器不存在。");
+    await this.packages.setEnabled(packageEntry.service, true);
+    await this.runtime.restart();
+    return { kind: "package", service: packageEntry.service, enabled: true };
+  }
+
+  async disableConnector(service) {
+    const { installed, customMcp } = await this.availableServices();
+    const mcp = customMcp.find((entry) => entry.service === service);
+    if (mcp) {
+      const updated = await this.updateMcpService(service, { enabled: false });
+      return { kind: "mcp", service: updated.service, enabled: updated.enabled };
+    }
+    const packageEntry = installed.find((entry) => entry.service === service || entry.builtinService === service);
+    if (!packageEntry) throw this.httpError(404, "connector_not_found", "连接器不存在。");
+    await this.packages.setEnabled(packageEntry.service, false);
+    await this.runtime.restart();
+    return { kind: "package", service: packageEntry.service, enabled: false };
+  }
+
+  async installPackageFromPath(path) {
+    const installed = await this.packages.installDirectory(path);
+    await this.runtime.restart();
+    return this.publicPackage(installed);
+  }
+
+  async installPackageFromZip(buffer) {
+    const installed = await this.packages.installZip(buffer);
+    await this.runtime.restart();
+    return this.publicPackage(installed);
+  }
+
+  async uninstallPackage(service) {
+    const installed = await this.packages.readInstalled(service);
+    if (!installed) throw this.httpError(404, "connector_not_found", "Provider 包不存在。");
+    const providerService = installed.builtinService || installed.service;
+    await this.deleteConnection(providerService).catch(() => {});
+    await this.packages.uninstall(service);
+    await this.runtime.restart();
+    return { service, removed: true };
+  }
+
+  async packageList() {
+    const [installed, bundled] = await Promise.all([this.packages.list(), this.packages.listBundled()]);
+    return {
+      installed: installed.map((entry) => this.publicPackage(entry)),
+      available: bundled.map((entry) => this.publicPackage({ ...entry, enabled: undefined })),
+    };
+  }
+
+  upstreamError(error, fallback) {
+    const status = error.status && error.status >= 400 && error.status < 600 ? error.status : 502;
+    const message = fallback;
+    const safe = new Error(message);
+    safe.status = status;
+    safe.code = error.code || "upstream_failed";
+    safe.detailMessage = error.message;
+    return safe;
+  }
+}

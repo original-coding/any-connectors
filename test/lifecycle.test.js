@@ -1,0 +1,96 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { strToU8, unzipSync, zipSync } from "fflate";
+import { makeApp, installBundled, installPath, saveConnection } from "./helpers.js";
+
+test("运行时 Token 轮换：旧 Token 失效，新 Token 生效", async () => {
+  const ctx = await makeApp();
+  try {
+    let current = await ctx.json("/api/agent/token");
+    assert.equal(current.data.token, "test-runtime-token-0123456789");
+    const rotated = await ctx.json("/api/agent/token/rotate", { method: "POST", body: {} });
+    assert.equal(rotated.response.status, 200);
+    assert.notEqual(rotated.data.token, current.data.token);
+    const old = await ctx.json("/api/status", { token: "test-runtime-token-0123456789" });
+    assert.equal(old.response.status, 401);
+    const fresh = await ctx.json("/api/status", { token: rotated.data.token });
+    assert.equal(fresh.response.status, 200);
+    const again = await ctx.json("/api/agent/token", { token: rotated.data.token });
+    assert.equal(again.data.token, rotated.data.token);
+  } finally { await ctx.cleanup(); }
+});
+
+test("备份/恢复往返一致，恢复前校验，包与连接都能恢复", async () => {
+  const ctx = await makeApp();
+  try {
+    await installBundled(ctx.app, ctx.request, "hackernews");
+    const before = await ctx.json("/api/connectors");
+    assert.equal(before.data.connectors.length, 1);
+    const backup = await ctx.request("/api/backup", { method: "POST" });
+    assert.equal(backup.status, 200);
+    assert.match(backup.headers.get("content-disposition") || "", /any-connectors-backup-/);
+    const buffer = Buffer.from(await backup.arrayBuffer());
+    assert.equal(buffer[0], 0x50);
+    assert.equal(buffer[1], 0x4b);
+
+    await ctx.request("/api/packages/hackernews", { method: "DELETE" });
+    let afterDelete = await ctx.json("/api/connectors");
+    assert.equal(afterDelete.data.connectors.length, 0);
+
+    const form = new FormData();
+    form.append("file", new File([buffer], "backup.zip", { type: "application/zip" }));
+    const restored = await ctx.json("/api/restore", { method: "POST", body: form });
+    assert.equal(restored.response.status, 200, JSON.stringify(restored.data));
+    assert.equal(restored.data.restored, true);
+    const afterRestore = await ctx.json("/api/connectors");
+    assert.equal(afterRestore.data.connectors.length, 1);
+    assert.equal(afterRestore.data.connectors[0].service, "hackernews");
+    assert.equal(afterRestore.data.connectors[0].status, "connected");
+
+    const entries = unzipSync(new Uint8Array(buffer));
+    entries["data/settings.json"] = strToU8("{}");
+    const corrupted = Buffer.from(zipSync(entries));
+    const badForm = new FormData();
+    badForm.append("file", new File([corrupted], "bad.zip", { type: "application/zip" }));
+    const bad = await ctx.json("/api/restore", { method: "POST", body: badForm });
+    assert.equal(bad.response.status, 400);
+    assert.equal(bad.data.error.code, "invalid_backup");
+    const stillThere = await ctx.json("/api/connectors");
+    assert.equal(stillThere.data.connectors.length, 1);
+  } finally { await ctx.cleanup(); }
+});
+
+test("重置清空包、连接、设置与日志，并生成新 Token", async () => {
+  const ctx = await makeApp();
+  try {
+    await installBundled(ctx.app, ctx.request, "wecom_mcp");
+    await saveConnection(ctx.request, "wecom_mcp", { authType: "custom_credential", values: { mcpUrl: "https://example.invalid/mcp" } });
+    const oldToken = (await ctx.json("/api/agent/token")).data.token;
+    const first = await ctx.json("/api/reset", { method: "POST", body: { confirm: "WRONG" } });
+    assert.equal(first.response.status, 400);
+    const reset = await ctx.json("/api/reset", { method: "POST", body: { confirm: "RESET" } });
+    assert.equal(reset.response.status, 200, JSON.stringify(reset.data));
+    assert.notEqual(reset.data.token, oldToken);
+    const connectors = await ctx.json("/api/connectors", { token: reset.data.token });
+    assert.equal(connectors.data.connectors.length, 0);
+    const old = await ctx.json("/api/status", { token: oldToken });
+    assert.equal(old.response.status, 401);
+    const logs = await ctx.json("/api/logs", { token: reset.data.token });
+    assert.equal(JSON.stringify(logs.data.entries).includes("package_installed"), false);
+    assert.equal(JSON.stringify(logs.data.entries).includes("connection_saved"), false);
+  } finally { await ctx.cleanup(); }
+});
+
+test("凭据不进入日志、错误或备份文件名", async () => {
+  const ctx = await makeApp();
+  try {
+    await installPath(ctx.app, ctx.request, "packages/zentao");
+    await saveConnection(ctx.request, "zentao", { authType: "custom_credential", values: { baseUrl: "https://zentao.invalid", token: "very-secret-zentao-token" } }).catch(() => {});
+    const logs = await ctx.json("/api/logs");
+    assert.equal(JSON.stringify(logs.data).includes("very-secret-zentao-token"), false);
+    const backup = await ctx.request("/api/backup", { method: "POST" });
+    assert.equal((backup.headers.get("content-disposition") || "").includes("very-secret"), false);
+    const detail = await ctx.json("/api/connectors/zentao");
+    assert.equal(JSON.stringify(detail.data).includes("very-secret-zentao-token"), false);
+  } finally { await ctx.cleanup(); }
+});

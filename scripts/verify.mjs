@@ -1,0 +1,16 @@
+import { spawnSync } from "node:child_process";
+
+function run(label, command, args, extraEnv = {}) {
+  console.log(`\n== ${label} ==`);
+  const result = spawnSync(command, args, {
+    stdio: "inherit",
+    env: { ...process.env, ...extraEnv },
+  });
+  if (result.status !== 0) process.exit(result.status || 1);
+}
+
+const network = process.env.ANY_CONNECTORS_NETWORK_TESTS === "1";
+run("自动化测试", process.execPath, ["--test", "--test-concurrency=1", ...(await import("node:fs")).readdirSync("test").filter((name) => name.endsWith(".test.js")).map((name) => `test/${name}`)], network ? { ANY_CONNECTORS_NETWORK_TESTS: "1" } : {});
+run("文档与 ticket 检查", process.execPath, ["scripts/check-docs.mjs"]);
+run("独立验收环境", process.execPath, ["scripts/acceptance.mjs"]);
+console.log("\nverify 完成。");

@@ -4,7 +4,9 @@
 
 ## 0. 参考基准
 
-OpenConnector Provider 是当前实施的基础参考。M01 必须记录实际参考的 OpenConnector 版本（npm 包版本、GitHub commit/tag 或镜像 digest）、使用的 Provider 源文件/模板与任何偏差；未记录的版本升级不得静默改变 Provider 行为。
+OpenConnector Provider 是当前实施的基础参考。**当前参考已固定为 `@oomol-lab/open-connector@1.12.1`（npm 包）**；来源与每个包参考的源文件/偏差记录在包的 `connector.json` 与 [Phase 0 报告](../reports/phase0-provider-runtime.md) 中。未记录的版本升级不得静默改变 Provider 行为。
+
+M01 已实测：Node.js 24.22.1 可直接使用 headless runtime；`getConnectorBuildOptions` 支持按 Provider 选择目录资产；默认构建通过裁剪脚本只保留 GitHub、Hacker News、企业微信 `wecom_mcp`。官方按需构建在 Node 下不重写执行器注册表，因此本项目补充了 Provider 目录/注册表裁剪。
 
 ## 1. 已观察到的实现
 
@@ -22,7 +24,7 @@ OpenConnector Provider 是当前实施的基础参考。M01 必须记录实际�
 
 OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-connector`）：
 
-- 调研时查到版本 1.12.0（实际参考版本由 M01 固定）；支持 Node.js 22.23.4+/24.22.1+/26.12.1+ 或 Bun 1.4.4+；
+- 当前固定版本 1.12.1；支持 Node.js 22.23.4+/24.22.1+/26.12.1+ 或 Bun 1.4.4+（本项目选择 Node.js）；
 - 职责包括：Provider、授权、凭据与存储、Provider 目录、`/v1` 与 `/mcp` HTTP 边界；
 - 宿主负责 HTTP server、配置和进程生命周期；
 - API 包括 `createConnectorRuntime`、`customProviders`、`@oomol-lab/open-connector/provider` authoring helpers；
@@ -31,7 +33,7 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 
 ### 体积观察（用于当前技术决策）
 
-- npm 包解包约 148MB、约 9,930 个文件；
+- npm 包解包约 148MB、约 9,930 个文件；裁剪到 3 个可选 Provider 后约 4.7MB；
 - 完整 Docker 镜像约 445MB（`/app` 约 318MB；其中 catalog 约 105MB、node_modules 约 124MB、src 约 87MB）；
 - 官方完整单文件二进制约 235–255MB（随平台不同）；
 - 因此不能把完整运行时/全部 1,783 Provider 作为默认依赖；当前方向是仅构建/加载需要的 Provider，并评估抽取最小 Provider 核心。

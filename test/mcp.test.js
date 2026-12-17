@@ -1,0 +1,130 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { DatabaseSync } from "node:sqlite";
+import { makeApp, installBundled, lanAddress, saveConnection } from "./helpers.js";
+
+async function fakeMcp() {
+  const address = lanAddress();
+  if (!address) return undefined;
+  const requests = [];
+  const control = { failTools: false };
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url, "http://x");
+    requests.push({ method: req.method, path: url.pathname, authorization: req.headers.authorization });
+    if (req.method !== "POST") { res.writeHead(405); res.end(); return; }
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    let message;
+    try { message = JSON.parse(raw); } catch { res.writeHead(400); res.end(); return; }
+    if (message.method === "notifications/initialized" || message.method?.startsWith("notifications/")) {
+      res.writeHead(202); res.end(); return;
+    }
+    const send = (result) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }));
+    };
+    if (message.method === "initialize") {
+      return send({ protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "fake-mcp", version: "1.0.0" } });
+    }
+    if (message.method === "tools/list") {
+      if (control.failTools) {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, error: { code: -32603, message: "simulated discovery failure" } }));
+        return;
+      }
+      return send({ tools: [{
+        name: "echo",
+        description: "Echo text back for local tests.",
+        inputSchema: { type: "object", properties: { text: { type: "string", description: "Text to echo." } }, required: ["text"], additionalProperties: false },
+      }] });
+    }
+    if (message.method === "tools/call") {
+      const text = message.params?.arguments?.text ?? "";
+      return send({ content: [{ type: "text", text: `echo:${text}` }], isError: false });
+    }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not found" } }));
+  });
+  await new Promise((resolve) => server.listen(0, address, resolve));
+  const port = server.address().port;
+  return {
+    baseUrl: `http://${address}:${port}`,
+    requests,
+    control,
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
+}
+
+test("通用远端 MCP：无认证服务可发现工具并执行", async (t) => {
+  const fake = await fakeMcp();
+  if (!fake) { t.skip("没有可用于假 MCP 服务的非回环 IPv4 地址。"); return; }
+  const ctx = await makeApp();
+  try {
+    const created = await ctx.json("/api/mcp-services", {
+      method: "POST",
+      body: { displayName: "Team inventory", service: "team_inventory", endpoint: `${fake.baseUrl}/mcp`, auth: { type: "none" } },
+    });
+    assert.equal(created.response.status, 200, JSON.stringify(created.data));
+    assert.equal(created.data.service, "team_inventory");
+    const detail = await ctx.json("/api/connectors/team_inventory");
+    assert.equal(detail.response.status, 200);
+    assert.equal(detail.data.actions.some((action) => action.name === "echo"), true);
+    const search = await ctx.json("/v1/actions/search?query=echo&service=team_inventory");
+    assert.equal(search.data.data.length, 1);
+    assert.equal(search.data.data[0].id, "team_inventory.echo");
+    const run = await ctx.json("/v1/actions/team_inventory.echo", { method: "POST", body: { input: { text: "local" } } });
+    assert.equal(run.response.status, 200, JSON.stringify(run.data));
+    assert.match(JSON.stringify(run.data.data), /echo:local/);
+    const database = new DatabaseSync(`${ctx.dataDir}/runtime/connect.sqlite`, { readOnly: true });
+    try {
+      assert.equal(database.prepare("select count(*) as count from runs").get().count, 0);
+    } finally { database.close(); }
+  } finally { await ctx.cleanup(); await fake.close(); }
+});
+
+test("通用远端 MCP：Headers 鉴权通过 OpenConnector 连接保存，同步失败保留上次工具", async (t) => {
+  const fake = await fakeMcp();
+  if (!fake) { t.skip("没有可用于假 MCP 服务的非回环 IPv4 地址。"); return; }
+  const ctx = await makeApp();
+  try {
+    const created = await ctx.json("/api/mcp-services", {
+      method: "POST",
+      body: { displayName: "Secret inventory", service: "team_secret", endpoint: `${fake.baseUrl}/mcp`, auth: { type: "headers", headers: [{ name: "X-Api-Key", prefix: "" }] } },
+    });
+    assert.equal(created.response.status, 200, JSON.stringify(created.data));
+    // Header-auth services need a connection before tools can be discovered.
+    let detail = await ctx.json("/api/connectors/team_secret");
+    assert.equal(detail.data.actions.length, 0);
+    const saved = await saveConnection(ctx.request, "team_secret", { authType: "custom_credential", values: { "X-Api-Key": "secret-mcp-key" } });
+    assert.equal(saved.status, 200, await saved.text());
+    const synced = await ctx.json("/api/connectors/team_secret/sync", { method: "POST", body: {} });
+    assert.equal(synced.response.status, 200, JSON.stringify(synced.data));
+    detail = await ctx.json("/api/connectors/team_secret");
+    assert.equal(detail.data.actions.some((action) => action.name === "echo"), true);
+    fake.control.failTools = true;
+    const fail = await ctx.json("/api/connectors/team_secret/sync", { method: "POST", body: {} });
+    assert.equal(fail.response.status, 200, JSON.stringify(fail.data));
+    detail = await ctx.json("/api/connectors/team_secret");
+    assert.equal(detail.data.actions.some((action) => action.name === "echo"), true);
+    assert.ok(detail.data.customMcp.syncError);
+    const logs = await ctx.json("/api/logs");
+    assert.equal(JSON.stringify(logs.data).includes("secret-mcp-key"), false);
+  } finally { await ctx.cleanup(); await fake.close(); }
+});
+
+test("企业微信复用 OpenConnector wecom_mcp：动作与单 MCP URL 凭据字段", async (t) => {
+  const ctx = await makeApp();
+  try {
+    await installBundled(ctx.app, ctx.request, "wecom_mcp");
+    const detail = await ctx.json("/api/connectors/wecom_mcp");
+    assert.equal(detail.response.status, 200);
+    assert.deepEqual(detail.data.actions.map((action) => action.name).sort(), ["call_tool", "list_tools"]);
+    assert.equal(detail.data.authMethods[0].fields[0].key, "mcpUrl");
+    assert.equal(detail.data.authMethods[0].fields[0].secret, true);
+    // OpenConnector's built-in wecom_mcp validator intentionally refuses private/loopback
+    // test endpoints. The reusable MCP execution path is covered by the custom MCP tests;
+    // real WeCom URLs and permissions remain a documented manual gate.
+    t.diagnostic("企业微信真实 URL/权限未验证；本地假服务无法通过上游 SSRF 校验。");
+  } finally { await ctx.cleanup(); }
+});
