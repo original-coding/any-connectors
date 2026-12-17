@@ -28,8 +28,9 @@
 - 开发：当前工作区，`data/default`，端口 `4310`。
 - 自动化验收：当前工作区，`data/acceptance`（verify，端口 `4515`）与 `data/acceptance-ui`（UI check，端口 `4516`），每次结束后清理。
 - 人工验收：独立部署，默认 `tmp/acceptance`，端口 `4320`，数据 `tmp/acceptance/data`，从提交快照部署。规则与命令见 [人工验收环境](acceptance-env.md)。
-- 人工验收环境未由自动测试或本次实现自动创建/启动；仅在明确要求时部署或更新。开发提交、`npm test`、`npm run verify`、`npm run test:ui` 不会触碰它。
-- 部署脚本已用临时目标 `tmp/acceptance-script-test` 验证：从已提交快照安装依赖、启动并通过健康检查；验证后已停止并清理。默认人工验收环境 `tmp/acceptance` 尚未创建。
+- 人工验收环境按明确要求创建于 `tmp/acceptance`，端口 `4320`，快照为 `feature/minimal-runtime@eb4ce7a7`，当前运行中；Token 通过 `cd tmp/acceptance && ./acceptance-env.sh token` 获取，不写入本记录。
+- 自动测试与开发命令不会创建、启动、更新或重置该环境；开发提交、`npm test`、`npm run verify`、`npm run test:ui` 均未触碰它。
+- 部署脚本已用临时目标 `tmp/acceptance-script-test` 验证并从提交快照安装依赖；默认人工验收环境已按用户明确要求创建。
 
 ## 环境
 
