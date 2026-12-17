@@ -1,0 +1,68 @@
+# 人工验收环境
+
+> 本项目把开发、自动化验收与人工验收环境分开。人工验收环境是独立部署，不随开发提交自动更新；**未明确要求时不得创建、启动、更新或重置**。
+
+## 1. 环境矩阵
+
+| 维度 | 开发 | 自动化验收 | 人工验收 |
+| --- | --- | --- | --- |
+| 代码来源 | 当前工作区 | 当前工作区 | `<target>/app` 提交快照（默认 `main`） |
+| 数据目录 | `data/default` | `data/acceptance`、`data/acceptance-ui` | `<target>/data`，默认 `tmp/acceptance/data` |
+| 端口 | `4310` | `4515`（verify）、`4516`（UI check） | `4320` |
+| 启动方式 | `npm start` | `npm run verify` / `npm run test:ui` | `scripts/acceptance-env.sh deploy` / `start` |
+| 更新方式 | 手动/开发 | 每次测试运行 | 仅明确要求时重新 `deploy` |
+| 数据生命周期 | 开发数据 | 每次验收从干净状态开始，结束后清理 | 人工验收数据，仅该环境的 `reset`/重部署清理 |
+
+开发、自动测试与浏览器检查不会读取或修改人工验收环境。
+
+## 2. 默认位置与隔离
+
+- 默认部署目录：`tmp/acceptance`
+- 默认端口：`4320`
+- 数据目录：`<target>/data`
+- 代码：部署到 `<target>/app` 的提交快照，不引用开发工作区代码
+- 日志：`<target>/logs/server.log`
+- 管理脚本：`<target>/acceptance-env.sh`
+- 元数据：`<target>/deploy.env` 与 `<target>/DEPLOY-INFO.md`
+
+目标目录只能是仓库 `tmp/` 下的子目录，或仓库外目录；不能是仓库本身、仓库 `tmp/` 本身或仓库内其他路径。端口不能使用开发默认 `4310` 或自动验收端口 `4515/4516`。
+
+## 3. 命令
+
+```sh
+# 在开发仓库：查看帮助
+bash scripts/acceptance-env.sh --help
+
+# 从 main 已提交快照部署到默认目录 tmp/acceptance，端口 4320
+bash scripts/acceptance-env.sh deploy
+
+# 当前开发分支尚未合入 main 时，指定 ref（只取已提交内容）
+bash scripts/acceptance-env.sh deploy --ref feature/minimal-runtime
+
+# 部署后
+cd tmp/acceptance
+./acceptance-env.sh status
+./acceptance-env.sh token
+./acceptance-env.sh logs --lines 100
+./acceptance-env.sh stop
+./acceptance-env.sh start
+./acceptance-env.sh reset
+./acceptance-env.sh info
+```
+
+- `deploy` 默认从 `main` 的提交快照部署，不包含工作区未提交改动。重部署会停止旧进程并重置人工验收数据。
+- `start` 不重置数据；`reset` 停止并删除该环境的数据目录，下次启动生成新的 Token 与主密钥。
+- `token` 只在本机终端输出当前 Token；不要写入文档、日志或验收记录。
+- 默认部署了 Node 应用但没有构建步骤；`npm ci` 只在部署快照中安装依赖并裁剪默认 Provider。
+
+## 4. 验收操作规则
+
+- 人工验收环境只能由明确请求触发创建/启动/更新/重置。
+- 开发提交、`npm test`、`npm run verify`、`npm run test:ui` 不得更新或清理人工验收环境。
+- 人工验收环境使用独立数据目录与端口，可与开发（4310）和自动化验收（4515/4516）同时运行。
+- 人工验收前建议从干净数据开始：新 `deploy` 或 `reset` 后 `start`。
+- 验收记录只写环境、端口、数据目录与命令；不写 Token、凭据或请求/响应正文。
+
+## 5. 当前未验证项
+
+真实 GitHub OAuth、真实企业微信、真实禅道 21.7.9 仍需在人工验收环境或有相应外部环境的机器上验证；自动化假服务不能替代。详见 [验收记录](acceptance-record.md)。

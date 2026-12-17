@@ -117,7 +117,28 @@ curl -sS -X POST http://127.0.0.1:4310/v1/actions/hackernews.get_item \
   -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"input":{"id":8863}}'
 ```
 
-## 7. 测试与隔离验收
+## 7. 测试与验收环境
+
+### 7.1 开发、自动化验收与人工验收环境
+
+| 环境 | 代码来源 | 数据目录 | 端口 | 更新方式 |
+| --- | --- | --- | --- | --- |
+| 开发 | 当前工作区 | `data/default` | 4310 | `npm start` / 手动开发 |
+| 自动化验收 | 当前工作区 | `data/acceptance` | 4515 | `npm run verify`（结束后清理） |
+| UI 自动化检查 | 当前工作区 | `data/acceptance-ui` | 4516 | `npm run test:ui`（结束后清理） |
+| 人工验收 | 提交快照 `<target>/app` | `<target>/data`（默认 `tmp/acceptance/data`） | 4320 | 仅明确要求时 `scripts/acceptance-env.sh deploy` |
+
+人工验收环境默认位于 `tmp/acceptance`，不随开发提交自动更新；开发提交、自动测试和浏览器检查不会触碰它。不要在人工验收环境上运行 `npm test`、`npm run verify` 或 `npm run test:ui`。完整命令见 [acceptance-env.md](acceptance-env.md)。
+
+```sh
+bash scripts/acceptance-env.sh deploy --ref main      # 人工验收环境部署/更新（从提交快照）
+cd tmp/acceptance && ./acceptance-env.sh token         # 该环境 Token
+./acceptance-env.sh status
+./acceptance-env.sh stop
+./acceptance-env.sh reset                              # 只清理该环境的数据
+```
+
+### 7.2 自动化测试与隔离验收
 
 ```sh
 npm test                                  # 离线自动化测试（共 19 个用例）
@@ -127,7 +148,7 @@ npm run verify                            # 测试 + 文档检查 + 独立验收
 npm run test:ui                           # 可选：无头 Chrome UI 检查（需要 playwright-core）
 ```
 
-`npm run verify` 启动 `data/acceptance`、端口 `4515` 的独立进程，检查健康、鉴权、包安装、Agent 搜索和 MCP 4 元工具；完成后停止进程并删除验收数据。它不读取/覆盖 `data/default`。`npm run test:ui` 使用 `data/acceptance-ui` 与端口 `4516`，截图输出到 `data/acceptance-ui-result.png`；需要本机 Chrome 与 `playwright-core`，不满足时脚本明确跳过。
+`npm run verify` 启动 `data/acceptance`、端口 `4515` 的独立进程，检查健康、鉴权、包安装、Agent 搜索和 MCP 4 元工具；完成后停止进程并删除验收数据。它不读取/覆盖 `data/default` 与人工验收环境。`npm run test:ui` 使用 `data/acceptance-ui` 与端口 `4516`，截图输出到 `data/acceptance-ui-result.png`；需要本机 Chrome 与 `playwright-core`，不满足时脚本明确跳过。
 
 测试/验收不打印 Token；不要把真实凭据放入测试数据。真实禅道、真实企业微信、真实 GitHub OAuth 尚未在自动化中验证，见 [验收记录](acceptance-record.md)。
 

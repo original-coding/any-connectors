@@ -9,7 +9,8 @@
 - [Provider 包规范](connector-packages.md) — 已锁定的 `connector.json`、入口、加载与禅道 Provider 约定；
 - [决策记录](decisions.md) — 当前版本决策；
 - [路线图](roadmap.md) — 已完成阶段与未验证项；
-- [运行手册](runbook.md) — 可用命令、隔离验收、恢复与排障；
+- [运行手册](runbook.md) — 可用命令、开发/自动化/人工验收环境、恢复与排障；
+- [人工验收环境](acceptance-env.md) — 独立部署、端口/数据目录隔离、快照部署与明确操作规则；
 - [验收记录](acceptance-record.md) — 自动化结果、证据、限制与未验证项；
 - [Phase 0 报告](reports/phase0-provider-runtime.md) — 运行时/打包体积与启动内存实测；
 - [当前实施计划](../.scratch/minimal-runtime/spec.md) — M01–M09 任务与依赖（均已 resolved）。

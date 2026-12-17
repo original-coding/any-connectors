@@ -60,9 +60,15 @@
 
 **完成定义**：相关测试通过；功能/技术/运维文档同步；依赖与体积有记录；未验证项明确标注；不引入超范围功能或兼容层。
 
+## 验收环境隔离
+
+- 开发/自动化验收使用仓库工作区：开发 `data/default`（端口 4310）；自动验收 `data/acceptance`（端口 4515）、`data/acceptance-ui`（端口 4516）。`npm test`、`npm run verify`、`npm run test:ui` 只更新这些开发/自动化环境。
+- 人工验收环境使用独立部署，默认位于项目 `tmp/acceptance`（端口 4320、数据 `tmp/acceptance/data`），从提交快照部署，不随开发提交自动更新。
+- **未明确要求时不得创建、启动、更新或重置人工验收环境**；只有用户明确要求时才执行 `scripts/acceptance-env.sh deploy`、`start`、`reset` 等操作。开发提交、自动测试与浏览器检查不得触碰它。
+
 ## 命令
 
-当前可运行命令（开发启动、Token、测试、隔离验收、UI 检查、运行时裁剪）见 [docs/runbook.md](docs/runbook.md)。
+当前可运行命令（开发启动、Token、测试、自动化验收、人工验收环境部署/管理、UI 检查、运行时裁剪）见 [docs/runbook.md](docs/runbook.md) 与 [docs/acceptance-env.md](docs/acceptance-env.md)。
 
 ## 约定
 

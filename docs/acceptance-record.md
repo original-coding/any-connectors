@@ -22,6 +22,13 @@
 - 企业微信内置 `wecom_mcp` 的校验器是 OpenConnector 上游实现，自身不传递内网许可；它仍只接受公网 MCP URL。内网/本地测试使用自定义 MCP 服务。
 - 测试覆盖默认允许与显式关闭两种策略；修正后重新执行 `npm test`（19 例）、`npm run verify`、`npm run test:ui`，均通过。
 
+## 验收环境分离
+
+- 开发：当前工作区，`data/default`，端口 `4310`。
+- 自动化验收：当前工作区，`data/acceptance`（verify，端口 `4515`）与 `data/acceptance-ui`（UI check，端口 `4516`），每次结束后清理。
+- 人工验收：独立部署，默认 `tmp/acceptance`，端口 `4320`，数据 `tmp/acceptance/data`，从提交快照部署。规则与命令见 [人工验收环境](acceptance-env.md)。
+- 人工验收环境未由自动测试或本次实现自动创建/启动；仅在明确要求时部署或更新。开发提交、`npm test`、`npm run verify`、`npm run test:ui` 不会触碰它。
+
 ## 环境
 
 - 操作系统：Linux x86_64（WSL2 环境）

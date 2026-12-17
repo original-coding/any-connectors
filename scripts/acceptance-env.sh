@@ -1,0 +1,302 @@
+#!/usr/bin/env bash
+# Any Connectors 人工验收环境：独立部署、独立端口/数据目录、不随开发提交自动更新。
+# 默认部署目录：仓库 tmp/acceptance；默认端口：4320。
+# 开发/自动化验收仍使用仓库工作区、data/default 与 4515/4516；本脚本只管理人工验收环境。
+set -euo pipefail
+
+SCRIPT_PATH="${BASH_SOURCE[0]}"
+SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd -P)"
+IN_TARGET=0
+SELF_TARGET=""
+ROOT=""
+DEFAULT_TARGET=""
+
+if [ -f "$SCRIPT_DIR/deploy.env" ] && [ -d "$SCRIPT_DIR/app" ]; then
+  IN_TARGET=1
+  SELF_TARGET="$SCRIPT_DIR"
+else
+  ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+  DEFAULT_TARGET="$ROOT/tmp/acceptance"
+fi
+
+NODE_BIN="${ANY_CONNECTORS_NODE:-node}"
+TARGET_ARG="${ANY_CONNECTORS_ACCEPTANCE_DIR:-}"
+TARGET_POS=""
+REF="main"
+PORT_OVERRIDE=""
+FORCE=0
+LINES=100
+COMMAND="${1:-help}"
+if [ "$COMMAND" = "--help" ] || [ "$COMMAND" = "-h" ]; then COMMAND="help"; fi
+if [ "$#" -gt 0 ]; then shift; fi
+
+die() { echo "错误: $*" >&2; exit 1; }
+note() { echo "$*"; }
+require_cmd() { command -v "$1" >/dev/null 2>&1 || die "缺少命令: $1"; }
+is_running() {
+  [ -f "$TARGET/server.pid" ] || return 1
+  local pid
+  pid="$(cat "$TARGET/server.pid" 2>/dev/null || true)"
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  kill -0 "$pid" 2>/dev/null
+}
+validate_port() {
+  [[ "$PORT" =~ ^[0-9]+$ ]] || die "端口必须是数字。"
+  [ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ] || die "端口必须在 1024-65535 之间。"
+  case "$PORT" in
+    4310) die "人工验收端口不能使用开发默认端口 4310。" ;;
+    4515|4516) die "人工验收端口不能使用自动化验收端口 4515/4516。" ;;
+  esac
+}
+check_node() {
+  require_cmd "$NODE_BIN"
+  "$NODE_BIN" -e 'const [major,minor]=process.versions.node.split(".").map(Number); const ok=(major===22&&minor>=23)||(major===24&&minor>=22)||major>=26; process.exit(ok?0:1)' \
+    || die "Node.js 版本不满足要求：需要 22.23.4+/24.22.1+/26.12.1+。可用 ANY_CONNECTORS_NODE 指定 Node 路径。"
+}
+resolve_target() {
+  local candidate="$1"
+  [ -n "$candidate" ] || die "需要 --dir <目录>。"
+  local parent base
+  parent="$(dirname "$candidate")"
+  base="$(basename "$candidate")"
+  mkdir -p "$parent"
+  TARGET="$(cd "$parent" && pwd -P)/$base"
+}
+load_target() {
+  [ -d "$TARGET" ] || die "人工验收环境不存在: $TARGET"
+  [ -f "$TARGET/deploy.env" ] || die "目标不是人工验收环境: $TARGET"
+  APP_DIR="$TARGET/app"
+  DATA_DIR="$TARGET/data"
+  PORT=""
+  DEPLOY_REF=""
+  DEPLOY_COMMIT=""
+  while IFS='=' read -r key value; do
+    case "$key" in
+      DEPLOY_APP) APP_DIR="$value" ;;
+      DEPLOY_PORT) PORT="$value" ;;
+      DEPLOY_REF) DEPLOY_REF="$value" ;;
+      DEPLOY_COMMIT) DEPLOY_COMMIT="$value" ;;
+    esac
+  done < "$TARGET/deploy.env"
+  [ -n "$PORT" ] || die "deploy.env 缺少 DEPLOY_PORT。"
+  [ -n "$APP_DIR" ] || die "deploy.env 缺少 DEPLOY_APP。"
+}
+stop_running() {
+  [ -f "$TARGET/server.pid" ] || return 0
+  local pid
+  pid="$(cat "$TARGET/server.pid" 2>/dev/null || true)"
+  if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+    kill "$pid" 2>/dev/null || true
+    for _ in $(seq 1 50); do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.1
+    done
+    kill -9 "$pid" 2>/dev/null || true
+  fi
+  rm -f "$TARGET/server.pid"
+}
+start_target() {
+  [ -f "$APP_DIR/src/server.js" ] || die "未找到应用快照: $APP_DIR"
+  check_node
+  if is_running; then note "人工验收环境已在运行，PID $(cat "$TARGET/server.pid")。"; return 0; fi
+  mkdir -p "$DATA_DIR" "$TARGET/logs"
+  (
+    cd "$APP_DIR"
+    nohup env -u ANY_CONNECTORS_TOKEN \
+      ANY_CONNECTORS_DATA_DIR="$DATA_DIR" \
+      ANY_CONNECTORS_PORT="$PORT" \
+      ANY_CONNECTORS_HOST="127.0.0.1" \
+      ANY_CONNECTORS_PUBLIC_ORIGIN="http://127.0.0.1:$PORT" \
+      "$NODE_BIN" src/server.js >"$TARGET/logs/server.log" 2>&1 &
+    echo $! >"$TARGET/server.pid"
+  )
+  for _ in $(seq 1 100); do
+    if curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
+      note "人工验收环境已启动: http://127.0.0.1:$PORT/"
+      return 0
+    fi
+    if ! is_running; then break; fi
+    sleep 0.2
+  done
+  note "启动失败；最近日志："
+  tail -n 20 "$TARGET/logs/server.log" 2>/dev/null || true
+  exit 1
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --dir) [ "$#" -ge 2 ] || die "--dir 缺少参数"; TARGET_ARG="$2"; shift 2 ;;
+    --ref) [ "$#" -ge 2 ] || die "--ref 缺少参数"; REF="$2"; shift 2 ;;
+    --port) [ "$#" -ge 2 ] || die "--port 缺少参数"; PORT_OVERRIDE="$2"; shift 2 ;;
+    --force) FORCE=1; shift ;;
+    --lines) [ "$#" -ge 2 ] || die "--lines 缺少参数"; LINES="$2"; shift 2 ;;
+    -h|--help) COMMAND="help"; shift ;;
+    --*) die "未知选项: $1" ;;
+    *)
+      [ -z "$TARGET_POS" ] || die "多余的参数: $1"
+      TARGET_POS="$1"; shift ;;
+  esac
+done
+[ -z "$TARGET_POS" ] || TARGET_ARG="$TARGET_POS"
+
+print_help() {
+  local current=""
+  if [ -n "${TARGET:-}" ] && [ -f "$TARGET/deploy.env" ]; then
+    current="当前部署目录: $TARGET"
+  fi
+  cat <<HELP
+Any Connectors 人工验收环境 — 独立部署与管理
+
+用法:
+  ./acceptance-env.sh <命令> [选项]          # 在部署目录内（自动读取本目录 deploy.env）
+  bash scripts/acceptance-env.sh <命令> [选项]  # 在开发仓库内管理
+
+人工验收环境默认:
+  部署目录:   ${DEFAULT_TARGET:-$(dirname "${SELF_TARGET:-$PWD}")}
+  访问地址:   ${PORT:+http://127.0.0.1:$PORT/}${PORT:-（读取 deploy.env）}
+  数据目录:   ${DATA_DIR:-（读取 deploy.env）}
+  ${current}
+  隔离:       独立代码快照、独立数据目录与端口；默认端口 4320；不随开发提交自动更新
+  开发/自动化: 开发 data/default:4310；自动化验收 data/acceptance:4515、data/acceptance-ui:4516
+
+命令:
+  deploy       从提交快照创建/更新人工验收环境（默认 tmp/acceptance，端口 4320）
+                 --dir <目录>   目标目录（仓库 tmp/ 下或仓库外）
+                 --ref <ref>    提交/分支/标签，默认 main（只含已提交内容）
+                 --port <端口>  人工验收端口，默认 4320
+                 --force        目标目录非空且不是本工具部署时允许覆盖
+  status       检查进程与健康状态
+  start        启动人工验收环境（不重置数据）
+  stop         停止人工验收环境
+  reset        停止并删除数据目录（下次启动生成新 Token/主密钥）
+  token        输出当前运行时 Token（仅本机终端使用）
+  info         输出访问地址、版本、端口与数据目录
+  logs         输出服务日志（--lines <n>，默认 100）
+  help         显示本帮助
+
+示例:
+  bash scripts/acceptance-env.sh deploy                 # 默认 tmp/acceptance，端口 4320
+  bash scripts/acceptance-env.sh deploy --ref main      # 从 main 已提交快照部署
+  cd tmp/acceptance && ./acceptance-env.sh status
+  ./acceptance-env.sh token
+  ./acceptance-env.sh reset
+
+注意:
+  - 人工验收环境只在明确要求时创建、启动、更新或重置。
+  - deploy 默认从 main 的已提交快照部署；当前开发分支可用 --ref 指定。
+  - 重部署会停止旧进程并重置人工验收数据；不会触碰开发 data/default 或自动化验收目录。
+  - 回环地址（127.0.0.1）始终被 Provider SSRF 保护阻止；本机服务请使用局域网 IP 或解析到局域网 IP 的域名。
+HELP
+}
+
+case "$COMMAND" in
+  help) print_help; exit 0 ;;
+esac
+
+if [ "$COMMAND" = "deploy" ]; then
+  [ "$IN_TARGET" -eq 0 ] || die "deploy 请在开发仓库执行。"
+  resolve_target "${TARGET_ARG:-$DEFAULT_TARGET}"
+  ROOT_REAL="$(cd "$ROOT" && pwd -P)"
+  case "$TARGET/" in
+    "$ROOT_REAL"/tmp/*) ;;
+    "$ROOT_REAL"/*) die "人工验收环境只能位于仓库 tmp/ 下（例如 tmp/acceptance）或仓库外。" ;;
+  esac
+  [ "$TARGET" != "$ROOT_REAL" ] || die "目标目录不能是开发仓库本身。"
+  [ "$TARGET" != "$ROOT_REAL/tmp" ] || die "目标目录不能是仓库 tmp/ 本身。"
+  PORT="${PORT_OVERRIDE:-4320}"
+  validate_port
+  [ -z "$PORT_OVERRIDE" ] || PORT="$PORT_OVERRIDE"
+  require_cmd git
+  require_cmd npm
+  require_cmd curl
+  check_node
+  COMMIT="$(git -C "$ROOT" rev-parse --verify "$REF^{commit}" 2>/dev/null)" || die "无法解析 git ref: $REF"
+  if [ -f "$TARGET/deploy.env" ] && [ -d "$TARGET/app" ]; then
+    load_target
+    stop_running
+  elif [ -e "$TARGET" ] && [ -n "$(ls -A "$TARGET" 2>/dev/null)" ]; then
+    [ "$FORCE" -eq 1 ] || die "目标目录非空且不是本工具部署；使用 --force 覆盖。"
+    rm -rf "$TARGET"
+  fi
+  mkdir -p "$TARGET" "$TARGET/logs" "$TARGET/data"
+  rm -rf "$TARGET/app"
+  mkdir -p "$TARGET/app"
+  git -C "$ROOT" archive --format=tar "$COMMIT" | tar -x -C "$TARGET/app"
+  ( cd "$TARGET/app" && npm ci --no-audit --no-fund )
+  cat > "$TARGET/deploy.env" <<ENV
+DEPLOY_FORMAT=1
+DEPLOY_DIR=$TARGET
+DEPLOY_APP=$TARGET/app
+DEPLOY_PORT=$PORT
+DEPLOY_REF=$REF
+DEPLOY_COMMIT=$COMMIT
+ENV
+  cp "$ROOT/scripts/acceptance-env.sh" "$TARGET/acceptance-env.sh"
+  chmod 0755 "$TARGET/acceptance-env.sh"
+  SHORT="${COMMIT:0:8}"
+  cat > "$TARGET/DEPLOY-INFO.md" <<INFO
+# Any Connectors 人工验收环境
+
+> 由 \`scripts/acceptance-env.sh deploy\` 生成；目标目录自包含，运行的是提交快照，不会随开发提交自动更新。
+
+- 访问地址：\`http://127.0.0.1:$PORT/\`
+- 代码快照：\`$REF@$SHORT\`
+- 部署目录：\`$TARGET\`（\`app/\` 代码，\`data/\` 独立数据，\`logs/\` 日志）
+- 开发/自动化环境：开发 \`data/default\` 端口 \`4310\`；自动验收 \`data/acceptance\` 端口 \`4515\`、\`data/acceptance-ui\` 端口 \`4516\`
+- 获取 Token：\`cd $TARGET && ./acceptance-env.sh token\`
+- 仅明确要求时创建、启动、更新或重置；重部署会重置本人工验收数据。
+
+\`\`\`bash
+cd $TARGET
+./acceptance-env.sh status
+./acceptance-env.sh token
+./acceptance-env.sh logs --lines 100
+./acceptance-env.sh stop
+\`\`\`
+INFO
+  chmod 0644 "$TARGET/DEPLOY-INFO.md"
+  APP_DIR="$TARGET/app"
+  DATA_DIR="$TARGET/data"
+  start_target
+  note "人工验收环境部署完成: $TARGET ($REF@$SHORT)"
+  note "访问: http://127.0.0.1:$PORT/"
+  note "Token: cd $TARGET && ./acceptance-env.sh token"
+  exit 0
+fi
+
+# 非 deploy 命令需要定位已有部署。
+TARGET="${TARGET_ARG:-$SELF_TARGET}"
+resolve_target "$TARGET"
+load_target
+PORT="${PORT_OVERRIDE:-$PORT}"
+validate_port
+TARGET_DATA="$DATA_DIR"
+
+case "$COMMAND" in
+  status)
+    if is_running; then
+      note "运行中 (PID $(cat "$TARGET/server.pid")): http://127.0.0.1:$PORT/"
+      curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 && note "健康检查: 通过" || note "健康检查: 失败"
+    else
+      note "已停止: http://127.0.0.1:$PORT/（数据目录 $DATA_DIR）"
+    fi
+    note "版本: ${DEPLOY_REF:-未知}@${DEPLOY_COMMIT:0:8}"
+    ;;
+  start) start_target ;;
+  stop) stop_running; note "人工验收环境已停止。" ;;
+  reset) stop_running; rm -rf "$DATA_DIR"; mkdir -p "$DATA_DIR"; note "人工验收数据已清空；下次启动会生成新的 Token 与主密钥。" ;;
+  token)
+    [ -f "$DATA_DIR/settings.json" ] || die "尚未启动或数据目录为空；请先 start。"
+    check_node
+    "$NODE_BIN" -e 'const fs=require("node:fs");const s=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(typeof s.runtimeToken!=="string")process.exit(1);process.stdout.write(s.runtimeToken+"\n")' "$DATA_DIR/settings.json"
+    ;;
+  info)
+    note "访问地址: http://127.0.0.1:$PORT/"
+    note "部署目录: $TARGET"
+    note "数据目录: $DATA_DIR"
+    note "版本: ${DEPLOY_REF:-未知}@${DEPLOY_COMMIT:0:8}"
+    note "Token: 运行 $TARGET/acceptance-env.sh token"
+    ;;
+  logs) [ -f "$TARGET/logs/server.log" ] || die "尚无日志。"; tail -n "$LINES" "$TARGET/logs/server.log" ;;
+  *) die "未知命令: $COMMAND；运行 --help 查看命令。" ;;
+esac

@@ -28,7 +28,15 @@ npm run verify            # 测试 + 文档检查 + 独立端口/数据目录验
 npm run test:ui           # 可选的无头浏览器 UI 检查（需要本机 Chrome + playwright-core）
 ```
 
-完整命令见 [运行手册](docs/runbook.md)。
+开发与自动化验收使用仓库工作区：`npm start` 的 `data/default`（端口 4310），`npm run verify` 的 `data/acceptance`（端口 4515），`npm run test:ui` 的 `data/acceptance-ui`（端口 4516）。人工验收环境使用独立部署，默认位于 **`tmp/acceptance`**（端口 4320），从提交快照部署，**不随开发提交自动更新，且仅在明确要求时创建/启动/更新/重置**：
+
+```sh
+bash scripts/acceptance-env.sh deploy                 # 默认部署 tmp/acceptance（默认 ref main）
+bash scripts/acceptance-env.sh deploy --ref <分支>    # 从指定提交快照部署
+cd tmp/acceptance && ./acceptance-env.sh token         # 查看该环境 Token
+```
+
+完整命令、隔离保证与部署规则见 [运行手册](docs/runbook.md) 和 [人工验收环境](docs/acceptance-env.md)。
 
 ## 当前功能边界
 
