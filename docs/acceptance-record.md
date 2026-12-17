@@ -11,6 +11,7 @@
 - 验收记录与 ticket 收口随当前分支最终文档提交；ticket 状态均已 `resolved`
 - 人工验收反馈修正：`7d3612a`、`4bd04d8`、`56aa4ce`（最终确定本项目默认允许内网，沿用 OpenConnector 环境变量语义）
 - 代码审查后修正：`eb1ed6c`（校验能力/未验证标识、恢复原子性、guide schema、合并 OAuth 验收步骤、包自带依赖、过滤修复）
+- 验收环境隔离规则：`7bdecb7`（环境分离规则、部署脚本与文档）、`76e7b6d`（部署 npm 缓存修复）
 
 ## 人工验收反馈修正
 
@@ -28,6 +29,7 @@
 - 自动化验收：当前工作区，`data/acceptance`（verify，端口 `4515`）与 `data/acceptance-ui`（UI check，端口 `4516`），每次结束后清理。
 - 人工验收：独立部署，默认 `tmp/acceptance`，端口 `4320`，数据 `tmp/acceptance/data`，从提交快照部署。规则与命令见 [人工验收环境](acceptance-env.md)。
 - 人工验收环境未由自动测试或本次实现自动创建/启动；仅在明确要求时部署或更新。开发提交、`npm test`、`npm run verify`、`npm run test:ui` 不会触碰它。
+- 部署脚本已用临时目标 `tmp/acceptance-script-test` 验证：从已提交快照安装依赖、启动并通过健康检查；验证后已停止并清理。默认人工验收环境 `tmp/acceptance` 尚未创建。
 
 ## 环境
 

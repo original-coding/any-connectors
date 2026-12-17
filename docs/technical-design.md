@@ -130,3 +130,10 @@ OpenAPI /openapi.json ───┘        │
 - `test/package.test.js`：Provider 包自带 `node_modules` 在安装、备份、恢复后仍可用。
 - `scripts/ui-check.mjs`：无头 Chrome 登录、安装/禁用/启用包、凭据连接保存/删除、“已校验”标记、GitHub OAuth 配置/授权入口、动作调试真实执行、Token 轮换、备份恢复（可选，需本机 Chrome/playwright-core）。
 - 真实禅道、真实企业微信、真实 GitHub OAuth 授权属于人工/外部环境验证，不以假服务结果替代。
+
+## 7. 开发、自动化验收与人工验收环境
+
+- 开发：当前工作区，`data/default`，端口 `4310`。
+- 自动化验收：当前工作区，`data/acceptance`（`npm run verify`，端口 `4515`）与 `data/acceptance-ui`（`npm run test:ui`，端口 `4516`），运行结束后清理。
+- 人工验收：独立部署，默认 `tmp/acceptance`，端口 `4320`，数据 `tmp/acceptance/data`；代码来自提交快照，默认 `main`，不随开发提交自动更新。部署/管理脚本为 `scripts/acceptance-env.sh`，规则见 [acceptance-env.md](acceptance-env.md)。
+- 只允许在用户明确要求时创建、启动、更新或重置人工验收环境；开发提交、自动测试和浏览器检查不得触碰它。

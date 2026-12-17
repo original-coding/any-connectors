@@ -34,3 +34,4 @@
 | D28 | 保留 OAuth，GitHub 为人工验收门 | Accepted | OAuth 客户端配置在控制台本地完成；GitHub OAuth 人工走通接入流程；不实现托管 OAuth。 |
 | D29 | 回环始终阻止，本机服务走局域网 IP/域名 | Accepted | 沿用 OpenConnector SSRF 边界；`127.0.0.1`/`localhost`/解析到回环的域名不可用；局域网 IP 或解析到局域网 IP 的域名可用；测试使用本机非回环 IP。 |
 | D30 | 企业微信人工验证，依赖树限制接受 | Accepted | 内置 `wecom_mcp` 由人工真实 URL 验证；通用 MCP 自动化；接受 701 节点/约128MB 运行时依赖，聚焦核心功能。 |
+| D31 | 开发、自动化验收与人工验收环境隔离 | Accepted | 开发/自动验收使用当前工作区与 data/default、data/acceptance、data/acceptance-ui；人工验收环境为独立提交快照部署，默认 tmp/acceptance、端口 4320，不随开发提交自动更新，未明确要求不得创建/启动/更新/重置。 |
