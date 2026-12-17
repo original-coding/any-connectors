@@ -708,7 +708,6 @@ async function renderSettings() {
         <dt>数据目录</dt><dd><code>${esc(settings.dataDir)}</code></dd>
         <dt>公开地址</dt><dd><code>${esc(settings.publicOrigin)}</code></dd>
         <dt>监听范围</dt><dd>仅本机回环；不提供远程访问。</dd>
-        <dt>Provider 网络访问</dt><dd>${settings.allowPrivateNetwork ? "允许内网（ANY_CONNECTORS_ALLOW_PRIVATE_NETWORK 已开启）；回环/链路本地/云元数据仍被阻止。" : "仅公网（默认）；内网 Provider 需设置 ANY_CONNECTORS_ALLOW_PRIVATE_NETWORK=1 并重启。"}</dd>
       </dl>
     </div>
     <div class="panel">
