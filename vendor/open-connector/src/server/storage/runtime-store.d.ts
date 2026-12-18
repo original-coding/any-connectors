@@ -1,0 +1,61 @@
+import type { ActionPolicyDecision } from "../../core/action-policy.ts";
+import type { CredentialProfile } from "../../core/types.ts";
+export declare const DEFAULT_RUN_LIMIT = 5000;
+export type RunLogCaller = "http" | "mcp" | "web";
+/**
+ * One recent action run shown by the local runtime.
+ */
+export interface RunLog {
+    id: string;
+    remoteExecutionId?: string;
+    service: string;
+    actionId: string;
+    caller: RunLogCaller;
+    startedAt: string;
+    completedAt: string;
+    durationMs: number;
+    ok: boolean;
+    connectionId?: string;
+    connectionProfile?: CredentialProfile;
+    runtimeTokenId?: string;
+    /** Isolation scope of the token that made the run; absent for operator and unscoped runs. */
+    scope?: string;
+    policy?: ActionPolicyDecision;
+    inputSummary?: unknown;
+    outputSummary?: unknown;
+    errorCode?: string;
+    errorMessage?: string;
+}
+export interface RunLogListInput {
+    limit?: number;
+    cursor?: string;
+    service?: string;
+    actionId?: string;
+    caller?: RunLogCaller;
+    ok?: boolean;
+    /** Only runs of this scope; omit for every run (operator view). */
+    scope?: string;
+}
+export interface RunLogPage {
+    items: RunLog[];
+    nextCursor?: string;
+}
+export interface RunLogWriteResult {
+    retentionApplied: boolean;
+}
+export interface RunLogCursor {
+    startedAt: string;
+    id: string;
+}
+export declare function encodeRunLogCursor(run: RunLog): string;
+export declare function decodeRunLogCursor(cursor: string | undefined): RunLogCursor | undefined;
+/**
+ * Storage contract for recent action run logs.
+ */
+export interface IRunLogStore {
+    add(run: RunLog): Promise<RunLogWriteResult>;
+    get(id: string): Promise<RunLog | undefined>;
+    list(input?: RunLogListInput): Promise<RunLogPage>;
+    /** Delete every run recorded for the scope, for example when a tenant is offboarded. Returns the count removed. */
+    deleteByScope(scope: string): Promise<number>;
+}

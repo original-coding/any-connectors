@@ -18,7 +18,7 @@
     "test:ui": "node scripts/ui-check.mjs"
   },
   "dependencies": {
-    "@oomol-lab/open-connector": "1.12.1",
+    "@oomol-lab/open-connector": "file:vendor/open-connector",
     "fflate": "^0.8.3",
     "qrcode-svg": "^1.1.0"
   }

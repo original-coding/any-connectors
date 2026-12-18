@@ -1,0 +1,12 @@
+const providerIdPattern = /^[a-z0-9_-]+$/;
+/**
+ * Check provider ids used as source directory names and catalog filenames.
+ */
+export function isProviderId(value) {
+    return providerIdPattern.test(value);
+}
+export function assertProviderId(value, label = "provider id") {
+    if (!isProviderId(value)) {
+        throw new Error(`${label} must match ${providerIdPattern.source}: ${value}`);
+    }
+}

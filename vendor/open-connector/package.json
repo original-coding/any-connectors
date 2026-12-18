@@ -1,0 +1,75 @@
+{
+  "name": "@oomol-lab/open-connector",
+  "version": "1.12.1",
+  "description": "Embeddable Open Connector runtime for Node.js and Bun.",
+  "license": "SEE LICENSE IN LICENSE.txt",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/server/connector-runtime.d.ts",
+      "import": "./src/server/connector-runtime.js"
+    },
+    "./build": {
+      "types": "./src/server/connector-build.d.ts",
+      "import": "./src/server/connector-build.js"
+    },
+    "./provider": {
+      "types": "./src/provider.d.ts",
+      "import": "./src/provider.js"
+    }
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1151.0",
+    "@cfworker/json-schema": "^4.1.1",
+    "@cloudflare/workers-oauth-provider": "^1.2.3",
+    "@hono/node-server": "^2.1.5",
+    "@modelcontextprotocol/client": "^2.3.1",
+    "@modelcontextprotocol/server": "^2.3.1",
+    "@noble/hashes": "^2.4.0",
+    "@scalar/hono-api-reference": "^0.12.12",
+    "ali-oss": "^6.23.0",
+    "busboy": "^1.6.0",
+    "fast-xml-builder": "^1.3.1",
+    "fast-xml-parser": "^5.11.2",
+    "fast-xml-validator": "^1.4.2",
+    "fflate": "^0.8.3",
+    "hono": "^4.13.13",
+    "iconv-lite": "^0.7.3",
+    "imapflow": "^2.4.0",
+    "jose": "^6.2.12",
+    "mailparser": "^3.9.38",
+    "mdast-util-from-markdown": "^2.1.0",
+    "mdast-util-gfm": "^3.1.0",
+    "mdast-util-to-markdown": "^2.2.0",
+    "micromark-extension-gfm": "^3.0.0",
+    "minisearch": "^7.2.0",
+    "mqtt": "^5.16.0",
+    "nodemailer": "^10.1.0",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "rss-parser": "^3.13.0",
+    "ssh2-sftp-client": "^12.1.1",
+    "undici": "^8.12.4",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "bun": ">=1.4.4",
+    "node": "^22.23.4 || ^24.22.1 || >=26.12.1"
+  },
+  "keywords": [
+    "connector",
+    "oauth",
+    "mcp",
+    "agents",
+    "integrations"
+  ],
+  "homepage": "https://github.com/oomol-lab/open-connector#readme",
+  "bugs": {
+    "url": "https://github.com/oomol-lab/open-connector/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/oomol-lab/open-connector.git"
+  }
+}

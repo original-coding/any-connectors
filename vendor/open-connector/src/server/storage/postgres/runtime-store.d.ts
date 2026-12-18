@@ -1,0 +1,51 @@
+import type { IConnectionStore } from "../../../connection-store.ts";
+import type { RuntimeLogger } from "../../../core/types.ts";
+import type { IMarketplaceStore } from "../../../marketplace/marketplace-service.ts";
+import type { IOAuthClientConfigStore } from "../../../oauth/oauth-client-config-service.ts";
+import type { ISecretCodec } from "../../secrets/secret-codec-core.ts";
+import type { IIdempotencyStore } from "../idempotency-store.ts";
+import type { MigrationSource } from "../migration-source.ts";
+import type { IOAuthClientStore, IOAuthCodeStore, IOAuthSigningKeyStore, IOAuthTokenStore } from "../oauth-as-stores.ts";
+import type { RuntimeDatabase } from "../runtime-database.ts";
+import type { IRuntimePolicyStore } from "../runtime-policy-store.ts";
+import type { IRunLogStore } from "../runtime-store.ts";
+import type { IRuntimeTokenStore } from "../runtime-token-service.ts";
+import { ConnectionRequestStore } from "../connection-request-store.ts";
+import { CustomMcpStore } from "../custom-mcp-store.ts";
+import { SqlOAuthStateStore } from "../oauth-state-store.ts";
+import { SaasProjectStore } from "../saas-project-store.ts";
+import { SqlTriggerStore } from "../trigger-store.ts";
+interface PostgresRuntimeDatabaseOptions {
+    logger?: RuntimeLogger;
+    runLimit?: number;
+    secretCodec?: ISecretCodec;
+    poolMax?: number;
+    connectionTimeoutMs?: number;
+    migrations?: MigrationSource;
+}
+export declare class PostgresRuntimeDatabase implements RuntimeDatabase {
+    readonly customMcpStore: CustomMcpStore;
+    readonly saasProjectStore: SaasProjectStore;
+    readonly connectionRequestStore: ConnectionRequestStore;
+    readonly connectionStore: IConnectionStore;
+    readonly triggerStore: SqlTriggerStore;
+    readonly oauthClientConfigStore: IOAuthClientConfigStore;
+    readonly oauthStateStore: SqlOAuthStateStore;
+    readonly runtimeTokenStore: IRuntimeTokenStore;
+    readonly runtimePolicyStore: IRuntimePolicyStore;
+    readonly runLogStore: IRunLogStore;
+    readonly idempotencyStore: IIdempotencyStore;
+    readonly marketplaceStore: IMarketplaceStore;
+    readonly oauthClientStore: IOAuthClientStore;
+    readonly oauthCodeStore: IOAuthCodeStore;
+    readonly oauthTokenStore: IOAuthTokenStore;
+    readonly oauthSigningKeyStore: IOAuthSigningKeyStore;
+    private readonly pool;
+    private readonly secretCodec;
+    private constructor();
+    static open(connectionString: string, options?: PostgresRuntimeDatabaseOptions): Promise<PostgresRuntimeDatabase>;
+    close(): Promise<void>;
+    resetRuntimeData(): Promise<void>;
+    rotateSecretCodec(nextSecretCodec: ISecretCodec): Promise<void>;
+}
+export {};
