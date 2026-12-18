@@ -13,7 +13,7 @@
 | 集成分支 | `feature/minimal-runtime-v2`；T08 起始 `c5f30e2`（含 T01–T07）；T09 起始 `00b2580`（含 T01–T08 与 T09 ticket）；T09 合并结果见 [T09 ticket Resolution](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) |
 | T08 分支 / worktree | `ticket/T08-acceptance` / `.worktrees/T08`；实现提交 `3fd6954`（基线脚本修复 + vendored runtime 清理 + `UPSTREAM.md`）；收口提交见 [T08 ticket Resolution](../.scratch/minimal-runtime/issues/08-acceptance-docs.md) |
 | T09 分支 / worktree | `ticket/T09-review-fixes` / `.worktrees/T09`；修复提交 `5c91b34`（缺陷修复、测试、UI 与端口）、`a959d46`（vendor 清理、README、目标文档与截图）；验收记录/checklist 更新与 ticket 关闭提交见 [T09 ticket Resolution](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) |
-| 最终收口 | 集成分支 `feature/minimal-runtime-v2`；T09 合并提交 `2bd2fca`；T10 单连接化收尾直接在主工作区完成（见 §9）；T01–T10 ticket 分支与实现 worktree 已清理；脱敏截图由主工作区集成环境复拍确认 |
+| 最终收口 | 集成分支 `feature/minimal-runtime-v2`；T09 合并提交 `2bd2fca`；T10 单连接化收尾 `04e3838` 直接在主工作区完成（见 §9）；T01–T10 ticket 分支与实现 worktree 已清理；脱敏截图由主工作区集成环境复拍确认 |
 | 自动化环境 | `data/acceptance`（端口 4515）、`data/acceptance-ui`（端口 4516）、`mkdtemp` 临时目录；不触碰 `data/default` 与 `tmp/acceptance` |
 | 人工验收环境 | `tmp/acceptance`（端口 4320）**未触碰**：T09 未执行 `acceptance-env.sh` 的 `deploy`/`start`/`stop`/`reset`，自动化仅使用 `data/acceptance*` 与临时目录 |
 | 假服务 | 假禅道 REST（LAN、假 Token）、假远端 MCP（Streamable HTTP、可切换 `tools/list` 失败，含 `get-item`/`sum.v1` 边缘 ID 用例）、浏览器层模拟企业微信扫码响应、假 GitHub OAuth 配置与验收 fixture Provider |
@@ -210,6 +210,6 @@ T08 + T09 + T10 清理要点：删除未引用目标外路由/能力模块（路
 
 ### 9.4 交付状态
 
-- T10 直接在集成分支 `feature/minimal-runtime-v2` 完成（无独立 worktree），提交见 git 历史与 [T10 ticket](../.scratch/minimal-runtime/issues/10-single-connection-cleanup.md) Resolution；T01–T10 tickets 均 `Status: resolved`。
+- T10 直接在集成分支 `feature/minimal-runtime-v2` 完成（无独立 worktree），提交 `04e3838`，见 [T10 ticket](../.scratch/minimal-runtime/issues/10-single-connection-cleanup.md) Resolution；T01–T10 tickets 均 `Status: resolved`。
 - 人工验收环境已按 T10 新提交重新部署（`tmp/acceptance`，端口 4320，快照更新）；部署快照不随开发提交自动更新，除非再次明确部署。
 - 主工作区 `git status` 干净；`tmp/acceptance` 部署时按用户明确要求重置/更新；无 `tmp/`、凭据或调试文件入库。
