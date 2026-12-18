@@ -6,6 +6,7 @@ const state = {
   filter: "all",
   query: "",
   detailTab: "overview",
+  detailService: undefined,
   detail: undefined,
   packages: undefined,
   tokenValue: "",
@@ -13,6 +14,9 @@ const state = {
   logs: [],
   connectors: [],
   bundledFilter: "",
+  agentTools: undefined,
+  agentOrigin: "",
+  lastRenderedKey: "",
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -22,14 +26,35 @@ function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
 }
 
+/** Only http(s) URLs are rendered as links; anything else (javascript:, data:, ...) is dropped. */
+function safeHttpUrl(value) {
+  if (typeof value !== "string") return "";
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? value : "";
+  } catch {
+    return "";
+  }
+}
+
+const URL_PATTERN = /https?:\/\/[^\s<]+/g;
+const TRAILING_PUNCTUATION = /[.,;!?)\]}，。；：！？、】）》]+$/;
+
 function linkify(value) {
   const safe = esc(value);
-  return safe.replace(/https?:\/\/[^\s<]+/g, (match) => {
-    const trailing = /[.,;!?)\]]+$/.exec(match)?.[0] || "";
-    const url = trailing ? match.slice(0, -trailing.length) : match;
-    if (!url) return match;
-    return `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${trailing}`;
+  return safe.replace(URL_PATTERN, (match) => {
+    const trailing = TRAILING_PUNCTUATION.exec(match)?.[0] || "";
+    const raw = trailing ? match.slice(0, -trailing.length) : match;
+    const href = safeHttpUrl(raw);
+    if (!href) return match;
+    return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${raw}</a>${trailing}`;
   });
+}
+
+function externalLink(url, label, attrs = "") {
+  const href = safeHttpUrl(url);
+  if (!href) return "";
+  return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer"${attrs ? ` ${attrs}` : ""}>${esc(label)}</a>`;
 }
 
 function toast(message, type = "") {
@@ -40,11 +65,30 @@ function toast(message, type = "") {
   setTimeout(() => node.remove(), 4200);
 }
 
+function showError(node, message) {
+  const target = typeof node === "string" ? $(node) : node;
+  if (!target) return;
+  if (message) { target.textContent = message; target.hidden = false; }
+  else { target.textContent = ""; target.hidden = true; }
+}
+
+function setBusy(button, busy, label) {
+  if (!button) return;
+  if (busy) {
+    if (!button.dataset.idleLabel) button.dataset.idleLabel = button.textContent;
+    button.disabled = true;
+    button.textContent = label || "处理中…";
+  } else {
+    button.disabled = false;
+    if (button.dataset.idleLabel) button.textContent = button.dataset.idleLabel;
+  }
+}
+
 function showLogin(message) {
   $("#app").hidden = true;
   $("#login").hidden = false;
   if (message) { $("#login-error").textContent = message; $("#login-error").hidden = false; }
-  else $("#login-error").hidden = true;
+  else { $("#login-error").hidden = true; }
 }
 
 function showApp() {
@@ -84,6 +128,7 @@ async function api(path, { method = "GET", body, formData, raw = false } = {}) {
       code: data?.error?.code || data?.errorCode,
       status: response.status,
       details: data?.data !== undefined ? data.data : data?.error?.details,
+      payload: data,
     });
   }
   return data;
@@ -99,8 +144,8 @@ async function apiText(path) {
   if (!response.ok) {
     let detail;
     try { detail = JSON.parse(text); } catch { detail = undefined; }
-    throw Object.assign(new Error(detail?.error?.message || `请求失败 (${response.status})。`), {
-      code: detail?.error?.code,
+    throw Object.assign(new Error(detail?.error?.message || (detail?.message || `请求失败 (${response.status})。`)), {
+      code: detail?.error?.code || detail?.errorCode,
       status: response.status,
     });
   }
@@ -146,6 +191,10 @@ function kindText(kind) {
   return ({ builtin: "OpenConnector 内置复用", custom: "自定义 Provider 包", mcp: "远端 MCP 服务" })[kind] || kind || "Provider";
 }
 
+function authLabel(auth) {
+  return ({ no_auth: "无需凭据", api_key: "API Key / Token", oauth2: "OAuth", custom_credential: "自定义凭据" })[auth] || auth;
+}
+
 async function route() {
   if (!state.token) { showLogin(); return; }
   const raw = location.hash.replace(/^#\/?/, "");
@@ -154,6 +203,11 @@ async function route() {
   state.page = page;
   state.service = page === "connectors" && parts[1] ? decodeURIComponent(parts[1]) : undefined;
   $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.page === page));
+  const key = `${page}/${state.service || ""}`;
+  if (state.lastRenderedKey !== key && !$("#view").innerHTML.trim()) {
+    $("#view").innerHTML = `<div class="empty">加载中…</div>`;
+  }
+  state.lastRenderedKey = key;
   try {
     await renderPage();
   } catch (error) {
@@ -212,22 +266,31 @@ function renderConnectorList() {
       : `<div class="empty"><strong>还没有连接器</strong><br><span class="small-text">安装 Provider 包，或添加一个远端 MCP 服务开始。</span></div>`;
     return;
   }
-  $("#connector-list").innerHTML = `<div class="cards">${filtered.map((item) => `
+  $("#connector-list").innerHTML = `<div class="cards">${filtered.map((item) => {
+    const description = item.kind === "mcp" ? (item.endpoint || "远端 MCP 服务") : (item.description || item.authLabels?.join(" / ") || "Provider");
+    const descriptionHtml = item.kind === "mcp" ? esc(description) : linkify(description);
+    const categories = (item.categories || []).slice(0, 2).join(" / ");
+    return `
     <article class="card" data-service="${esc(item.service)}">
-      <div class="card-top"><div><h3>${esc(item.displayName)}</h3><div class="meta">${esc(item.service)} · ${esc(kindText(item.kind))}</div></div><span class="badge ${item.status}">${esc(statusText(item.status))}</span></div>
-      <p class="desc">${esc(item.kind === "mcp" ? (item.endpoint || "远端 MCP 服务") : (item.authLabels?.join(" / ") || "Provider"))}</p>
+      <div class="card-top"><div><h3>${esc(item.displayName)}</h3><div class="meta">${esc(item.service)} · ${esc(kindText(item.kind))}${categories ? ` · ${esc(categories)}` : ""}</div></div><span class="badge ${item.status}">${esc(statusText(item.status))}</span></div>
+      <p class="desc">${descriptionHtml}</p>
       <div class="card-foot"><span>${item.actionCount || 0} 个动作${item.version ? ` · v${esc(item.version)}` : ""}</span><span>${item.status === "connected" ? "查看详情" : item.status === "disabled" ? "已禁用" : "配置 →"}</span></div>
-    </article>
-  `).join("")}</div>`;
-  $$("#connector-list .card").forEach((card) => card.addEventListener("click", () => { location.hash = `#/connectors/${encodeURIComponent(card.dataset.service)}`; }));
+    </article>`;
+  }).join("")}</div>`;
+  $$("#connector-list .card").forEach((card) => card.addEventListener("click", (event) => {
+    if (event.target.closest && event.target.closest("a")) return;
+    state.detailService = undefined;
+    location.hash = `#/connectors/${encodeURIComponent(card.dataset.service)}`;
+  }));
 }
 
 async function renderDetail() {
   const service = state.service;
+  if (state.detailService !== service) { state.detailService = service; state.detailTab = "overview"; }
   let detail;
   try { detail = await api(`/api/connectors/${encodeURIComponent(service)}`); }
   catch (error) {
-    if (error.status === 404) { location.hash = "#/connectors"; return; }
+    if (error.status === 404) { state.detailService = undefined; location.hash = "#/connectors"; return; }
     throw error;
   }
   state.detail = detail;
@@ -235,10 +298,10 @@ async function renderDetail() {
     $("#view").innerHTML = `
       <button class="back" id="back">← 返回连接器</button>
       ${pageHead(detail.displayName, "Provider 包已禁用，连接与凭据仍保留。")}
-      <div class="panel"><p class="panel-sub">重新启用后，连接器和动作会恢复。</p>
+      <div class="panel"><p class="panel-sub">重新启用后，连接器和动作会恢复；卸载包会同时删除本地连接。禁用/卸载都不会影响远端账号。</p>
         <div class="row"><button class="button primary" id="enable">启用</button><button class="button danger" id="uninstall">卸载包</button></div>
       </div>`;
-    $("#back").addEventListener("click", () => { location.hash = "#/connectors"; });
+    $("#back").addEventListener("click", () => { state.detailService = undefined; location.hash = "#/connectors"; });
     $("#enable").addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/enable`, "启用"));
     $("#uninstall").addEventListener("click", () => uninstallPackage(service));
     return;
@@ -247,6 +310,7 @@ async function renderDetail() {
   const packageInfo = detail.package;
   const mcpInfo = detail.customMcp;
   const disabled = mcpInfo?.enabled === false;
+  const homepage = safeHttpUrl(detail.homepageUrl);
   $("#view").innerHTML = `
     <button class="back" id="back">← 返回连接器</button>
     <div class="detail-head">
@@ -256,14 +320,19 @@ async function renderDetail() {
           <span class="tag">${esc(kindText(detail.kind))}</span><span>${esc(detail.service)}</span>
           ${packageInfo ? `<span>v${esc(packageInfo.version)}</span>` : ""}
           ${detail.actionCount ? `<span>${detail.actionCount} 个动作</span>` : ""}
+          ${(detail.categories || []).map((category) => `<span class="tag">${esc(category)}</span>`).join("")}
         </div>
       </div>
       <div class="page-actions">
-        ${detail.homepageUrl ? `<a class="button ghost" href="${esc(detail.homepageUrl)}" target="_blank" rel="noopener noreferrer">官网 ↗</a>` : ""}
+        ${homepage ? `<a class="button ghost" href="${esc(homepage)}" target="_blank" rel="noopener noreferrer">官网 ↗</a>` : ""}
         ${mcpInfo ? `<button class="button" id="disable">${disabled ? "启用服务" : "禁用服务"}</button><button class="button danger" id="delete-mcp">删除服务</button>` : ""}
         ${packageInfo ? `<button class="button" id="disable-package">${packageInfo.enabled ? "禁用包" : "启用包"}</button><button class="button danger" id="uninstall">卸载包</button>` : ""}
       </div>
     </div>
+    ${detail.description || detail.help ? `<div class="panel intro-panel" id="provider-intro">
+      ${detail.description ? `<p id="provider-description">${linkify(detail.description)}</p>` : ""}
+      ${detail.help ? `<p class="panel-sub" id="provider-help">${detail.help.description ? linkify(detail.help.description) : ""}${detail.help.docsUrl ? `${detail.help.description ? " " : ""}${externalLink(detail.help.docsUrl, "查看官方接入说明 ↗")}` : ""}</p>` : ""}
+    </div>` : ""}
     <div class="tabs">
       <button class="tab ${state.detailTab === "overview" ? "active" : ""}" data-tab="overview">概览</button>
       <button class="tab ${state.detailTab === "actions" ? "active" : ""}" data-tab="actions">动作 <span class="small-text">${detail.actionCount}</span></button>
@@ -271,9 +340,9 @@ async function renderDetail() {
     </div>
     <div id="detail-body"></div>
   `;
-  $("#back").addEventListener("click", () => { location.hash = "#/connectors"; });
+  $("#back").addEventListener("click", () => { state.detailService = undefined; location.hash = "#/connectors"; });
   $$(".tab").forEach((tab) => tab.addEventListener("click", () => { state.detailTab = tab.dataset.tab; renderDetailBody(); }));
-  $("#disable")?.addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/disable`, disabled ? "启用服务" : "禁用服务"));
+  $("#disable")?.addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/${disabled ? "enable" : "disable"}`, disabled ? "启用服务" : "禁用服务"));
   $("#disable-package")?.addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/${packageInfo.enabled ? "disable" : "enable"}`, packageInfo.enabled ? "禁用包" : "启用包"));
   $("#delete-mcp")?.addEventListener("click", () => deleteMcpService(service));
   $("#uninstall")?.addEventListener("click", () => uninstallPackage(service));
@@ -302,32 +371,45 @@ function connectionValidationLabel(detail) {
   return "未验证";
 }
 
+function validationBadgeClass(label) {
+  if (label === "已校验" || label === "OAuth 已授权") return "connected";
+  if (label === "未验证") return "red";
+  return "neutral";
+}
+
 function overviewHtml(detail) {
   const pkg = detail.package;
   const mcp = detail.customMcp;
   const validationLabel = connectionValidationLabel(detail);
+  const disabled = mcp?.enabled === false;
   return `
-    <div class="panel">
+    <div class="panel" id="connection-panel">
       <h3>连接</h3>
       <p class="panel-sub">${detail.connection?.configured ? "当前已保存一份本机连接。凭据不会回显。" : "当前没有连接。保存时，若 Provider 提供校验器会先测试凭据；否则连接会标记为未验证。"}</p>
       ${detail.connection?.configured ? `
         <div class="kv">
-          <dt>连接类型</dt><dd>${esc(detail.connection.authType)}</dd>
-          <dt>校验状态</dt><dd><span class="badge ${validationLabel === "未验证" ? "red" : validationLabel === "已校验" ? "connected" : "neutral"}">${esc(validationLabel)}</span></dd>
+          <dt>连接类型</dt><dd>${esc(authLabel(detail.connection.authType))}</dd>
+          <dt>校验状态</dt><dd><span class="badge ${validationBadgeClass(validationLabel)}">${esc(validationLabel)}</span>${detail.connection.authType === "no_auth" || detail.connection.authType === "oauth2" ? "" : detail.credentialValidation ? `<span class="small-text"> 保存时已通过 Provider 校验，失败不会覆盖旧连接。</span>` : `<span class="small-text"> 此 Provider 未声明凭据校验器，连接标记为未验证。</span>`}</dd>
           ${detail.connection.profile?.displayName ? `<dt>账号</dt><dd>${esc(detail.connection.profile.displayName)}</dd>` : ""}
           ${detail.connection.profile?.accountId ? `<dt>账号标识</dt><dd>${esc(detail.connection.profile.accountId)}</dd>` : ""}
           ${detail.connection.profile?.grantedScopes?.length ? `<dt>Provider 授权范围</dt><dd>${esc(detail.connection.profile.grantedScopes.join(", "))}</dd>` : ""}
         </div>
+        ${disabled ? `<div class="alert warn">服务已禁用，连接仍保留；重新启用后可继续使用。</div>` : ""}
         <div class="row mt"><button class="button danger small" id="delete-connection">删除连接</button></div>
-      ` : ""}
-      <div class="divider"></div>
+      ` : `<div class="alert warn">尚未连接。请在下方选择接入方式并填写/授权；凭据只保存在本机加密存储中。</div>`}
+    </div>
+    <div class="panel" id="onboarding-panel">
+      <h3>接入</h3>
+      <p class="panel-sub">按 Provider 声明的方式接入；字段、说明与官方链接来自 Provider 元数据与 setup。${detail.credentialValidation ? "保存凭据前会运行 Provider 校验器。" : "此 Provider 未声明凭据校验器，保存后标记为未验证。"}</p>
       <div id="connection-form"></div>
     </div>
-    ${mcp ? `<div class="panel">
+    ${mcp ? `<div class="panel" id="mcp-panel">
       <h3>远端 MCP 服务</h3>
       <p class="panel-sub">使用 OpenConnector 自定义 MCP 服务管理工具发现与调用；不会拉起本地 MCP 进程。</p>
-      <dl class="kv"><dt>Endpoint</dt><dd>${esc(mcp.endpoint)}</dd><dt>传输</dt><dd>${esc(mcp.transport)}</dd><dt>上次同步</dt><dd>${esc(formatTime(mcp.syncedAt) || "尚未同步")}</dd>${mcp.syncError ? `<dt>同步错误</dt><dd><span class="badge red">需处理</span> ${esc(mcp.syncError)}</dd>` : ""}</dl>
-      <div class="row mt"><button class="button" id="sync-mcp">测试并同步工具</button></div>
+      <dl class="kv"><dt>Endpoint</dt><dd><code>${esc(mcp.endpoint)}</code></dd><dt>传输</dt><dd>${esc(mcp.transport)}</dd><dt>鉴权</dt><dd>${esc(mcp.auth?.type || "none")}</dd><dt>状态</dt><dd>${mcp.enabled ? "已启用" : "已禁用"}</dd><dt>上次同步</dt><dd>${esc(formatTime(mcp.syncedAt) || "尚未同步")}</dd><dt>工具数</dt><dd>${mcp.actionCount}</dd></dl>
+      <div id="mcp-sync-error" class="alert error" ${mcp.syncError ? "" : "hidden"}>${mcp.syncError ? `同步失败：${esc(mcp.syncError)} 已保留上次成功发现的工具，请检查 Endpoint 与凭据后重试。` : ""}</div>
+      <div class="row mt"><button class="button" id="sync-mcp">测试并同步工具</button><button class="button" id="rename-mcp">重命名</button></div>
+      <p class="hint">同步失败时会保留上次成功发现的工具集合并显示错误；可修正后重试。改名只影响本机显示名。</p>
     </div>` : ""}
     ${pkg ? `<div class="panel">
       <h3>Provider 包</h3>
@@ -344,8 +426,8 @@ function overviewHtml(detail) {
     <div class="panel">
       <h3>鉴权方式</h3>
       <p class="panel-sub">${esc((detail.authTypes || []).join(", ") || "由 Provider 定义")}。Provider 必需 OAuth scope 由 Provider 协议保留。</p>
-      <div class="row">${(detail.authTypes || []).map((type) => `<span class="tag">${esc(type)}</span>`).join("")}</div>
-      ${detail.description ? `<p class="small-text mt">${linkify(detail.description)}</p>` : ""}
+      <div class="row">${(detail.authMethods || []).map((method) => `<span class="tag">${esc(method.label || authLabel(method.type))}</span>`).join("")}</div>
+      ${(detail.authTypes || []).some((type) => type === "oauth2") ? `<p class="hint">OAuth 连接使用本机保存的客户端配置与 Provider 授权页；授权完成前连接保持待配置。</p>` : ""}
     </div>`;
 }
 
@@ -355,15 +437,53 @@ function bindOverview(detail) {
     if (!ok) return;
     await runSimple(`/api/connectors/${encodeURIComponent(detail.service)}/connection`, "删除连接", "DELETE");
   });
-  $("#sync-mcp")?.addEventListener("click", async () => {
+  $("#sync-mcp")?.addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    setBusy(button, true, "同步中…");
+    showError("#mcp-sync-error", "");
     try {
       const result = await api(`/api/connectors/${encodeURIComponent(detail.service)}/test`, { method: "POST", body: {} });
       if (result.syncError) toast(`连接测试失败：${result.syncError}`, "error");
       else toast(`连接测试通过，发现 ${result.actionCount || 0} 个工具。`, "ok");
       await renderDetail();
-    } catch (error) { toast(error.message, "error"); }
+    } catch (error) {
+      toast(error.message, "error");
+      setBusy(button, false);
+    }
   });
+  $("#rename-mcp")?.addEventListener("click", () => openRenameMcpModal(detail));
   renderConnectionForm(detail);
+}
+
+async function openRenameMcpModal(detail) {
+  const mcp = detail.customMcp;
+  const modal = openModal(`
+    <h2>重命名远端 MCP 服务</h2>
+    <p class="modal-sub">仅修改本机控制台与运行时目录中的显示名称；service 标识保持不变。</p>
+    <div class="field"><label for="mcp-rename-input">显示名称 *</label><input id="mcp-rename-input" class="input" value="${esc(mcp.displayName)}" autocomplete="off"></div>
+    <div id="mcp-rename-error" class="alert error" hidden></div>
+    <div class="modal-actions"><button class="button" data-close>取消</button><button class="button primary" id="save-rename-mcp">保存名称</button></div>
+  `);
+  $("[data-close]", modal).addEventListener("click", closeModal);
+  $("#save-rename-mcp", modal).addEventListener("click", async () => {
+    const button = $("#save-rename-mcp", modal);
+    const displayName = $("#mcp-rename-input", modal).value.trim();
+    if (!displayName) { showError($("#mcp-rename-error", modal), "请填写显示名称。"); return; }
+    setBusy(button, true, "保存中…");
+    showError($("#mcp-rename-error", modal), "");
+    try {
+      await api(`/api/custom-mcp/${encodeURIComponent(detail.service)}`, {
+        method: "PATCH",
+        body: { displayName, enabled: mcp.enabled !== false },
+      });
+      closeModal();
+      toast("服务名称已更新。", "ok");
+      await renderDetail();
+    } catch (error) {
+      showError($("#mcp-rename-error", modal), error.message);
+      setBusy(button, false);
+    }
+  });
 }
 
 function renderConnectionForm(detail) {
@@ -371,35 +491,17 @@ function renderConnectionForm(detail) {
   if (!container) return;
   const methods = detail.authMethods || [];
   if (!methods.length) { container.innerHTML = `<p class="small-text">Provider 未声明可用的连接方式。</p>`; return; }
-  const select = methods.length > 1 ? `<div class="field"><label for="auth-type">连接方式</label><select id="auth-type">${methods.map((auth) => `<option value="${esc(auth.type)}">${esc(auth.label || auth.type)}</option>`).join("")}</select></div>` : "";
+  const select = methods.length > 1 ? `<div class="field"><label for="auth-type">连接方式</label><select id="auth-type">${methods.map((auth) => `<option value="${esc(auth.type)}">${esc(auth.label || authLabel(auth.type))}</option>`).join("")}</select></div>` : "";
   container.innerHTML = `${wecomScanHtml(detail)}${select}<div id="auth-fields"></div>`;
   $("#start-wecom-scan")?.addEventListener("click", () => openWecomScanModal());
   const typeSelect = $("#auth-type", container);
   const drawFields = () => {
     const type = typeSelect ? typeSelect.value : methods[0].type;
     const auth = methods.find((item) => item.type === type) || methods[0];
-    const fields = auth.fields || [];
     const isOAuth = type === "oauth2";
-    const alreadyNoAuth = type === "no_auth" && Boolean(detail.connection?.configured);
-    $("#auth-fields").innerHTML = isOAuth ? oauthFormHtml(detail, auth) : alreadyNoAuth ? `
-      <p class="small-text">此 Provider 不需要凭据，虚拟连接已启用。</p>` : `
-      ${detail.help ? `<div class="alert warn">${detail.help.description ? linkify(detail.help.description) : ""}${detail.help.docsUrl ? `${detail.help.description ? " " : ""}<a href="${esc(detail.help.docsUrl)}" target="_blank" rel="noopener noreferrer">查看官方接入说明 ↗</a>` : ""}</div>` : ""}
-      ${auth.description ? `<p class="small-text">${linkify(auth.description)}</p>` : ""}
-      ${type === "no_auth" ? `<p class="small-text">此 Provider 不需要凭据；启用后会创建虚拟连接。</p>` : ""}
-      <p class="hint">${type === "no_auth" ? "" : detail.credentialValidation ? "Provider 声明了凭据校验能力：保存前会测试，失败不会覆盖旧连接。" : "此 Provider 未声明凭据校验器：允许保存，但连接会标记为未验证。"}</p>
-      <div class="form-grid mt">
-        ${fields.map((field) => `<div class="field ${field.inputType === "textarea" || field.inputType === "json" ? "full" : ""}">
-          <label for="cred-${esc(field.key)}">${esc(field.label)}${field.required ? " *" : ""}</label>
-          ${field.inputType === "textarea" || field.inputType === "json"
-            ? `<textarea id="cred-${esc(field.key)}" data-cred="${esc(field.key)}" placeholder="${esc(field.placeholder || "")}"></textarea>`
-            : `<input id="cred-${esc(field.key)}" class="input" data-cred="${esc(field.key)}" type="${field.secret ? "password" : "text"}" placeholder="${esc(field.placeholder || "")}" autocomplete="off">`}
-          ${field.description ? `<p class="help">${linkify(field.description)}</p>` : ""}
-          ${field.secret ? `<p class="help">不会回显；更新时留空表示保留原值（如 Provider 支持）。</p>` : ""}
-        </div>`).join("")}
-      </div>
-      <div class="row mt"><button class="button primary" id="save-connection">${type === "no_auth" ? "启用连接" : detail.credentialValidation ? "测试并保存" : "保存（未验证）"}</button></div>`;
+    $("#auth-fields").innerHTML = isOAuth ? oauthFormHtml(detail, auth) : credentialFormHtml(detail, auth);
     if (isOAuth) bindOAuthForm(detail, auth);
-    else bindCredentialForm(detail, type, fields);
+    else bindCredentialForm(detail, auth);
   };
   typeSelect?.addEventListener("change", drawFields);
   drawFields();
@@ -407,36 +509,299 @@ function renderConnectionForm(detail) {
 
 function wecomScanHtml(detail) {
   if (detail.service !== "wecom_bot") return "";
-  return `<div class="alert warn">
+  return `<div class="alert warn" id="wecom-scan-panel">
     <strong>扫码连接企业微信机器人</strong>
-    <p class="hint" style="margin:5px 0 10px">用企业微信扫描二维码，自动创建并绑定一个 API 模式智能机器人，扫码成功后保存为自定义凭据（Bot ID + Secret）。二维码由企业微信生成，扫码结果只在服务端读取一次，Secret 不会返回浏览器；也可以切换到「自定义」手动填写。</p>
+    <p class="hint" style="margin:5px 0 10px">用企业微信扫描二维码，自动创建并绑定一个 API 模式智能机器人，扫码成功后保存为自定义凭据（Bot ID + Secret）。二维码由企业微信生成并在本地渲染，扫码结果只在服务端读取一次，Secret 不会返回浏览器；也可以切换到「自定义凭据」手动填写 Bot ID 和 Secret。</p>
     <button class="button primary" id="start-wecom-scan" type="button">生成二维码</button>
+    <div id="wecom-scan-error" class="alert error" hidden></div>
   </div>`;
 }
 
-async function openWecomScanModal() {
-  let scan;
-  try {
-    scan = await api("/api/connectors/wecom_bot/scan", { method: "POST", body: {} });
-  } catch (error) { toast(error.message, "error"); return; }
+function credentialFormHtml(detail, auth) {
+  const type = auth.type;
+  const fields = auth.fields || [];
+  const alreadyNoAuth = type === "no_auth" && Boolean(detail.connection?.configured);
+  const help = detail.help;
+  const mcpHeader = detail.customMcp && detail.customMcp.auth?.type === "headers";
+  const lines = [];
+  if (help) {
+    lines.push(`<div class="alert warn">${help.description ? linkify(help.description) : ""}${help.docsUrl ? `${help.description ? " " : ""}${externalLink(help.docsUrl, "查看官方接入说明 ↗")}` : ""}</div>`);
+  }
+  if (auth.description) lines.push(`<p class="small-text">${linkify(auth.description)}</p>`);
+  if (type === "no_auth") lines.push(`<p class="small-text">${alreadyNoAuth ? "此 Provider 不需要凭据，虚拟连接已启用。" : "此 Provider 不需要凭据；启用后会创建虚拟连接。"}</p>`);
+  if (mcpHeader) lines.push(`<p class="hint">此远端 MCP 服务使用请求头鉴权：保存连接后会自动发现工具；如未同步，请回到概览点击「测试并同步工具」。</p>`);
+  lines.push(`<p class="hint">${type === "no_auth" ? "" : detail.credentialValidation ? "Provider 声明了凭据校验能力：保存前会测试，失败不会覆盖旧连接。" : "此 Provider 未声明凭据校验器：允许保存，但连接会标记为未验证。"}</p>`);
+  const fieldHtml = fields.map((field) => {
+    const id = `cred-${field.key}`;
+    const full = field.inputType === "textarea" || field.inputType === "json";
+    const inputType = field.secret ? "password" : (["text", "url", "email", "number"].includes(field.inputType) ? field.inputType : "text");
+    const control = full
+      ? `<textarea id="${esc(id)}" data-cred="${esc(field.key)}" placeholder="${esc(field.placeholder || "")}"></textarea>`
+      : `<input id="${esc(id)}" class="input" data-cred="${esc(field.key)}" type="${inputType}" placeholder="${esc(field.placeholder || "")}" autocomplete="off">`;
+    return `<div class="field ${full ? "full" : ""}">
+      <label for="${esc(id)}">${esc(field.label)}${field.required ? " *" : ` <span class="small-text">（可选）</span>`}</label>
+      ${control}
+      ${field.description ? `<p class="help">${linkify(field.description)}</p>` : ""}
+      ${field.secret ? `<p class="help">不会回显；更新时留空表示保留原值（如 Provider 支持）。</p>` : ""}
+    </div>`;
+  }).join("");
+  if (alreadyNoAuth) {
+    return `${lines.join("")}<div id="connection-error" class="alert error" hidden></div>`;
+  }
+  return `${lines.join("")}
+    ${fields.length ? `<div class="form-grid mt">${fieldHtml}</div>` : ""}
+    <div class="row mt"><button class="button primary" id="save-connection">${type === "no_auth" ? "启用连接" : detail.credentialValidation ? "测试并保存" : "保存（未验证）"}</button></div>
+    <div id="connection-error" class="alert error" hidden></div>`;
+}
+
+function bindCredentialForm(detail, auth) {
+  $("#save-connection")?.addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    const type = auth.type;
+    const fields = auth.fields || [];
+    const values = {};
+    for (const field of fields) {
+      const value = $(`[data-cred="${field.key}"]`)?.value;
+      if (value !== undefined && value !== "") values[field.key] = field.inputType === "json" ? value.trim() : value;
+    }
+    const errorNode = $("#connection-error");
+    showError(errorNode, "");
+    setBusy(button, true, type === "no_auth" ? "启用中…" : detail.credentialValidation ? "校验中…" : "保存中…");
+    try {
+      await api(`/api/connectors/${encodeURIComponent(detail.service)}/connection`, { method: "PUT", body: { authType: type, values } });
+      toast(type === "no_auth" ? "无需凭据连接已启用。" : detail.credentialValidation ? "连接已通过校验并保存。" : "连接已保存，当前标记为未验证。", "ok");
+      await renderDetail();
+    } catch (error) {
+      // Keep the old connection and let the user correct the input; never echo secrets.
+      showError(errorNode, error.message || "连接保存失败。");
+      toast(error.message || "连接保存失败。", "error");
+      setBusy(button, false);
+    }
+  });
+}
+
+function oauthFormHtml(detail, auth) {
+  const client = detail.oauthClient || {};
+  const fields = auth.clientFields || [];
+  const redirect = client.expectedRedirectUri || client.redirectUri || `${location.origin}/oauth/callback`;
+  const missing = client.missingFields || [];
+  const missingLabels = missing.map((key) => {
+    const field = fields.find((item) => item.key === key);
+    return field?.label ? `${field.label}（${key}）` : key;
+  });
+  const scopes = auth.scopes || [];
+  const requiredScopes = auth.requiredScopes || [];
+  const options = auth.authorizationOptions || [];
+  const setup = auth.clientSetup;
+  const help = detail.help;
+  const redirectHref = safeHttpUrl(redirect);
+  return `
+    <div id="oauth-error" class="alert error" hidden></div>
+    ${detail.description ? `<p class="small-text" id="oauth-provider-description">${linkify(detail.description)}</p>` : ""}
+    ${help ? `<div class="alert warn">${help.description ? linkify(help.description) : ""}${help.docsUrl ? `${help.description ? " " : ""}${externalLink(help.docsUrl, "查看官方接入说明 ↗")}` : ""}</div>` : ""}
+    ${auth.description ? `<p class="small-text">${linkify(auth.description)}</p>` : ""}
+    ${setup?.steps?.length ? `<div class="alert warn" id="oauth-client-setup">
+      <strong>注册 OAuth 应用</strong>
+      <ol class="setup-steps">${setup.steps.map((step) => `<li>${linkify(step)}</li>`).join("")}</ol>
+      ${setup.docsUrl ? externalLink(setup.docsUrl, "打开 Provider 应用注册页 ↗") : ""}
+    </div>` : ""}
+    <div class="alert warn">
+      OAuth 连接需要先在 Provider 侧注册本地 OAuth 应用，并登记回调地址 <code id="oauth-redirect">${esc(redirect)}</code>${redirectHref ? "" : "（回调地址需为 http/https）"}。凭据与 OAuth client secret 只保存在本机加密存储中，不会回显。
+    </div>
+    ${missing.length ? `<div id="oauth-missing" class="alert warn">缺少 OAuth 客户端配置：${esc(missingLabels.join("、") || missing.join("、"))}。请填写并保存后再发起授权。</div>` : ""}
+    <div class="form-grid mt">
+      ${fields.map((field) => {
+        const configuredSecret = client.configured && field.secret;
+        return `<div class="field"><label for="oauth-${esc(field.key)}">${esc(field.label)}${field.required ? " *" : ` <span class="small-text">（可选）</span>`}</label>
+        <input id="oauth-${esc(field.key)}" class="input" data-oauth="${esc(field.key)}" type="${field.secret ? "password" : "text"}" placeholder="${esc(field.placeholder || (configuredSecret ? "留空表示保留已保存的密钥" : ""))}" value="${field.key === "clientId" && client.clientId ? esc(client.clientId) : ""}" autocomplete="off">
+        ${field.description ? `<p class="help">${linkify(field.description)}</p>` : ""}</div>`;
+      }).join("")}
+    </div>
+    ${scopes.length || requiredScopes.length ? `<div class="scope-info mt">
+      ${scopes.length ? `<p class="small-text">默认 scopes：${scopes.map((scope) => `<code>${esc(scope)}</code>`).join(" ")}</p>` : ""}
+      ${requiredScopes.length ? `<p class="small-text">必需 scopes：${requiredScopes.map((scope) => `<code>${esc(scope)}</code>`).join(" ")}（始终保留）</p>` : ""}
+      ${auth.supportsScopeSelection === false ? `<p class="hint">此 Provider 不支持在授权时选择自定义 scope。</p>` : ""}
+    </div>` : ""}
+    ${options.length ? `<fieldset><legend>授权选项（可选）</legend>
+      ${options.map((option) => `<label class="checkbox-row"><input type="checkbox" data-auth-option="${esc(option.id)}" ${option.defaultSelected ? "checked" : ""}><strong>${esc(option.label || option.id)}</strong><span class="tag">${esc(option.risk || "standard")}</span><span class="small-text">${linkify(option.description || "")}</span>${option.required ? `<span class="tag">必需</span>` : ""}</label>`).join("")}
+    </fieldset>` : ""}
+    <div class="row mt">
+      <button class="button" id="save-oauth-config">保存 OAuth 客户端配置</button>
+      <button class="button primary" id="start-oauth">开始 OAuth 授权</button>
+    </div>
+    <p class="hint" id="oauth-status">当前配置状态：${client.configured ? `<span class="badge connected">已配置</span>` : `<span class="badge not_configured">未配置</span>`}${client.clientId ? ` · clientId <code>${esc(client.clientId)}</code>` : ""}${client.customClientAvailable === false ? " · 运行时未启用自定义 OAuth 应用，请使用 Provider 侧注册的应用" : ""}</p>`;
+}
+
+function bindOAuthForm(detail, auth) {
+  const client = detail.oauthClient || {};
+  const fields = auth.clientFields || [];
+  const missing = client.missingFields || [];
+  const missingLabels = missing.map((key) => {
+    const field = fields.find((item) => item.key === key);
+    return field?.label ? `${field.label}（${key}）` : key;
+  });
+  const errorNode = () => $("#oauth-error");
+
+  $("#save-oauth-config")?.addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    const body = {};
+    for (const field of fields) {
+      const value = $(`[data-oauth="${field.key}"]`)?.value.trim();
+      if (!value) continue;
+      if (field.key === "clientId") body.clientId = value;
+      else if (field.key === "clientSecret") body.clientSecret = value;
+      else if (field.secret) (body.secretExtra ||= {})[field.key] = value;
+      else (body.extra ||= {})[field.key] = value;
+    }
+    if (!body.clientId && client.clientId) body.clientId = client.clientId;
+    if (!body.clientId) { showError(errorNode(), "请填写 clientId 后再保存 OAuth 客户端配置。"); return; }
+    setBusy(button, true, "保存中…");
+    showError(errorNode(), "");
+    try {
+      await api(`/api/connectors/${encodeURIComponent(detail.service)}/oauth/config`, { method: "PUT", body });
+      toast("OAuth 客户端配置已保存。", "ok");
+      await renderDetail();
+    } catch (error) {
+      showError(errorNode(), error.message || "OAuth 客户端配置保存失败。");
+      toast(error.message || "OAuth 客户端配置保存失败。", "error");
+      setBusy(button, false);
+    }
+  });
+
+  $("#start-oauth")?.addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    showError(errorNode(), "");
+    if (!client.configured || missing.length) {
+      const labels = missingLabels.length ? missingLabels.join("、") : "clientId、clientSecret";
+      showError(errorNode(), `请先保存 OAuth 客户端配置（缺少：${labels}），再发起授权。`);
+      return;
+    }
+    const optionIds = $$("[data-auth-option]:checked").map((input) => input.dataset.authOption);
+    setBusy(button, true, "生成授权链接…");
+    try {
+      const result = await api(`/api/connectors/${encodeURIComponent(detail.service)}/oauth/start`, {
+        method: "POST",
+        body: optionIds.length ? { authorizationOptionIds: optionIds } : {},
+      });
+      setBusy(button, false);
+      openOAuthModal(detail, result, client);
+    } catch (error) {
+      showError(errorNode(), error.message || "OAuth 授权启动失败。");
+      toast(error.message || "OAuth 授权启动失败。", "error");
+      setBusy(button, false);
+    }
+  });
+}
+
+function openOAuthModal(detail, result, client) {
+  const authUrl = safeHttpUrl(result.authorizationUrl);
+  if (!authUrl) { toast("Provider 返回的授权地址不是有效的 http(s) 地址。", "error"); return; }
+  const redirect = client.expectedRedirectUri || `${location.origin}/oauth/callback`;
+  const modal = openModal(`
+    <h2>OAuth 授权</h2>
+    <p class="modal-sub">在 Provider 页面完成授权后回到本页；授权成功会自动检测到连接，也可点击“我已完成授权，刷新连接状态”。</p>
+    <div class="alert warn" id="oauth-modal-status">等待完成授权…</div>
+    <p><a class="button primary" id="oauth-auth-link" href="${esc(authUrl)}" target="_blank" rel="noopener noreferrer">打开 Provider 授权页面</a> <button class="button" id="copy-oauth-url" type="button">复制授权地址</button></p>
+    <p class="hint">如果授权窗口没有打开，请复制下面的地址到浏览器：</p>
+    <div class="code-block">${esc(authUrl)}</div>
+    <p class="hint">回调地址必须与之前登记的 <code>${esc(redirect)}</code> 一致；授权完成后 Provider 会跳转到本地 /oauth/callback。若 Provider 页面提示授权失败或已过期，请关闭后重新发起授权。</p>
+    <div class="modal-actions"><button class="button" id="refresh-oauth">我已完成授权，刷新连接状态</button><button class="button" data-close>关闭</button></div>
+  `, { wide: true });
+  let finished = false;
+  const stop = () => { finished = true; if (timer) clearInterval(timer); timer = undefined; };
+  const statusNode = () => $("#oauth-modal-status");
+  const setStatus = (message, type = "warn") => {
+    const node = statusNode();
+    if (!node) return;
+    node.textContent = message;
+    node.className = `alert ${type}`;
+  };
+  const checkConnection = async () => {
+    if (finished || !$("#refresh-oauth")) return false;
+    try {
+      const latest = await api(`/api/connectors/${encodeURIComponent(detail.service)}`);
+      if (latest.connection?.configured && latest.connection.authType === "oauth2") {
+        stop();
+        setStatus("授权成功，连接已建立。", "ok");
+        toast("OAuth 授权完成，连接已建立。", "ok");
+        await renderDetail();
+        return true;
+      }
+      setStatus("尚未检测到授权完成：请确认已在 Provider 页面完成授权；如授权失败或已过期，请关闭后重新发起授权。", "warn");
+      return false;
+    } catch (error) {
+      setStatus(`刷新连接状态失败：${error.message || "请稍后重试。"}`, "error");
+      return false;
+    }
+  };
   let timer;
+  $("[data-close]", modal).addEventListener("click", () => { stop(); closeModal(); });
+  $("#copy-oauth-url", modal).addEventListener("click", () => copyText(authUrl, "授权地址已复制。"));
+  $("#refresh-oauth", modal).addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    setBusy(button, true, "检查授权状态…");
+    await checkConnection();
+    if ($("#refresh-oauth")) setBusy(button, false);
+  });
+  timer = setInterval(async () => {
+    if (!$("#refresh-oauth")) { stop(); return; }
+    await checkConnection();
+  }, 3000);
+}
+
+function openWecomScanModal() {
+  const start = async () => {
+    let scan;
+    try {
+      scan = await api("/api/connectors/wecom_bot/scan", { method: "POST", body: {} });
+    } catch (error) {
+      showError("#wecom-scan-error", `生成二维码失败：${error.message || "请稍后重试。"} 你仍可切换到「自定义凭据」手动填写 Bot ID 和 Secret。`);
+      toast(error.message || "生成二维码失败。", "error");
+      return;
+    }
+    showError("#wecom-scan-error", "");
+    openWecomScanDialog(scan, start);
+  };
+  start();
+}
+
+function openWecomScanDialog(scan, regenerate) {
   const modal = openModal(`
     <h2>扫码连接企业微信机器人</h2>
     <p class="modal-sub">使用企业微信扫描二维码，在手机端创建并绑定一个 API 模式智能机器人。扫码成功后会自动保存连接，Secret 不会显示在浏览器中。</p>
     <img id="wecom-scan-qr" src="${esc(scan.qrImage)}" alt="企业微信机器人扫码二维码" style="display:block;width:280px;height:280px;margin:14px auto;border:1px solid var(--line);border-radius:12px;background:#fff">
-    <p class="hint" style="text-align:center">有效期至 ${esc(formatTime(scan.expiresAt))}；二维码过期后请重新生成。</p>
-    <p id="wecom-scan-status" class="small-text" style="text-align:center">等待扫码…</p>
+    <p class="hint" style="text-align:center">有效期至 ${esc(formatTime(scan.expiresAt))}（5 分钟内有效）；二维码过期后请重新生成。</p>
+    <p id="wecom-scan-status" class="small-text" style="text-align:center">等待扫码并在企业微信中确认…</p>
     <p class="hint" style="text-align:center"><a href="${esc(scan.pageUrl)}" target="_blank" rel="noopener noreferrer">在浏览器中打开扫码页面</a></p>
-    <p class="hint">如果扫码结果无人读取、二维码过期或保存失败，企业微信中可能已经创建了机器人；请在企业微信管理端找到它，再手动填写 Bot ID 和 Secret。</p>
-    <div class="modal-actions"><button class="button" data-close>取消</button></div>
-  `, { wide: false });
+    <p class="hint">如果扫码结果无人读取、二维码过期或保存失败，企业微信中可能已经创建了机器人；请在企业微信管理端找到它，再手动填写 Bot ID 和 Secret。Secret 只在服务端读取一次，不会返回浏览器。</p>
+    <div class="modal-actions"><button class="button" id="wecom-scan-manual" type="button">改为手动填写</button><button class="button primary" id="wecom-scan-regenerate" type="button" hidden>重新生成二维码</button><button class="button" data-close type="button">取消</button></div>
+  `);
   const status = $("#wecom-scan-status", modal);
-  const cleanup = () => { if (timer) clearInterval(timer); timer = undefined; };
+  const regenerateButton = $("#wecom-scan-regenerate", modal);
+  const manualButton = $("#wecom-scan-manual", modal);
+  let timer;
+  let done = false;
+  const cleanup = () => { done = true; if (timer) clearInterval(timer); timer = undefined; };
+  const showFallback = () => { regenerateButton.hidden = false; manualButton.hidden = false; };
   $("[data-close]", modal).addEventListener("click", () => { cleanup(); closeModal(); });
-  timer = setInterval(async () => {
-    if (!document.querySelector("#wecom-scan-qr")) { cleanup(); return; }
+  manualButton.addEventListener("click", () => {
+    cleanup();
+    closeModal();
+    const select = $("#auth-type");
+    if (select && [...select.options].some((option) => option.value === "custom_credential")) {
+      select.value = "custom_credential";
+      select.dispatchEvent(new Event("change"));
+    }
+    $("#connection-form")?.scrollIntoView({ block: "start" });
+    toast("已切换到手动填写 Bot ID 和 Secret。", "ok");
+    setTimeout(() => $("#cred-botId")?.focus(), 50);
+  });
+  regenerateButton.addEventListener("click", () => { cleanup(); closeModal(); regenerate(); });
+  const check = async () => {
+    if (done || !$("#wecom-scan-qr")) { cleanup(); return; }
     try {
       const result = await api(`/api/connectors/wecom_bot/scan/${encodeURIComponent(scan.scanId)}`);
+      if (done) return;
       if (result.status === "completed") {
         cleanup();
         closeModal();
@@ -448,88 +813,24 @@ async function openWecomScanModal() {
         cleanup();
         status.textContent = result.message || "扫码连接失败，请手动填写 Bot ID 和 Secret。";
         status.className = "form-error";
+        showFallback();
         return;
       }
       if (result.status === "expired") {
         cleanup();
-        status.textContent = "二维码已过期，请关闭后重新生成。";
+        status.textContent = "二维码已过期，请重新生成二维码，或改为手动填写 Bot ID 和 Secret。";
         status.className = "form-error";
+        showFallback();
         return;
       }
       status.textContent = "等待扫码并在企业微信中确认…";
     } catch (error) {
+      if (done) return;
       status.textContent = "查询扫码状态失败，稍后重试。";
     }
-  }, 3000);
-}
-
-function oauthFormHtml(detail, auth) {
-  const client = detail.oauthClient || {};
-  const fields = auth.clientFields || [];
-  const redirect = client.expectedRedirectUri || client.redirectUri || `${location.origin}/oauth/callback`;
-  return `
-    <div class="alert warn">OAuth 连接需要先在 Provider 侧注册本地 OAuth 应用，并登记回调地址 <code>${esc(redirect)}</code>。凭据与 OAuth client secret 只保存在本机加密存储中。</div>
-    <div class="form-grid mt">
-      ${fields.map((field) => `<div class="field"><label for="oauth-${esc(field.key)}">${esc(field.label)}${field.required ? " *" : ""}</label>
-        <input id="oauth-${esc(field.key)}" class="input" data-oauth="${esc(field.key)}" type="${field.secret ? "password" : "text"}" placeholder="${esc(field.placeholder || "")}" value="${field.key === "clientId" && client.clientId ? esc(client.clientId) : ""}" autocomplete="off">
-        ${field.description ? `<p class="help">${linkify(field.description)}</p>` : ""}</div>`).join("")}
-    </div>
-    <div class="row mt">
-      <button class="button" id="save-oauth-config">保存 OAuth 客户端配置</button>
-      <button class="button primary" id="start-oauth">开始 OAuth 授权</button>
-    </div>
-    <p class="hint">当前配置状态：${client.configured ? "已配置" : "未配置"}${client.clientId ? ` · clientId ${esc(client.clientId)}` : ""}</p>`;
-}
-
-function bindOAuthForm(detail, auth) {
-  $("#save-oauth-config")?.addEventListener("click", async () => {
-    const fields = auth.clientFields || [];
-    const body = {};
-    for (const field of fields) {
-      const value = $(`[data-oauth="${field.key}"]`)?.value.trim();
-      if (!value) continue;
-      if (field.key === "clientId") body.clientId = value;
-      else if (field.key === "clientSecret") body.clientSecret = value;
-      else if (field.secret) (body.secretExtra ||= {})[field.key] = value;
-      else (body.extra ||= {})[field.key] = value;
-    }
-    if (!body.clientId && detail.oauthClient?.clientId) body.clientId = detail.oauthClient.clientId;
-    if (!body.clientId) { toast("请填写 clientId。", "error"); return; }
-    try {
-      await api(`/api/connectors/${encodeURIComponent(detail.service)}/oauth/config`, { method: "PUT", body });
-      toast("OAuth 客户端配置已保存。", "ok");
-      await renderDetail();
-    } catch (error) { toast(error.message, "error"); }
-  });
-  $("#start-oauth")?.addEventListener("click", async () => {
-    try {
-      const result = await api(`/api/connectors/${encodeURIComponent(detail.service)}/oauth/start`, { method: "POST", body: {} });
-      const m = openModal(`
-        <h2>OAuth 授权</h2>
-        <p class="modal-sub">在 Provider 页面完成授权后，关闭授权窗口并回到本页刷新连接状态。</p>
-        <p><a class="button primary" href="${esc(result.authorizationUrl)}" target="_blank" rel="noopener noreferrer">打开 Provider 授权页面</a></p>
-        <p class="hint">如果授权窗口没有打开，请复制下面的地址到浏览器：</p>
-        <div class="code-block">${esc(result.authorizationUrl)}</div>
-        <div class="modal-actions"><button class="button" data-close>关闭</button></div>
-      `, { wide: true });
-      $("[data-close]", m).addEventListener("click", closeModal);
-    } catch (error) { toast(error.message, "error"); }
-  });
-}
-
-function bindCredentialForm(detail, type, fields) {
-  $("#save-connection")?.addEventListener("click", async () => {
-    const values = {};
-    for (const field of fields) {
-      const value = $(`[data-cred="${field.key}"]`)?.value;
-      if (value !== undefined && value !== "") values[field.key] = field.inputType === "json" ? value.trim() : value;
-    }
-    try {
-      await api(`/api/connectors/${encodeURIComponent(detail.service)}/connection`, { method: "PUT", body: { authType: type, values } });
-      toast(type === "no_auth" ? "无需凭据连接已启用。" : detail.credentialValidation ? "连接已通过校验并保存。" : "连接已保存，当前标记为未验证。", "ok");
-      await renderDetail();
-    } catch (error) { toast(error.message, "error"); }
-  });
+  };
+  check();
+  timer = setInterval(check, 2000);
 }
 
 async function runSimple(path, label, method = "POST") {
@@ -546,6 +847,7 @@ async function uninstallPackage(service) {
   try {
     await api(`/api/packages/${encodeURIComponent(service)}`, { method: "DELETE" });
     toast("Provider 包已卸载。", "ok");
+    state.detailService = undefined;
     location.hash = "#/connectors";
   } catch (error) { toast(error.message, "error"); }
 }
@@ -556,6 +858,7 @@ async function deleteMcpService(service) {
   try {
     await api(`/api/mcp-services/${encodeURIComponent(service)}`, { method: "DELETE" });
     toast("远端 MCP 服务已删除。", "ok");
+    state.detailService = undefined;
     location.hash = "#/connectors";
   } catch (error) { toast(error.message, "error"); }
 }
@@ -563,22 +866,39 @@ async function deleteMcpService(service) {
 async function renderActionsTab(detail) {
   $("#detail-body").innerHTML = `
     <div class="panel">
-      <div class="row between"><div><h3>动作</h3><p class="panel-sub">只展示摘要。调试会通过真实执行路径，并加载所需 schema。</p></div><div class="search-input"><input id="action-search" class="input" placeholder="搜索动作名称或描述"></div></div>
+      <div class="row between"><div><h3>动作</h3><p class="panel-sub">只展示摘要。调试会通过真实执行路径（POST /v1/actions/:actionId），指南来自 /api/actions/:actionId/agent.md（与 MCP 同源）。</p></div><div class="search-input"><input id="action-search" class="input" placeholder="搜索动作名称或描述"></div></div>
+      <div id="action-error" class="alert error" hidden></div>
       <div id="action-list" class="action-list"></div>
     </div>`;
   const draw = () => {
     const needle = ($("#action-search")?.value || "").trim().toLowerCase();
-    const actions = (detail.actions || []).filter((action) => !needle || action.name.toLowerCase().includes(needle) || action.description.toLowerCase().includes(needle));
-    if (!actions.length) { $("#action-list").innerHTML = `<div class="empty">没有匹配的动作。</div>`; return; }
+    const all = detail.actions || [];
+    const actions = all.filter((action) => !needle || (action.name || "").toLowerCase().includes(needle) || (action.description || "").toLowerCase().includes(needle));
+    if (!actions.length) {
+      let message = "没有匹配的动作。";
+      if (!all.length) {
+        if (detail.customMcp) {
+          message = detail.customMcp.enabled === false
+            ? "服务已禁用：启用服务后可查看与调试动作。"
+            : "还没有可用动作：请先完成连接并回到概览点击「测试并同步工具」。";
+        } else if (detail.connection?.configured) {
+          message = "该连接器还没有可用动作。";
+        } else {
+          message = "该连接器还没有可用动作：请先完成接入。";
+        }
+      }
+      $("#action-list").innerHTML = `<div class="empty">${esc(message)}</div>`;
+      return;
+    }
     $("#action-list").innerHTML = actions.map((action) => `
       <div class="action-row">
-        <div class="action-main"><div class="action-name">${esc(action.name)}</div><div class="action-desc">${esc(action.description)}</div></div>
-        <span class="badge ${action.operationType === "read" ? "neutral" : action.operationType === "write" ? "blue" : "red"}">${esc(action.operationType)}</span>
+        <div class="action-main"><div class="action-name">${esc(action.name)}</div><div class="action-desc">${esc(action.description || "")}</div></div>
+        <span class="badge ${action.operationType === "read" ? "neutral" : action.operationType === "write" ? "blue" : "red"}">${esc(action.operationType || "action")}</span>
         <button class="button small" data-debug="${esc(action.id)}">调试</button>
       </div>`).join("");
     $$("#action-list [data-debug]").forEach((button) => button.addEventListener("click", () => openActionDebug(button.dataset.debug)));
   };
-  $("#action-search")?.addEventListener("input", draw);
+  $("#action-search")?.addEventListener("input", () => { showError("#action-error", ""); draw(); });
   draw();
 }
 
@@ -610,41 +930,72 @@ function exampleValue(schema, key = "") {
 async function openActionDebug(actionId) {
   let manifest;
   try { manifest = await api(`/api/actions/${encodeURIComponent(actionId)}`); }
-  catch (error) { toast(error.message, "error"); return; }
+  catch (error) {
+    showError("#action-error", `加载动作失败：${error.message || "未知动作或运行时不可用。"}`);
+    toast(error.message || "加载动作失败。", "error");
+    return;
+  }
   const example = exampleValue(manifest.inputSchema || { type: "object", properties: {} });
   const modal = openModal(`
     <h2>${esc(manifest.id)}</h2>
     <p class="modal-sub">${esc(manifest.description || "")}</p>
-    <div class="field"><label for="action-input">输入 JSON</label><textarea id="action-input" spellcheck="false">${esc(JSON.stringify(example, null, 2))}</textarea></div>
-    <details class="mt"><summary class="small-text">查看输入 schema</summary><pre class="schema">${esc(JSON.stringify(manifest.inputSchema, null, 2))}</pre></details>
+    <div class="row"><span class="tag">${esc(manifest.operationType || "action")}</span>${(manifest.requiredScopes || []).map((scope) => `<span class="tag">scope: ${esc(scope)}</span>`).join("")}</div>
+    <div class="field"><label for="action-input">输入 JSON（按输入 schema）</label><textarea id="action-input" spellcheck="false">${esc(JSON.stringify(example, null, 2))}</textarea></div>
+    <div class="row mt"><button class="button small" id="reset-example" type="button">重置为示例</button><span class="small-text">执行走真实链路 POST /v1/actions/:actionId；失败会返回脱敏错误与 details。</span></div>
+    <details class="mt"><summary class="small-text">输入 schema</summary><pre class="schema" id="action-input-schema">${esc(JSON.stringify(manifest.inputSchema || {}, null, 2))}</pre></details>
+    <details class="mt"><summary class="small-text">输出 schema</summary><pre class="schema" id="action-output-schema">${esc(JSON.stringify(manifest.outputSchema || {}, null, 2))}</pre></details>
     <div class="row mt"><button class="button primary" id="run-action">执行动作</button><button class="button" id="open-guide">查看动作指南</button></div>
+    <div id="action-feedback" class="alert" hidden></div>
+    <div id="guide-error" class="alert error" hidden></div>
     <div id="action-result" class="mt" hidden><label class="field-label">执行结果</label><pre class="code-block" id="action-output"></pre></div>
   `, { wide: true });
+  const inputNode = $("#action-input", modal);
+  $("#reset-example", modal).addEventListener("click", () => { inputNode.value = JSON.stringify(example, null, 2); });
   $("#run-action", modal).addEventListener("click", async () => {
     let input;
-    try { input = JSON.parse($("#action-input", modal).value || "{}"); }
-    catch { toast("输入不是合法的 JSON。", "error"); return; }
+    try { input = JSON.parse(inputNode.value || "{}"); }
+    catch {
+      showError($("#action-feedback", modal), "输入不是合法的 JSON，请修正后再执行。");
+      $("#action-feedback", modal).className = "alert error";
+      return;
+    }
+    const button = $("#run-action", modal);
     const output = $("#action-output", modal);
     const resultBox = $("#action-result", modal);
+    const feedback = $("#action-feedback", modal);
+    feedback.hidden = true;
     resultBox.hidden = false;
     output.textContent = "执行中…";
+    setBusy(button, true, "执行中…");
     try {
       const result = await api(`/v1/actions/${encodeURIComponent(actionId)}`, { method: "POST", body: { input } });
       output.textContent = JSON.stringify(result, null, 2);
+      feedback.textContent = "执行成功。";
+      feedback.className = "alert ok";
+      feedback.hidden = false;
       toast("动作执行完成。", "ok");
     } catch (error) {
       const failure = { error: { code: error.code, message: error.message, status: error.status } };
       if (error.details !== undefined) failure.error.data = error.details;
       output.textContent = JSON.stringify(failure, null, 2);
-      toast(error.message, "error");
+      feedback.textContent = `执行失败：${error.message || "请检查输入与连接。"}${error.code ? `（${error.code}）` : ""}`;
+      feedback.className = "alert error";
+      feedback.hidden = false;
+      toast(error.message || "动作执行失败。", "error");
+    } finally {
+      setBusy(button, false);
     }
   });
   $("#open-guide", modal).addEventListener("click", async () => {
+    showError($("#guide-error", modal), "");
     try {
       const markdown = await apiText(`/api/actions/${encodeURIComponent(actionId)}/agent.md`);
-      const m = openModal(`<h2>${esc(actionId)} 指南</h2><pre class="code-block">${esc(markdown)}</pre><div class="modal-actions"><button class="button" data-close>关闭</button></div>`, { wide: true });
-      $("[data-close]", m).addEventListener("click", closeModal);
-    } catch (error) { toast(error.message, "error"); }
+      const guideModal = openModal(`<h2>${esc(actionId)} 动作指南</h2><p class="modal-sub">来自 /api/actions/${esc(actionId)}/agent.md，与 MCP get_action_guide 同源；含完整输入/输出 schema。</p><pre class="code-block" id="guide-markdown">${esc(markdown)}</pre><div class="modal-actions"><button class="button" data-close>关闭</button></div>`, { wide: true });
+      $("[data-close]", guideModal).addEventListener("click", closeModal);
+    } catch (error) {
+      showError($("#guide-error", modal), `加载动作指南失败：${error.message || "请稍后重试。"}`);
+      toast(error.message || "加载动作指南失败。", "error");
+    }
   });
 }
 
@@ -652,8 +1003,7 @@ async function renderLogsTab(detail) {
   const data = await api("/api/logs?limit=300");
   const entries = (data.entries || []).filter((entry) => !entry.service || entry.service === detail.service).slice(-80);
   $("#detail-body").innerHTML = `<div class="panel"><div class="row between"><div><h3>最小运行日志</h3><p class="panel-sub">只保留脱敏后的最小排障信息；不保存请求/响应正文或 runs。</p></div><button class="button small" id="refresh-logs">刷新</button></div>
-    <div class="log-shell logs">${entries.length ? entries.map(logHtml).join("") : `<div class="empty">暂无日志。</div>`}</div>
-    ${detail.package ? "" : ""}</div>`;
+    <div class="log-shell logs">${entries.length ? entries.map(logHtml).join("") : `<div class="empty">暂无日志。</div>`}</div></div>`;
   $("#refresh-logs")?.addEventListener("click", () => renderLogsTab(detail));
 }
 
@@ -690,27 +1040,49 @@ async function openPackageModal() {
       closeModal(); toast("Provider 包已安装。", "ok"); await renderConnectors(); await openConnectorAfterInstall(button.dataset.bundled);
     } catch (error) { toast(error.message, "error"); }
   }));
-  $("#install-path", modal).addEventListener("click", async () => {
+  $("#install-path", modal).addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    setBusy(button, true, "安装中…");
     try {
       const result = await api("/api/packages/install", { method: "POST", body: { path: pathInput.value.trim() } });
       closeModal(); toast("Provider 包已安装。", "ok"); await openConnectorAfterInstall(result.builtinService || result.service);
-    } catch (error) { toast(error.message, "error"); }
+    } catch (error) { toast(error.message, "error"); setBusy(button, false); }
   });
-  $("#install-zip", modal).addEventListener("click", async () => {
+  $("#install-zip", modal).addEventListener("click", async (event) => {
+    const button = event.currentTarget;
     const form = new FormData();
     form.append("file", fileInput.files[0]);
+    setBusy(button, true, "安装中…");
     try {
       const result = await api("/api/packages/install", { method: "POST", formData: form });
       closeModal(); toast("Provider 包已安装。", "ok"); await openConnectorAfterInstall(result.builtinService || result.service);
-    } catch (error) { toast(error.message, "error"); }
+    } catch (error) { toast(error.message, "error"); setBusy(button, false); }
   });
 }
 
 async function openConnectorAfterInstall(service) {
   state.service = service;
+  state.detailService = undefined;
   state.detailTab = "overview";
   history.replaceState(null, "", `#/connectors/${encodeURIComponent(service)}`);
   await route();
+}
+
+function mcpOAuthFieldsHtml() {
+  return `<div id="mcp-oauth-section" hidden>
+    <fieldset><legend>OAuth 客户端配置（可选；手动端点时必填 clientId）</legend>
+      <div class="form-grid">
+        <div class="field"><label for="mcp-oauth-clientId">Client ID</label><input id="mcp-oauth-clientId" class="input" autocomplete="off"></div>
+        <div class="field"><label for="mcp-oauth-clientSecret">Client Secret</label><input id="mcp-oauth-clientSecret" class="input" type="password" autocomplete="off"></div>
+        <div class="field full"><label for="mcp-oauth-authorizationUrl">Authorization URL</label><input id="mcp-oauth-authorizationUrl" class="input" placeholder="https://auth.example.com/authorize" autocomplete="off"></div>
+        <div class="field"><label for="mcp-oauth-tokenUrl">Token URL</label><input id="mcp-oauth-tokenUrl" class="input" placeholder="https://auth.example.com/token" autocomplete="off"></div>
+        <div class="field"><label for="mcp-oauth-issuer">Issuer</label><input id="mcp-oauth-issuer" class="input" placeholder="https://auth.example.com" autocomplete="off"></div>
+        <div class="field"><label for="mcp-oauth-scopes">Scopes（空格或逗号分隔）</label><input id="mcp-oauth-scopes" class="input" placeholder="read" autocomplete="off"></div>
+        <div class="field"><label for="mcp-oauth-method">Token 认证方式</label><select id="mcp-oauth-method"><option value="none">none</option><option value="client_secret_post">client_secret_post</option><option value="client_secret_basic">client_secret_basic</option></select></div>
+      </div>
+      <p class="help">留空 Authorization URL / Token URL / Issuer 时，将在创建时向 MCP 端点自动发现 OAuth 元数据并动态注册客户端；三者都填写时使用手动 OAuth 端点（至少需要 clientId）。</p>
+    </fieldset>
+  </div>`;
 }
 
 async function openAddMcpModal() {
@@ -724,58 +1096,136 @@ async function openAddMcpModal() {
       <div class="field"><label for="mcp-transport">传输</label><select id="mcp-transport"><option value="streamable_http">Streamable HTTP</option><option value="sse">SSE</option></select></div>
       <div class="field"><label for="mcp-auth">鉴权</label><select id="mcp-auth"><option value="none">无需认证</option><option value="headers">API Key / Headers</option><option value="oauth2">OAuth</option></select></div>
     </div>
-    <div id="header-section" hidden><fieldset><legend>请求头</legend><div id="header-rows"></div><button class="button small mt" id="add-header" type="button">添加请求头</button><p class="help">保存服务后，在连接器详情中填写每个请求头的值。</p></fieldset></div>
+    <div id="header-section" hidden><fieldset><legend>请求头</legend><div id="header-rows"></div><button class="button small mt" id="add-header" type="button">添加请求头</button><p class="help">保存服务后，在连接器详情中填写每个请求头的值（不会回显）；保存连接后会自动发现工具。</p></fieldset></div>
+    ${mcpOAuthFieldsHtml()}
+    <div id="mcp-error" class="alert error" hidden></div>
     <div class="modal-actions"><button class="button" data-close>取消</button><button class="button primary" id="create-mcp">添加服务</button></div>
   `, { wide: true });
   let headers = [{ name: "Authorization", prefix: "Bearer " }];
   const drawHeaders = () => {
-    $("#header-rows", modal).innerHTML = headers.map((header, index) => `<div class="row mt" data-header-row="${index}"><input class="input" data-header-name placeholder="Header 名称" value="${esc(header.name)}" style="flex:1"><input class="input" data-header-prefix placeholder="前缀（可空）" value="${esc(header.prefix)}" style="flex:1"><button class="button small ghost" data-remove-header="${index}">移除</button></div>`).join("");
+    $("#header-rows", modal).innerHTML = headers.map((header, index) => `<div class="row mt" data-header-row="${index}"><input class="input" data-header-name placeholder="Header 名称" value="${esc(header.name)}" style="flex:1"><input class="input" data-header-prefix placeholder="前缀（可空）" value="${esc(header.prefix)}" style="flex:1"><button class="button small ghost" data-remove-header="${index}" type="button">移除</button></div>`).join("");
     $$("[data-remove-header]", modal).forEach((button) => button.addEventListener("click", () => { headers.splice(Number(button.dataset.removeHeader), 1); drawHeaders(); }));
     $$("[data-header-name]", modal).forEach((input) => input.addEventListener("input", () => { headers[Number(input.closest("[data-header-row]").dataset.headerRow)].name = input.value; }));
     $$("[data-header-prefix]", modal).forEach((input) => input.addEventListener("input", () => { headers[Number(input.closest("[data-header-row]").dataset.headerRow)].prefix = input.value; }));
   };
-  $("#mcp-auth", modal).addEventListener("change", (event) => { $("#header-section", modal).hidden = event.target.value !== "headers"; });
+  const syncAuthSections = () => {
+    const type = $("#mcp-auth", modal).value;
+    $("#header-section", modal).hidden = type !== "headers";
+    $("#mcp-oauth-section", modal).hidden = type !== "oauth2";
+  };
+  $("#mcp-auth", modal).addEventListener("change", syncAuthSections);
   $("#add-header", modal).addEventListener("click", () => { headers.push({ name: "", prefix: "" }); drawHeaders(); });
   drawHeaders();
+  syncAuthSections();
   $("[data-close]", modal).addEventListener("click", closeModal);
   $("#create-mcp", modal).addEventListener("click", async () => {
+    const button = $("#create-mcp", modal);
+    const errorNode = $("#mcp-error", modal);
+    showError(errorNode, "");
+    const type = $("#mcp-auth", modal).value;
     const body = {
       displayName: $("#mcp-name", modal).value.trim(),
       endpoint: $("#mcp-endpoint", modal).value.trim(),
       transport: $("#mcp-transport", modal).value,
-      auth: { type: $("#mcp-auth", modal).value },
+      auth: { type },
     };
     const service = $("#mcp-service", modal).value.trim();
     if (service) body.service = service;
-    if (body.auth.type === "headers") body.auth.headers = headers.filter((item) => item.name.trim()).map((item) => ({ name: item.name.trim(), prefix: item.prefix }));
-    if (!body.displayName || !body.endpoint) { toast("请填写显示名称与 Endpoint。", "error"); return; }
+    if (type === "headers") {
+      const rows = headers.filter((item) => item.name.trim()).map((item) => ({ name: item.name.trim(), prefix: item.prefix }));
+      if (!rows.length) { showError(errorNode, "请至少添加一个请求头名称。"); return; }
+      body.auth.headers = rows;
+    }
+    if (type === "oauth2") {
+      const clientId = $("#mcp-oauth-clientId", modal).value.trim();
+      const clientSecret = $("#mcp-oauth-clientSecret", modal).value;
+      const authorizationUrl = $("#mcp-oauth-authorizationUrl", modal).value.trim();
+      const tokenUrl = $("#mcp-oauth-tokenUrl", modal).value.trim();
+      const issuer = $("#mcp-oauth-issuer", modal).value.trim();
+      const manualParts = [authorizationUrl, tokenUrl, issuer].filter(Boolean);
+      if (manualParts.length > 0 && manualParts.length < 3) {
+        showError(errorNode, "手动 OAuth 需要同时填写 Authorization URL、Token URL 与 Issuer，或全部留空使用自动发现。");
+        return;
+      }
+      if (clientId) body.auth.client = { clientId, ...(clientSecret ? { clientSecret } : {}) };
+      if (manualParts.length === 3) {
+        if (!clientId) { showError(errorNode, "手动 OAuth 配置需要填写 Client ID。"); return; }
+        const scopes = $("#mcp-oauth-scopes", modal).value.split(/[\s,]+/).filter(Boolean);
+        body.auth.manual = {
+          authorizationUrl,
+          tokenUrl,
+          issuer,
+          scopes,
+          tokenEndpointAuthMethod: $("#mcp-oauth-method", modal).value,
+        };
+      } else if (!clientId) {
+        // Auto-discovery + dynamic client registration; nothing else to send.
+      } else if (manualParts.length === 0) {
+        // Client supplied for auto-discovery; still requires an advertised registration endpoint.
+      }
+    }
+    if (!body.displayName || !body.endpoint) { showError(errorNode, "请填写显示名称与 Endpoint。"); return; }
+    setBusy(button, true, "添加中…");
     try {
       const result = await api("/api/mcp-services", { method: "POST", body });
       closeModal(); toast("远端 MCP 服务已添加。", "ok");
       await openConnectorAfterInstall(result.service);
-    } catch (error) { toast(error.message, "error"); }
+    } catch (error) {
+      showError(errorNode, error.message || "远端 MCP 服务添加失败。");
+      toast(error.message || "远端 MCP 服务添加失败。", "error");
+      setBusy(button, false);
+    }
   });
 }
 
 async function renderAgent() {
-  let token = state.tokenValue;
+  let status;
+  let tokenData;
+  let toolsData;
+  let coreError;
+  let toolsError;
   try {
-    const data = await api("/api/agent/token");
-    token = data.token;
-    state.tokenValue = token;
-  } catch (error) { toast(error.message, "error"); }
-  const origin = location.origin;
+    [status, tokenData] = await Promise.all([api("/api/status"), api("/api/agent/token")]);
+  } catch (error) {
+    coreError = error;
+  }
+  if (coreError) {
+    $("#view").innerHTML = `
+      ${pageHead("Agent 接入", "Agent 通过本地 MCP 或 HTTP /v1 使用同一个运行时 Token。")}
+      <div id="agent-error" class="alert error" role="alert">加载 Agent 接入信息失败：${esc(coreError.message || "请稍后重试。")} <button class="button small" id="retry-agent" type="button">重试</button></div>`;
+    $("#retry-agent").addEventListener("click", () => renderAgent());
+    return;
+  }
+  try {
+    toolsData = await api("/mcp/tools");
+  } catch (error) {
+    toolsError = error;
+  }
+  const token = tokenData.token;
+  state.tokenValue = token;
+  const origin = String(status.publicOrigin || location.origin).replace(/\/$/, "");
+  state.agentOrigin = origin;
+  const tools = Array.isArray(toolsData?.tools) ? toolsData.tools : [];
+  state.agentTools = tools;
   const config = JSON.stringify({ mcpServers: { "any-connectors": { url: `${origin}/mcp`, headers: { Authorization: `Bearer ${token}` } } } }, null, 2);
+  let toolsHtml;
+  if (toolsError) {
+    toolsHtml = `<div id="agent-error" class="alert error" role="alert">加载 MCP 工具清单失败：${esc(toolsError.message || "请稍后重试。")}</div>`;
+  } else if (!tools.length) {
+    toolsHtml = `<div class="empty">运行时当前没有返回可用工具；请确认 Provider 包与连接已启用后重试。</div>`;
+  } else {
+    toolsHtml = `<ol class="tool-list" id="agent-tools">${tools.map((tool) => `<li data-tool-name="${esc(tool.name)}"><div><strong>${esc(tool.name)}</strong> <span class="tag">${esc(tool.title || "")}</span></div><p class="small-text">${esc(tool.description || "")}</p></li>`).join("")}</ol>`;
+  }
   $("#view").innerHTML = `
     ${pageHead("Agent 接入", "Agent 通过本地 MCP 或 HTTP /v1 使用同一个运行时 Token。")}
     <div class="panel">
       <h3>本地端点</h3>
       <dl class="kv">
-        <dt>MCP</dt><dd><code>${esc(origin)}/mcp</code></dd>
-        <dt>HTTP /v1</dt><dd><code>${esc(origin)}/v1</code></dd>
-        <dt>OpenAPI</dt><dd><a href="/openapi.json" target="_blank" rel="noopener">${esc(origin)}/openapi.json</a></dd>
+        <dt>MCP</dt><dd><code id="mcp-endpoint">${esc(origin)}/mcp</code></dd>
+        <dt>HTTP /v1</dt><dd><code id="v1-endpoint">${esc(origin)}/v1</code></dd>
+        <dt>OpenAPI</dt><dd><a id="openapi-link" href="/openapi.json" target="_blank" rel="noopener noreferrer">${esc(origin)}/openapi.json ↗</a></dd>
       </dl>
-      <p class="hint">MCP 固定暴露 4 个元工具：list_apps、search_actions、get_action_guide、execute_action。HTTP /v1 提供等价能力。</p>
+      <p class="hint">MCP 固定暴露 4 个元工具：list_apps、search_actions、get_action_guide、execute_action。HTTP /v1 提供等价能力；OpenAPI 文档可直接在新标签页打开。</p>
     </div>
     <div class="panel">
       <h3>运行时 Token</h3>
@@ -785,9 +1235,15 @@ async function renderAgent() {
     </div>
     <div class="panel">
       <h3>MCP 配置片段</h3>
-      <p class="panel-sub">将以下片段放入支持 MCP 的本地客户端配置。若客户端将 Token 保存到其他位置，请自行按最小披露处理。</p>
+      <p class="panel-sub">仅需 MCP 地址与 Authorization: Bearer Token；单连接默认连接，不需要其它参数。将以下片段放入支持 MCP 的本地客户端配置；若客户端将 Token 保存到其他位置，请自行按最小披露处理。</p>
       <div class="code-block" id="mcp-config">${esc(config)}<button class="copy-button" id="copy-config">复制</button></div>
+    </div>
+    <div class="panel">
+      <div class="row between"><div><h3>MCP 工具与发现顺序（与 /mcp/tools 一致）</h3><p class="panel-sub">发现顺序：list_apps → search_actions → get_action_guide → execute_action。搜索只返回摘要；需要参数说明与 schema 时调用 get_action_guide，再按指南调用 execute_action。单连接：所有工具都使用默认连接，不需要选择账号或连接名。</p></div><button class="button small" id="retry-agent" type="button">刷新工具清单</button></div>
+      ${toolsHtml}
+      <p class="hint">工具名称、标题与说明直接读取运行时 /mcp/tools，与真实 tools/list 同源；本页不展示额外参数。</p>
     </div>`;
+  $("#retry-agent").addEventListener("click", () => renderAgent());
   $("#toggle-token").addEventListener("click", () => { state.tokenVisible = !state.tokenVisible; renderAgent(); });
   $("#copy-token").addEventListener("click", () => copyText(token, "Token 已复制。"));
   $("#copy-config").addEventListener("click", () => copyText(config, "MCP 配置已复制。"));
@@ -901,6 +1357,7 @@ $("#login-form").addEventListener("submit", async (event) => {
     await api("/api/status");
     localStorage.setItem(TOKEN_KEY, token);
     state.service = undefined;
+    state.lastRenderedKey = "";
     showApp();
     if (!location.hash) history.replaceState(null, "", "#/connectors");
     await route();
@@ -913,6 +1370,7 @@ $("#login-form").addEventListener("submit", async (event) => {
 $("#logout-button").addEventListener("click", logout);
 $$(".nav-item").forEach((item) => item.addEventListener("click", () => {
   state.service = undefined;
+  state.lastRenderedKey = "";
   location.hash = `#/${item.dataset.page}`;
 }));
 window.addEventListener("hashchange", () => { if (state.token) route(); });

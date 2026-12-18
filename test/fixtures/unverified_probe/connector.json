@@ -1,0 +1,9 @@
+{
+  "service": "unverified_probe",
+  "displayName": "Unverified Probe",
+  "version": "1.0.0",
+  "entry": "index.js",
+  "source": "test fixture: hand-written API-key CustomProvider without credential validators",
+  "providerReference": "hand-written test CustomProvider; not a real provider; used to verify the unverified connection label",
+  "license": "MIT"
+}
