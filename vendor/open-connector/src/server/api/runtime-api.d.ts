@@ -6,8 +6,6 @@ import type { ExecutionFailureKind } from "../../core/execution-error.ts";
 import type { ProviderAuthSetup } from "../../core/provider-setup.ts";
 import type { ExecutionResult, ProviderScenario } from "../../core/types.ts";
 import type { OAuthClientConfigSummary } from "../../oauth/oauth-client-config-service.ts";
-import type { TriggerPermission } from "../../triggers/metadata.ts";
-import type { ProxyRunFailure } from "../proxy/proxy-runner.ts";
 import type { Context } from "hono";
 export type RuntimeStatus = 400 | 401 | 402 | 403 | 404 | 409 | 413 | 429 | 500 | 501 | 502 | 503 | 504;
 export type RuntimeResponseMeta = Record<string, unknown>;
@@ -142,9 +140,5 @@ interface RuntimeOAuthClientSetup {
     missingFields: string[];
 }
 export declare function serializeRuntimeProviderSetup(provider: RuntimeProviderDefinition, oauth?: Pick<OAuthClientConfigSummary, "configured" | "customClientAvailable" | "expectedRedirectUri" | "missingFields">, locale?: CatalogLocale): RuntimeProviderSetup;
-export declare function serializeRuntimeTriggerPermissions(provider: RuntimeProviderDefinition): (TriggerPermission & {
-    requiredScopes: readonly string[];
-})[];
 export declare function executionFailureStatus(kind: ExecutionFailureKind): RuntimeStatus;
-export declare function serializeProxyFailure(failure: ProxyRunFailure): RuntimeFailureInput;
 export {};

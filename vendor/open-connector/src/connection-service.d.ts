@@ -4,7 +4,6 @@ import type { ConnectionGrantTarget } from "./core/action-policy.ts";
 import type { ProviderHttpDispatchOptions } from "./core/provider-http-dispatch.ts";
 import type { ScopeFilter } from "./core/scope.ts";
 import type { AuthType, CredentialProfile, ResolvedCredential, RuntimeLogger } from "./core/types.ts";
-import type { MarketplacePricing, MarketplaceService } from "./marketplace/marketplace-service.ts";
 import type { IOAuthCredentialRefresher, OAuthRevocationOutcome } from "./oauth/oauth-credential-refresh-service.ts";
 import type { IProviderLoader } from "./providers/provider-loader.ts";
 export declare const defaultConnectionName = "default";
@@ -15,7 +14,7 @@ export interface ConnectionSummary {
     id: string;
     service: string;
     connectionName: string;
-    authType: AuthType | "marketplace";
+    authType: AuthType;
     configured: boolean;
     /** Known credential state; token expiry alone does not require new consent when refresh is available. */
     status?: "active" | "reauth_required";
@@ -28,10 +27,6 @@ export interface ConnectionSummary {
     oauthAuthorizationId?: string;
     notion?: {
         duplicatedTemplateId: string;
-    };
-    marketplace?: {
-        id: string;
-        pricing: MarketplacePricing;
     };
     saas?: StoredSaasConnection["reference"];
 }
@@ -59,7 +54,6 @@ interface ConnectionServiceOptions {
     providerLoader: IProviderLoader;
     store: IConnectionStore;
     logger?: RuntimeLogger;
-    marketplace?: MarketplaceService;
     /** Runs after local credentials have been saved. */
     onConnected?: (summary: ConnectionSummary, credential: ResolvedCredential) => Promise<void>;
 }
@@ -82,15 +76,11 @@ export interface DisconnectedConnectionSummary {
     /** What the disconnect did about the grant at the provider; see {@link OAuthRevocationOutcome}. */
     revoked: OAuthRevocationOutcome;
 }
-export type ResolvedConnection = LocalResolvedConnection | MarketplaceResolvedConnection | SaasResolvedConnection;
+export type ResolvedConnection = LocalResolvedConnection | SaasResolvedConnection;
 interface LocalResolvedConnection {
     source: "local";
     summary?: ConnectionSummary;
     credential?: ResolvedCredential;
-}
-interface MarketplaceResolvedConnection {
-    source: "marketplace";
-    summary: ConnectionSummary;
 }
 interface SaasResolvedConnection {
     source: "saas";
@@ -114,7 +104,6 @@ export declare class ConnectionService {
     private readonly providerLoader;
     private readonly store;
     private readonly logger?;
-    private readonly marketplace?;
     private readonly onConnected?;
     constructor(input: ConnectionServiceOptions);
     /** `within` limits every lookup to one scope; omit it only for operator views. */
@@ -122,12 +111,9 @@ export declare class ConnectionService {
     listConnectionsByService(service: string, within?: ScopeFilter): Promise<ConnectionSummary[]>;
     /**
      * List one provider's connections: the stored ones, or the virtual no-auth entry when there are
-     * none, with the Marketplace entry appended after whatever already answers for the provider.
-     * Only the first entry is the default.
+     * none. Only the first entry is the default.
      */
     private summarizeProviderConnections;
-    /** Read which providers the operator enabled in the Marketplace, keyed by service id. */
-    private loadProviderPreferences;
     listAuthenticatedServices(services: string[], within?: ScopeFilter): Promise<string[]>;
     getConnectionSummary(service: string, connectionName?: string, connectionId?: string, within?: ScopeFilter): Promise<ConnectionSummary | undefined>;
     resolveConnection(service: string, connectionName?: string, connectionId?: string, within?: ScopeFilter): Promise<ResolvedConnection>;
@@ -181,8 +167,6 @@ export declare class ConnectionService {
     private createConfiguredConnectionSummary;
     private createStoredConnectionSummary;
     private createNoAuthConnectionSummary;
-    private resolveMarketplaceSummary;
-    private createMarketplaceConnectionSummary;
     /** Rejects provider setup when none of its catalog actions can execute in this runtime. */
     assertProviderAvailable(service: string): void;
     private getProvider;

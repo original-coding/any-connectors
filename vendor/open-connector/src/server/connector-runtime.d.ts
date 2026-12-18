@@ -12,16 +12,8 @@ export interface ConnectorAssets {
     catalogDir: string;
     /** Schema-free startup index of `catalogDir`, or undefined when the generator did not write one. */
     catalogIndexFile?: string;
-    /** Directory of SQL migrations: `*.sql` for SQLite and `postgresql/*.sql` for PostgreSQL. */
+    /** Directory of SQL migrations: `*.sql` applied to the SQLite database under `dataDir`. */
     migrationDirectory: string;
-}
-/** Use PostgreSQL instead of the SQLite database under `dataDir`. */
-export interface ConnectorPostgresOptions {
-    connectionString: string;
-    /** Connection pool size. */
-    poolMax?: number;
-    /** Time allowed to establish one connection. */
-    connectionTimeoutMs?: number;
 }
 /** Explicit configuration for one Node.js or Bun runtime. Environment variables are owned by the host. */
 export interface ConnectorRuntimeOptions {
@@ -35,7 +27,6 @@ export interface ConnectorRuntimeOptions {
     adminToken?: string;
     /** Local bearer token accepted by the console API and agent endpoints. */
     runtimeToken?: string;
-    postgres?: ConnectorPostgresOptions;
     network?: ProviderNetworkPolicy;
     /** Opt-in admission and result feedback for every provider HTTP transport attempt. */
     providerHttpDispatch?: ProviderHttpDispatchOptions;

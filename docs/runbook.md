@@ -1,22 +1,26 @@
 # 运行手册
 
-> 启动、配置、Provider 包人工分发、Agent 接入与验收环境。产品行为见 [functional-design.md](functional-design.md)，实现路线见 [implementation-plan.md](implementation-plan.md)。
+> 启动、配置、Provider 包人工分发、Agent 接入与验收环境。产品行为见 [functional-design.md](functional-design.md)，实现路线见 [implementation-plan.md](implementation-plan.md)，验收结果见 [acceptance-record.md](acceptance-record.md)。
 
 ## 1. 前置条件
 
-- Node.js `^22.23.4 || ^24.22.1 || >=26.12.1`；本仓库实测 24.22.1。
-- npm 可访问 registry（仅安装依赖时需要）。
+- Node.js `^22.23.4 || ^24.22.1 || >=26.12.1`；本仓库实测 24.22.1（`/home/lightning/work/any-connectors/.tools/node24/bin/node`，使用前 `export PATH=...:$PATH`）。
+- npm 可访问 registry（安装依赖、首次运行原生基线脚本时需要；已安装/缓存后可离线）。
 - 浏览器使用现代 Chrome/Firefox；控制台不依赖 CDN 或前端构建链。
 
 ## 2. 安装与启动
 
 ```sh
-npm install                       # 安装依赖并准备运行时/可选 Provider
+npm install                       # 安装依赖、链接 vendored runtime 并裁剪可选 Provider（postinstall）
 npm start                         # 默认 http://127.0.0.1:4310，数据目录 data/default
 npm run token                     # 在另一个终端查看当前本地运行时 Token
 ```
 
 浏览器打开 `http://127.0.0.1:4310`，输入 Token 进入控制台。Token 不在标准输出/日志中打印；保存在 `data/default/settings.json`，按本地秘密处理。
+
+### 2.1 vendored runtime 维护
+
+运行时核心位于 `vendor/open-connector/`（来源 `@oomol-lab/open-connector@1.12.1`），根 `package.json` 以 `file:vendor/open-connector` 引用；`npm install` 后 `node_modules/@oomol-lab/open-connector` 链接到 vendor，`postinstall` 运行 `scripts/prune-runtime.mjs`（只保留 KEEP Provider 与 catalog，幂等）。来源 tarball、裁剪方式、修改记录、清理结论、Provider 校验和与体积数据见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)；重放/重链步骤（解包 → `git checkout -- vendor/open-connector/UPSTREAM.md` → `npm install` → `npm test`）见其“复现/重放”章节。Provider 文件不得改写；修改运行时模块须登记到 UPSTREAM.md 的修改记录，并保持 `test/provider-list.test.js` 校验和检查通过。
 
 可用环境变量：
 
@@ -45,7 +49,7 @@ ANY_CONNECTORS_PORT=4410 ANY_CONNECTORS_DATA_DIR=data/dev npm run token
 <dataDir>/
   settings.json      # 单一运行时 Token 与设置（0600）
   master.key         # 本地加密主密钥（0600）
-  runtime/           # OpenConnector SQLite 与运行时数据
+  runtime/           # SQLite 运行时数据（connect.sqlite）与迁移
   packages/          # 已安装 Provider 包
   logs/              # 最小脱敏运行日志
 ```
@@ -53,8 +57,9 @@ ANY_CONNECTORS_PORT=4410 ANY_CONNECTORS_DATA_DIR=data/dev npm run token
 - 数据目录包含全部本地凭据，等同敏感数据；不要放入仓库或共享目录。
 - 日志只记录事件、服务/动作、错误码与脱敏字段；不记录请求/响应正文、凭据或 runs。
 - 服务只监听回环。Provider 网络默认允许内网；如需关闭，设置 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 并重启。回环/链路本地/云元数据地址始终被 OpenConnector 拒绝；`127.0.0.1`、`localhost` 与解析到回环的域名不可用。本机服务请使用局域网 IP，或解析到局域网 IP 的自定义域名。
-- 数据备份：停止服务后复制整个数据目录；恢复：还原数据目录后启动。重置：停止服务后删除数据目录，重新启动会生成新的 Token 与主密钥。
-- Token 轮换：控制台「Agent 接入」或 `POST /api/agent/token/rotate`；旧 Token 立即失效。
+- 数据备份：停止服务后复制整个数据目录；恢复：还原数据目录后启动。重置：停止服务后删除数据目录，重新启动会生成新的 Token 与主密钥；控制台「设置」也提供备份/恢复/重置入口。
+- Token 轮换：控制台「Agent 接入」或「设置」页，或 `POST /api/agent/token/rotate`；旧 Token 立即失效；轮换后以 `settings.json` 为准，重启不会回退。
+- 数据库仅 SQLite（`runtime/connect.sqlite`）；不含 PostgreSQL 可选后端。`runs` 等历史表保留在 schema 中但不写入（0 行），无执行审计能力。
 
 ## 4. Provider 包与人工分发
 
@@ -71,9 +76,10 @@ curl -sS -X POST http://127.0.0.1:4310/api/packages/install \
   -H "Authorization: Bearer $TOKEN" -F file=@provider-package.zip
 ```
 
-- 安装后在连接器详情配置单连接；Provider 声明了 `credentialValidation` 时保存前运行校验，失败不覆盖已有连接；未声明校验能力的连接允许保存，但控制台标记“未验证”。
+- 安装后在连接器详情配置单连接；Provider 提供凭据校验器时保存前运行校验，失败不覆盖已有连接且提示脱敏；控制台“已校验/未验证”按 `connector.json` 的 `credentialValidation` 显式声明（未声明即“未验证”，不按 `testAction` 推断；实际校验由 Provider 的 `credentialValidators` 执行）。setup 不暴露 `testAction`。
 - 禁用/启用/卸载：控制台连接器详情，或 `/api/connectors/:service/{enable,disable}`、`DELETE /api/packages/:service`。禁用保留连接；卸载删除包与对应本地连接；远端账号授权不自动撤销。
-- 包可以自带 `node_modules`；详见 [Provider 包规范](connector-packages.md)。
+- 包可以自带 `node_modules`；未自带时解析宿主 `node_modules`（`@oomol-lab/open-connector/provider` → `vendor/open-connector/src/provider.js`）。安装/更新/启停/卸载均重建 runtime。
+- 安装相关错误码：`invalid_package`、`unsafe_zip`、`invalid_zip`、`unknown_bundled_provider`、`package_load_failed`（400，不触碰现有包）；校验和、来源、版本可见。目录/zip 布局与入口契约详见 [Provider 包规范](connector-packages.md)。
 
 ### 4.1 连接器接入
 
@@ -85,11 +91,13 @@ curl -sS -X POST http://127.0.0.1:4310/api/packages/install \
 
 ## 5. Agent 接入
 
-- **MCP**：`http://127.0.0.1:4310/mcp`，无状态 POST JSON-RPC；4 个工具：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；`GET /mcp/tools` 可查看工具摘要。
-- **HTTP**：`http://127.0.0.1:4310/v1`；包含 `/v1/health`、`/v1/providers`、`/v1/actions`、`/v1/actions/search`、`/v1/actions/:actionId` 等；动作指南见 `/api/actions/:actionId/agent.md`。
-- **OpenAPI**：`http://127.0.0.1:4310/openapi.json`。
-- 所有 Agent 与 `/api/*` 请求使用同一个 `Authorization: Bearer <token>`。
-- 发现顺序：`list_apps` 找连接器 → `search_actions` 找工具 → `get_action_guide` 取说明与 schema → `execute_action` 调用。
+- **MCP**：`http://127.0.0.1:4310/mcp`，无状态 POST JSON-RPC（Streamable HTTP 兼容；`Accept: application/json, text/event-stream`）；4 个工具：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；`GET /mcp/tools` 可查看工具摘要；`GET/DELETE /mcp` 返回 405；无 `resources`/`prompts`。
+- **HTTP**：`http://127.0.0.1:4310/v1`；包含 `/v1/health`、`/v1/providers`、`/v1/providers/:service/setup`、`/v1/actions`、`/v1/actions/search`、`/v1/actions/:actionId`（GET 详情 / POST 执行）；`/v1/health` 需要 Token；动作指南见 `/api/actions/:actionId/agent.md`（与 MCP guide 同源，含完整输入/输出 schema）；执行响应 `meta:{}`，无审计字段。
+- **OpenAPI**：`http://127.0.0.1:4310/openapi.json` 是公开发现文档（浏览器可直接打开；边缘注入本地 Token 后转发 runtime，Token 不在 URL/响应中）；内容恰为 23 条目标路径，`/v1/health` 等需 Token。
+- **鉴权**：Agent 与 `/api/*` 请求使用同一个 `Authorization: Bearer <token>`；公开路径仅 `/health`、控制台静态资源、`/oauth/callback*`、`/openapi.json`。`/v1/*` 401 用 `{success:false,message,data:null,errorCode:"unauthorized",meta:{}}`；`/mcp*`、`/api/*` 401 用 `{error:{code:"unauthorized",message}}`，均带 `www-authenticate: Bearer`。
+- **边界**：`/api/*` 控制面包含控制台适配器（`/api/status`、`/api/connectors*`、`/api/packages*`、`/api/mcp-services*`、`/api/agent/token*`、`/api/settings`、`/api/backup`、`/api/restore`、`/api/reset`、`/api/logs*`）与 OpenAPI 列出的 runtime 控制面路径（providers/actions/connections/oauth configs+authorizations/custom-mcp，鉴权后原样转发）。目标外路径（`/api/runs*`、`/api/files*`、触发器/marketplace/OAuth 客户端/runtime tokens/policy/scopes 类路径、`/v1/proxy/*`、`/v1/apps*`、`/v1/connections*`、`/docs`、`/oauth/mcp*`、`/oauth/jwks`、`/.well-known/oauth-*` 与旧自写动作执行/指南路由等）带 Token 返回 404、未授权 401。
+- 发现顺序：`list_apps` 找连接器 → `search_actions` 找工具 → `get_action_guide` 取说明与 schema → `execute_action` 调用；单连接使用默认连接。
+- 动作调试：控制台动作调试直接 `POST /v1/actions/:actionId`（`{input}`）；指南按钮请求 `/api/actions/:actionId/agent.md`。
 
 示例：
 
@@ -133,16 +141,22 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 该环境 Token
 ### 6.2 自动化测试与验收
 
 ```sh
-npm test                                  # 离线自动化测试
+npm test                                  # 离线自动化测试（57 项）
 ANY_CONNECTORS_NETWORK_TESTS=1 npm test   # 额外执行未修改 Hacker News 外网动作
-npm run check                             # 文档相对链接检查
-npm run verify                            # 测试 + 文档检查 + 独立验收环境
-npm run test:ui                           # 无头 Chrome UI 检查（需要 playwright-core）
+node scripts/check-docs.mjs               # 文档与 ticket 相对链接检查
+node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）
+node scripts/ui-check.mjs                 # 19 组无头 Chrome UI 检查（data/acceptance-ui、4516；需 Chrome + playwright-core）
+UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs   # 重新生成脱敏截图到 docs/acceptance/ui/
+npm run verify                            # 测试 + 文档检查 + 独立验收 + UI 检查
+node scripts/measure-runtime.mjs          # 复测 vendor/依赖体积与启动数据
+node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网安装原生依赖，见第 7 节）
 ```
 
-`npm run verify` 运行测试、文档检查、独立验收环境（`data/acceptance`、端口 `4515`）与无头 UI 检查；完成后清理自动化验收数据，不读取/覆盖 `data/default` 与人工验收环境。UI 检查使用 `data/acceptance-ui` 与端口 `4516`；缺少本机 Chrome 与 `playwright-core` 时明确跳过。
+`npm run verify` 运行测试、文档与 ticket 检查、独立验收环境（`data/acceptance`、端口 `4515`）与无头 UI 检查；完成后清理自动化验收数据，不读取/覆盖 `data/default` 与人工验收环境。UI 检查使用 `data/acceptance-ui` 与端口 `4516`；缺少本机 Chrome 与 `playwright-core` 时明确跳过。普通 `ui-check` 只写被忽略的 `data/acceptance-ui-result.png`；仅当设置 `UI_SCREENSHOT_DIR` 时写入 `docs/acceptance/ui/`（8 张脱敏 PNG + README，见 [docs/acceptance/ui/](acceptance/ui/README.md)）。
 
-测试/验收不打印 Token；不要把真实凭据放入测试数据。真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9 属于人工验证项，自动化使用假服务。
+`node scripts/baseline.mjs` 从完整 1.12.1 tarball 解出原生包到 `tmp/baseline/native/package`，首次或依赖缺失时在解出目录内执行 `npm install --omit=dev --ignore-scripts --no-audit --no-fund`（使用可写 `npm_config_cache`，默认仓库 `tmp/npm-cache`；需网络）；之后复用已装依赖。输出 `test/fixtures/native-baseline-1.12.1.json` 与 `tmp/baseline/samples.json`，自检失败或依赖安装失败以非 0 退出。复现与基线事实见 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
+
+测试/验收不打印 Token；不要把真实凭据放入测试数据。真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9、真实外部 MCP 属于人工验证项，自动化使用假服务。验收记录、逐项清单与人工验证步骤见 [acceptance-record.md](acceptance-record.md) 与 [core-chain-checklist.md](core-chain-checklist.md)。
 
 ## 7. 排障
 
@@ -152,3 +166,8 @@ npm run test:ui                           # 无头 Chrome UI 检查（需要 pla
 - 禅道/内网 MCP 连接失败：确认服务监听在内网地址/主机名而非回环（默认可访问内网；若显式设置了 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 请移除），且 DNS 解析为局域网地址；OpenConnector 始终阻止 `127.0.0.1` 与解析到回环的域名。企业微信内置 `wecom_mcp` 校验器不接受私有/回环地址，内网测试使用自定义 MCP 服务。
 - 内置 Provider 不可安装：默认构建只保留 GitHub、Hacker News、企业微信机器人、企业微信 MCP 四个内置可选 Provider；自定义 Provider 通过目录/zip 人工导入。
 - 数据：重置时停止服务并删除数据目录；备份/恢复按第 3 节复制/还原数据目录。
+- `/api/runs`（或 `/api/runs/:id`）返回 404：目标运行时无执行审计/runs，属预期；动作执行响应不含 `executionId`/`auditPersisted`。
+- 文件类动作失败：transit files 已移除；依赖文件转存的 Provider 动作（如 GitHub workflow artifact 下载、企业微信智能机器人媒体上传）会返回“transit file storage is not enabled / 未启用本地 transit file 存储”类错误，属已知限制（Provider 代码未改写）。
+- 错误码：`unknown_action`（404）、`invalid_input`（400，`details[]` 为 schema 校验明细）、`authorization_failed`（未连接/缺凭据，403）、`unsupported_connection_name`（非默认连接名/别名/查询/头，400）、`credential_verification_failed`（凭据校验失败，400，旧连接保留）、`oauth_client_config_required`（OAuth 未配置，400）、`oauth_custom_app_not_allowed`（内联自定义客户端，400）、`unsupported_auth_type`（非 OAuth Provider 发起授权，400）。
+- 基线脚本失败：`Cannot find package ...` 或依赖安装失败表示 `tmp/baseline/native/package` 缺少完整上游依赖；确认网络/npm registry 与 `npm_config_cache` 可写后重试，或手动在该目录执行 `npm install --omit=dev --ignore-scripts --no-audit --no-fund`；不要复用不完整依赖。
+- 未授权/越界：确认请求带当前 Token（轮换后旧值失效）；目标外路径（如 `/api/runs`、`/api/files`、`/v1/proxy/*`、`/docs`）带 Token 仍为 404 属预期。

@@ -35,7 +35,6 @@ export class ConnectionService {
     providerLoader;
     store;
     logger;
-    marketplace;
     onConnected;
     constructor(input) {
         this.providerHttpDispatch = input.providerHttpDispatch;
@@ -45,7 +44,6 @@ export class ConnectionService {
         this.store = input.store;
         this.credentials = new CredentialResolver(input);
         this.logger = input.logger;
-        this.marketplace = input.marketplace;
         this.onConnected = input.onConnected;
     }
     /** `within` limits every lookup to one scope; omit it only for operator views. */
@@ -59,54 +57,34 @@ export class ConnectionService {
             serviceConnections.push(connection);
             configuredByService.set(connection.service, serviceConnections);
         }
-        const preferences = within?.scope === undefined ? await this.loadProviderPreferences() : new Map();
         return this.catalog.providers.flatMap((provider) => !services || services.has(provider.service)
-            ? this.summarizeProviderConnections(provider, configuredByService.get(provider.service) ?? [], preferences)
+            ? this.summarizeProviderConnections(provider, configuredByService.get(provider.service) ?? [])
             : []);
     }
     async listConnectionsByService(service, within) {
         const provider = this.getProvider(service);
         const connections = (await this.store.list(within)).filter((connection) => connection.service === service && connection.connectionName === defaultConnectionName);
-        const preferences = within?.scope === undefined ? await this.loadProviderPreferences() : new Map();
-        return this.summarizeProviderConnections(provider, connections, preferences);
+        return this.summarizeProviderConnections(provider, connections);
     }
     /**
      * List one provider's connections: the stored ones, or the virtual no-auth entry when there are
-     * none, with the Marketplace entry appended after whatever already answers for the provider.
-     * Only the first entry is the default.
+     * none. Only the first entry is the default.
      */
-    summarizeProviderConnections(provider, connections, preferences) {
+    summarizeProviderConnections(provider, connections) {
         if (connections.length > 0) {
-            const stored = connections.map((connection) => connection.source === "saas"
+            return connections.map((connection) => connection.source === "saas"
                 ? this.createManagedConnectionSummary(connection)
                 : this.createConfiguredConnectionSummary(provider, connection.id, connection.connectionName, connection.credential, connection.scope));
-            const marketplace = this.createMarketplaceConnectionSummary(provider, preferences);
-            return marketplace ? [...stored, marketplace] : stored;
         }
-        const marketplace = this.createMarketplaceConnectionSummary(provider, preferences, true);
-        if (this.supportsAuth(provider, "no_auth")) {
-            const noAuth = this.createNoAuthConnectionSummary(provider, defaultConnectionName);
-            const secondaryMarketplace = this.createMarketplaceConnectionSummary(provider, preferences);
-            return secondaryMarketplace ? [noAuth, secondaryMarketplace] : [noAuth];
-        }
-        return marketplace ? [marketplace] : [];
-    }
-    /** Read which providers the operator enabled in the Marketplace, keyed by service id. */
-    async loadProviderPreferences() {
-        return new Map(((await this.marketplace?.listProviderPreferences()) ?? []).map((item) => [item.service, item.enabled]));
+        if (this.supportsAuth(provider, "no_auth"))
+            return [this.createNoAuthConnectionSummary(provider, defaultConnectionName)];
+        return [];
     }
     async listAuthenticatedServices(services, within) {
         const configured = (await this.store.list(within)).filter((connection) => connection.connectionName === defaultConnectionName);
         const authenticated = new Set(configured
             .filter((connection) => connection.source === "saas" || connection.credential.authType !== "no_auth")
             .map((connection) => connection.service));
-        if (within?.scope === undefined) {
-            const preferences = await this.loadProviderPreferences();
-            for (const service of this.marketplace?.getSnapshot()?.actionsByService.keys() ?? []) {
-                if (preferences.get(service) === true)
-                    authenticated.add(service);
-            }
-        }
         return services.filter((service) => authenticated.has(service));
     }
     async getConnectionSummary(service, connectionName, connectionId, within) {
@@ -114,11 +92,6 @@ export class ConnectionService {
         const provider = this.getProvider(service);
         const stored = await this.selectStoredConnection(service, connectionName, connectionId, within);
         const name = stored?.connectionName ?? normalizeConnectionName(connectionName);
-        const marketplace = connectionId || within?.scope !== undefined
-            ? undefined
-            : await this.resolveMarketplaceSummary(provider, connectionName, Boolean(stored));
-        if (marketplace)
-            return marketplace;
         if (!stored && connectionName && !this.supportsAuth(provider, "no_auth")) {
             throw new ConnectionError("connection_not_found", `${service} connection not found: ${name}.`);
         }
@@ -135,11 +108,6 @@ export class ConnectionService {
         const provider = this.getProvider(service);
         const stored = await this.selectStoredConnection(service, connectionName, connectionId, within);
         const name = stored?.connectionName ?? normalizeConnectionName(connectionName);
-        const marketplace = connectionId || within?.scope !== undefined
-            ? undefined
-            : await this.resolveMarketplaceSummary(provider, connectionName, Boolean(stored));
-        if (marketplace)
-            return { source: "marketplace", summary: marketplace };
         if (!stored && connectionName && !this.supportsAuth(provider, "no_auth")) {
             throw new ConnectionError("connection_not_found", `${service} connection not found: ${name}.`);
         }
@@ -495,35 +463,6 @@ export class ConnectionService {
             virtual: true,
             default: connectionName === defaultConnectionName,
             profile: this.createNoAuthProfile(provider),
-        };
-    }
-    async resolveMarketplaceSummary(provider, connectionName, hasStoredSelection) {
-        const marketplaceId = this.marketplace?.getSnapshot()?.definition.id;
-        if (connectionName && connectionName !== (marketplaceId ? `marketplace_${marketplaceId}` : undefined)) {
-            return undefined;
-        }
-        if (!connectionName && (hasStoredSelection || this.supportsAuth(provider, "no_auth")))
-            return undefined;
-        return this.createMarketplaceConnectionSummary(provider, await this.loadProviderPreferences(), !connectionName);
-    }
-    createMarketplaceConnectionSummary(provider, preferences, isDefault = false) {
-        const snapshot = this.marketplace?.getSnapshot();
-        if (!snapshot?.actionsByService.has(provider.service) || preferences.get(provider.service) !== true)
-            return undefined;
-        return {
-            id: `marketplace:${snapshot.definition.id}:${provider.service}`,
-            service: provider.service,
-            connectionName: `marketplace_${snapshot.definition.id}`,
-            authType: "marketplace",
-            configured: true,
-            virtual: true,
-            default: isDefault,
-            profile: {
-                accountId: `marketplace:${snapshot.definition.id}:${provider.service}`,
-                displayName: snapshot.definition.name,
-                grantedScopes: [],
-            },
-            marketplace: { id: snapshot.definition.id, pricing: snapshot.definition.pricing },
         };
     }
     /** Rejects provider setup when none of its catalog actions can execute in this runtime. */

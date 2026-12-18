@@ -2,19 +2,20 @@
 
 > 目标文档：[功能设计](functional-design.md)（2.1–2.4、3、5）、[技术设计](technical-design.md)（4.3–4.5）、[连接器接入实施标准](connector-onboarding-standard.md)、[实施计划](implementation-plan.md)（T5）。
 > 本清单按 **7 个核心链路环节** 与 **连接器接入实施标准** 逐项记录目标行为、实现位置、验证证据与状态；自动化使用假服务与隔离数据目录（`data/acceptance*`），真实外部环境列为人工验证项，不冒充真实验证。
-> 实现证据来自 T05 分支 `ticket/T05-onboarding` 与 T07 分支 `ticket/T07-console`；T07 完成控制台收尾、最终 UI 证据与脱敏截图存档（第 5 节），T08 负责文档同步与验收记录。
+> 实现证据来自 T05 分支 `ticket/T05-onboarding` 与 T07 分支 `ticket/T07-console`；T07 完成控制台收尾、最终 UI 证据与脱敏截图存档（第 5 节）；T08 完成验收收口、文档同步、vendor 清理与验收记录（[acceptance-record.md](acceptance-record.md)）。
 
 ## 0. 验证环境与命令
 
 | 项 | 值 |
 | --- | --- |
-| 仓库 / 分支（T05 证据） | `/home/lightning/work/any-connectors/.worktrees/T05` / `ticket/T05-onboarding`（基于 `feature/minimal-runtime-v2`） |
-| 仓库 / 分支（T07 收尾） | `/home/lightning/work/any-connectors/.worktrees/T07` / `ticket/T07-console`（基于 `feature/minimal-runtime-v2` 的 `d67e12e`） |
+| 仓库 / 集成分支 | `/home/lightning/work/any-connectors` / `feature/minimal-runtime-v2`（T08 起始 `c5f30e2`，含 T01–T07；T08 合并后以最新提交为准） |
+| T05/T07 证据来源 | `.worktrees/T05`（`ticket/T05-onboarding`）、`.worktrees/T07`（`ticket/T07-console`）；均已通过 ticket 合并进集成分支 |
+| T08 收口 | `.worktrees/T08` / `ticket/T08-acceptance`；结果见 [验收记录](acceptance-record.md) 与本清单第 6 节 |
 | Node | v24.22.1（`/home/lightning/work/any-connectors/.tools/node24/bin/node`） |
 | 自动化数据目录 / 端口 | `data/acceptance`（4515）、`data/acceptance-ui`（4516）；不触碰 `tmp/acceptance` 人工验收环境 |
 | 假服务 | 假禅道 REST（LAN，假 Token）、假远端 MCP（Streamable HTTP，LAN，可切换 `tools/list` 失败）、浏览器层模拟企业微信扫码响应 |
 | 测试 | `test/onboarding.test.js`（新增 6 项）、`test/mcp-client.test.js`、`test/agent.test.js`、`test/mcp.test.js`、`test/wecom-scan.test.js`、`test/zentao.test.js`、`test/package.test.js`、`test/provider-list.test.js`、`test/lifecycle.test.js`、`test/runtime-composition.test.js` |
-| UI 检查 | [scripts/ui-check.mjs](../scripts/ui-check.mjs)：**19 组**无头检查（T05 17 组 + T07 导航/hash/错误重试组与重置组，并在原组内补充断言）；Chrome/Playwright 缺失时明确跳过；失败请求的浏览器资源日志单独计数，页面脚本错误与控制台 JS 错误必须为 0 |
+| UI 检查 | [scripts/ui-check.mjs](../scripts/ui-check.mjs)：**19 组**无头检查（T05 17 组 + T07 导航/hash/错误重试组与重置组，并在原组内补充断言）；Chrome/Playwright 缺失时明确跳过；失败请求的浏览器资源日志单独计数，页面脚本错误与控制台 JS 错误必须为 0；T08 复跑通过 |
 | 脱敏截图存档 | [docs/acceptance/ui/](acceptance/ui/README.md)：8 张 PNG + 说明；由 `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` 显式生成，普通 `verify` 不覆盖 |
 | 真实环境 | 真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9 见第 4 节；本次自动化未执行 |
 
@@ -31,6 +32,13 @@
 - `node scripts/ui-check.mjs`：**19 组通过**；无 pageerror / JS console 错误；14 条预期失败请求的浏览器资源日志被过滤；`data/acceptance-ui` 隔离并在结束后清理。
 - `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs`：19 组通过并生成 8 张脱敏 PNG（约 91–221KB，单张均 < 500KB）。
 - `npm run verify`：通过（测试 + 文档与 ticket 检查 + 独立验收环境 `data/acceptance` + UI 无头检查）。
+
+门禁结果（T08 收口时执行，详见 [验收记录](acceptance-record.md) 与 [T08 ticket Resolution](../.scratch/minimal-runtime/issues/08-acceptance-docs.md)）：
+
+- `npm test`：**57/57 通过**；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`：**57/57 通过**（真实 Hacker News 外网动作执行，无跳过）。
+- `node scripts/check-docs.mjs`：通过；`node scripts/acceptance.mjs`：通过；`node scripts/ui-check.mjs`：**19 组通过**（普通模式不写截图目录，无未提交差异）；`npm run verify`：通过。
+- `node scripts/baseline.mjs`：exit 0，原生基线 fixture 未变（SHA-256 `ac20e99e…`）；`node scripts/measure-runtime.mjs`：vendor 1,826,284 bytes / 361 文件、`node_modules` 92 包 / 28.3 MiB、启动 16ms / RSS 79.5→85.6→92.0MB。
+- vendor 清理后 KEEP Provider 校验和不变；`npm test` 与基线复现均通过（见 [验收记录](acceptance-record.md) 与 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)）。
 
 ## 1. 七环节逐项清单
 
@@ -146,7 +154,7 @@
 
 ## 3. 偏差与说明
 
-1. **`credentialValidation` 的声明规则（文档待 T08 同步）**：当前实现以 `connector.json` 的 `credentialValidation === true` 作为“已校验”的唯一依据；未声明时控制台标记“未验证”，不再按 `auth.testAction` 推断。原因：runtime 实际凭据校验由 Provider 的 `credentialValidators` 执行（`test/provider-list.test.js` 校验内置包与禅道清单与实际校验器一致），而 setup 序列化不暴露 `testAction`；按 `testAction` 推断会伪造校验能力。`docs/connector-packages.md` 中“未声明时按 auth 定义的 `testAction` 推断”的表述已与实际行为不符，需由 T08 更新为“未声明视为未验证；实际校验由 `credentialValidators` 执行”。
+1. **`credentialValidation` 的声明规则**：实现以 `connector.json` 的 `credentialValidation === true` 作为“已校验”的唯一依据；未声明时控制台标记“未验证”，不按 `auth.testAction` 推断。原因：runtime 实际凭据校验由 Provider 的 `credentialValidators` 执行（`test/provider-list.test.js` 校验内置包与禅道清单与实际校验器一致），而 setup 序列化不暴露 `testAction`；按 `testAction` 推断会伪造校验能力。`docs/connector-packages.md`、`docs/functional-design.md`、`docs/runbook.md`、`docs/reference/openconnector.md` 已同步该规则。
 2. **OAuth `auth.description` 合并**：runtime 的 setup 序列化对 `oauth2` 不返回 `description`。`ConnectorService.detail()` 从 `/api/providers/:service` 的原始 `auth` 定义合并 `description`，供 OAuth 表单展示；未修改 `vendor/**`。
 3. **错误透传边界**：`ConnectorService.upstreamError()` 仅透出 runtime 结构化错误信封中的 `message`（长度 ≤ 300、无换行），网络/非结构化错误仍使用本地中文兜底；测试断言错误、日志与页面均不出现凭据、Token 或上游正文。这样凭据校验失败、OAuth 缺失配置、自定义 MCP 创建/同步失败、MCP 重名等都有可操作诊断，而不是泛化占位。
 4. **手动 OAuth MCP 与自动发现**：目标 Provider 与自定义 MCP 添加均支持 oauth2。手动 OAuth 端点（authorizationUrl/tokenUrl/issuer + client）在自动化中可创建并生成授权 URL；自动发现（DCR/元数据）在 LAN 假 MCP 上会先被 runtime 的 Provider 出站策略拒绝（`request URL must not target private or reserved IP addresses`），本次验证的是该失败被透出且脱敏（映射 502），真实公网 MCP 的自动发现/令牌交换列为人工项。
@@ -237,10 +245,15 @@
 4. 动作调试/指南截图在真实执行前截取；动作执行结果、请求/响应正文未入档。
 5. T05 第 3 节偏差（`credentialValidation` 文档表述待同步等）仍由 T08 处理；`npm test` 未新增后端测试（T07 为控制台/UI 收尾）。
 
-## 6. 后续收尾（T08）
+## 6. T08 收口与验收
 
+- **入口与文档同步**：本清单已加入 [docs/README.md](README.md) 入口；`credentialValidation` 规则（第 3 节偏差 1）、单 Token/无审计/23 条 OpenAPI 路径、guide 完整 schema、单连接、文件类动作限制、SQLite-only 与 vendored 清理结论已同步到 `README.md`、`AGENTS.md`、`docs/README.md`、`docs/functional-design.md`、`docs/technical-design.md`、`docs/runbook.md`、`docs/connector-packages.md`、`docs/acceptance-env.md`、`docs/reference/openconnector.md`、`docs/reference/README.md` 与 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)。
+- **验收记录**：新增 [acceptance-record.md](acceptance-record.md)，汇总环境（Linux x86_64、Node v24.22.1、集成分支/提交）、全部命令与真实结果、原生基线 5→4 工具/23 路径/无审计/guide schema 对照、7 环节/Provider 包/控制台/安全范围核对、体积与依赖、证据链接、人工验证项（未验证及步骤/通过标准）与独立复核状态（待 lead 执行 code-review）。
+- **基线脚本**：`scripts/baseline.mjs` 在 `tmp/baseline/native/package/` 内按上游 `package.json` 安装/复用隔离依赖（首次需网络，可写 cache 默认 `tmp/npm-cache`，失败清晰报错）；Node 24 下复跑 exit 0、fixture 未变（SHA-256 `ac20e99e…`），说明已写入 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
+- **vendor 清理**：T03 清理清单已执行——删除 96 个未引用目标外模块（192 个 `.js`/`.d.ts`）与 15 个 PostgreSQL 迁移，移除 `action-contracts.generated`（552KB）与 PostgreSQL 后端/`pg`；保留 KEEP Provider、`triggers/common` 依赖、SQLite 迁移/store 类与 17 个类型声明模块；KEEP Provider 校验和不变，结论见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)。
+- **未验证项**：真实 GitHub OAuth、真实企业微信扫码/MCP URL、真实禅道 21.7.9、真实外部 MCP 仍为人工验证项（第 4 节，未验证）；自动化使用假服务，不冒充真实环境。
+- **独立复核**：T08 不自行宣称完成；由 lead 在集成分支执行 `code-review`（Standards/Spec 两轴），发现的问题由后续 fresh implementer 修复并在验收记录/Resolution 补充。
 - **T07 已完成**：三页最终收口、入口白名单、hash/刷新/重置回归、Agent 页核对、设置页 Token 补齐与脱敏截图存档（`docs/acceptance/ui/`，8 张 + README）；本清单第 5 节记录证据。
-- **T08**：把本清单加入 `docs/README.md` 入口；同步 `docs/connector-packages.md` 的 `credentialValidation` 说明（见第 3 节偏差 1）；在验收记录中汇总自动化结果、T07 截图与第 4 节人工验证项；核对 `docs/functional-design.md`/`docs/technical-design.md` 与实现一致（含设置页 Token、Agent 页 OpenAPI 绝对地址）。
 
 ## 7. 状态汇总
 
@@ -251,7 +264,9 @@
 | 目标 Provider：GitHub / Hacker News / 企业微信机器人 / 企业微信 MCP / 禅道（假服务） | 通过 |
 | 自定义远端 MCP（LAN 假服务；no-auth / headers / 手动 OAuth） | 通过 |
 | 真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9、真实外部 MCP | 人工验证项（未验证，第 4 节） |
-| 无头 UI 检查（19 组） | 通过 |
+| 无头 UI 检查（19 组） | 通过（T08 复跑：19 组通过，无未提交截图差异） |
 | T07 控制台收尾（导航/hash、设置 Token、Agent 页、备份恢复、重置） | 通过（自动化） |
 | T07 脱敏截图存档（8 张 + README） | 已入库，人工查看通过 |
-| `npm test` / `npm run verify` | 57/57 通过 / 通过 |
+| T08 验收与文档收口 | 已完成（验收记录、文档同步、vendor 清理、基线脚本修复）；独立 code-review 待 lead 执行 |
+| `npm test` / `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` / `npm run verify` | 57/57 通过 / 57/57 通过（真实 Hacker News 外网动作）/ 通过 |
+| `node scripts/baseline.mjs` / `measure-runtime.mjs` | exit 0、fixture 未变 / vendor 1,826,284 bytes·361 文件、`node_modules` 92 包·28.3 MiB |

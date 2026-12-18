@@ -3,14 +3,14 @@
  * a migration cannot be required by one and invisible to the other.
  */
 export interface MigrationSource {
-    /** Migrations for one dialect, sorted by file name. Synchronous because SqliteRuntimeDatabase migrates inside its constructor. */
-    readMigrations(dialect: "sqlite" | "postgresql"): {
+    /** SQLite migrations, sorted by file name. Synchronous because SqliteRuntimeDatabase migrates inside its constructor. */
+    readMigrations(): {
         name: string;
         sql: string;
     }[];
 }
 /**
- * Directory layout: <directory>/*.sql = sqlite, <directory>/postgresql/*.sql = postgresql.
+ * Directory layout: <directory>/*.sql = SQLite migrations.
  * Construction performs no filesystem access; errors (ENOENT etc.) surface from readMigrations().
  * Accepts a directory path string only (no URL): a file: URL base without a trailing slash silently resolves against the
  * parent directory; not accepting URLs removes the trap by construction.

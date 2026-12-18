@@ -14,7 +14,7 @@
   - `source`：来源说明；
   - `providerReference`：参考的 OpenConnector 版本/来源（vendored 路径与上游版本）及任何偏差；
   - `license`：许可证标识与 NOTICE 引用（复用 OpenConnector Provider 时指向 `vendor/open-connector/NOTICE.md`）；
-  - `credentialValidation`：可选布尔值，声明 Provider 是否提供凭据校验器；控制台据此显示“已校验”或“未验证”。未声明时按 auth 定义的 `testAction` 推断；内置可选包显式声明且与 Provider 实际校验器一致；
+  - `credentialValidation`：可选布尔值，显式声明 Provider 是否提供凭据校验器，控制台据此显示“已校验”或“未验证”；未声明即“未验证”，不按 `testAction` 或 auth 定义推断（runtime setup 不暴露 `testAction`）。实际保存前校验由 Provider 的 `credentialValidators` 执行；内置可选包与禅道包的声明须与 Provider 实际校验器一致，由 `test/provider-list.test.js` 守护；
   - 二选一：
     - `entry`：入口的包内相对路径，模块导出 `CustomProvider`（命名导出 `provider` 或 default），返回 `{ provider: { definition, load } }`；
     - `builtinService`：选择一个 OpenConnector 内置 Provider 的 service，包不携带 Provider 代码；内置包装的 `builtinService` 必须等于 `service`。本项目随附的 GitHub、Hacker News、企业微信机器人、企业微信 MCP 包使用此方式。
@@ -76,7 +76,7 @@ export const provider = {
 
 - 定义中的 action id 以 `<service>.` 开头；运行时负责执行器与 action 的匹配。
 - 执行器通过传入的 `fetcher` / `signal` 发起请求，使用 `ProviderRequestError` 表达上游错误；私有网络访问使用 `isPrivateNetworkAccessAllowed`。
-- 凭据校验器（`credentialValidators.customCredential` 等）用于保存前测试；没有校验器时 OpenConnector 仍保存连接，控制面显示“未验证”。`connector.json` 的 `credentialValidation` 应与 Provider 实际提供的校验器一致。
+- 凭据校验器（`credentialValidators.customCredential` 等）用于保存前测试；没有校验器时 OpenConnector 仍保存连接，控制面显示“未验证”。`connector.json` 的 `credentialValidation` 是控制台“已校验/未验证”的唯一依据（显式 `true` 才显示已校验；未声明即未验证），且应与 Provider 实际提供的校验器一致；setup 不暴露 `testAction`。
 - 安装器在替换现有包之前验证入口可加载、导出形状与 `definition.service`；`load()` 返回的执行器与校验器由 runtime 在注册后按需加载。
 - 自定义 Provider 包保持 OpenConnector provider-facing API 不变；该 API 由 vendored runtime 的 `@oomol-lab/open-connector/provider` 导出提供；接入适配放在入口（薄包装）与控制面。
 - 构建/目录资产 API：`getConnectorAssetDirectory()` 返回 `vendor/open-connector/assets/open-connector/`；`getConnectorBuildOptions({ providers })` 按选定 Provider 生成 `catalog/apps`、`apps-index.json` 与迁移目录，供 runtime 启动使用。
@@ -92,12 +92,12 @@ export const provider = {
 ## 5. 依赖与体积
 
 - 运行时直接依赖固定为 3 个：`@oomol-lab/open-connector`（`file:vendor/open-connector`）、`fflate`（zip 安装/备份导入）、`qrcode-svg`（本地生成扫码二维码）；Provider 包与人工分发不新增运行时依赖。
-- vendored runtime 的 `package.json` 保持上游 33 个直接依赖声明；运行时按选定 Provider 裁剪，不加载全量 Provider 目录。
-- 实测记录（Node v24.22.1，`node scripts/measure-runtime.mjs` 可复测；完整数据见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [OpenConnector 参考](reference/openconnector.md)）：
-  - `vendor/open-connector/`：3,221,155 bytes（3.07 MiB，含 `UPSTREAM.md`）、568 个文件；KEEP Provider 源码 40 个、catalog 4 个；完整上游 1.12.1 解包 175M、9,949 个文件。
+- vendored runtime 的 `package.json` 声明 11 个直接依赖（目标运行时与 Provider 实际使用；PostgreSQL 可选后端与 `pg` 已移除）；运行时按选定 Provider 裁剪，不加载全量 Provider 目录；目标外路由/能力模块已清理（见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 的 T08 清理结论）。
+- 实测记录（Node v24.22.1，2026-12-18，`node scripts/measure-runtime.mjs` 可复测；完整数据见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [OpenConnector 参考](reference/openconnector.md)）：
+  - `vendor/open-connector/`：1,826,284 bytes（1.74 MiB，含 `UPSTREAM.md`）、361 个文件（163 个 `.js`、163 个 `.d.ts`、29 个资产文件、6 个 JSON）；KEEP Provider 源码 40 个、catalog 4 个、SQLite 迁移 24 个；完整上游 1.12.1 解包 175M、9,949 个文件。
   - `packages/`：18,223 bytes（0.02 MiB）、7 个文件（5 个包装清单 + 禅道入口/Provider）。
-  - 安装后 `node_modules`：366 个包、81,739,373 bytes（78.0 MiB，含传递依赖）。
-  - 默认 4 个内置 Provider 启动：约 17–18ms、RSS 约 83–85 → 89–91 → 94–96MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。
+  - 安装后 `node_modules`：92 个包、29,639,067 bytes（28.3 MiB，含传递依赖）、`du -sh` 40M。
+  - 默认 4 个内置 Provider 启动：约 16ms、RSS 约 78.5 → 84.6 → 91.4MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。
 - 新增依赖须说明用途、替代方案与体积代价。
 
 ## 6. 信任与安全

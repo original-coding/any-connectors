@@ -1,7 +1,6 @@
 import type { ConnectionService } from "../connection-service.ts";
 import type { StoredConnection } from "../connection-store.ts";
 import type { IProviderLoader } from "../providers/provider-loader.ts";
-import type { SaasOAuthService } from "../saas/saas-oauth-service.ts";
 import type { ISecretCodec } from "../server/secrets/secret-codec-core.ts";
 import type { ConnectionRequestStore, PendingConnectionRequest, ConnectionRequest } from "../server/storage/connection-request-store.ts";
 import type { OAuthClientConfigInput, OAuthClientConfigService, OAuthClientSnapshot } from "./oauth-client-config-service.ts";
@@ -57,7 +56,6 @@ interface OAuthFlowServiceOptions {
     states: IOAuthStateStore;
     requests: ConnectionRequestStore;
     stateMaxAgeMs?: number;
-    saasOAuth?: SaasOAuthService;
     secretCodec?: ISecretCodec;
     isCustomClientConfigAllowed?: (service: string) => boolean;
 }
@@ -80,7 +78,6 @@ export declare class OAuthFlowService {
     private readonly states;
     private readonly requests;
     private readonly stateMaxAgeMs;
-    private readonly saasOAuth?;
     private readonly secretCodec?;
     private readonly isCustomClientConfigAllowed;
     constructor(input: OAuthFlowServiceOptions);

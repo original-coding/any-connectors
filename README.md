@@ -1,6 +1,7 @@
 # Any Connectors
 
 > 本机单用户连接器网关：用最小配置把外部系统接入本机，让 Agent 通过本地 MCP 找到并调用这些系统的工具。核心链路对标 OpenConnector 已验证的实现，连接器包复用 OpenConnector Provider 包。
+> 运行时核心以 vendored 形式维护在 [`vendor/open-connector/`](vendor/open-connector/UPSTREAM.md)（来源 `@oomol-lab/open-connector@1.12.1`，只保留目标组成）。
 
 ## 核心目标
 
@@ -14,9 +15,10 @@
 - **Provider 包与人工分发**：复用 OpenConnector 兼容 Provider 包；内置可选包 `github`、`hackernews`、`wecom_bot`、`wecom_mcp`，禅道 `zentao` 自定义包；支持从仓库内置包、本机目录、zip 导入，启用/禁用/卸载，包自带依赖。
 - **Agent 访问**：本地 MCP `/mcp` 提供 4 个工具（`list_apps`、`search_actions`、`get_action_guide`、`execute_action`）；配套 HTTP `/v1`、`/openapi.json` 与 `/oauth/callback`；单 Token 鉴权。
 - **控制台**：连接器、Agent 接入、设置；接入流程、字段引导、状态与错误提示对齐 OpenConnector 已验证的可用性。
-- **本地运行与安全**：回环监听、单 Token、单连接、凭据加密、日志脱敏、数据目录可重置；网络策略沿用 OpenConnector 环境变量语义。
+- **本地运行与安全**：回环监听、单 Token、单连接、凭据加密、日志脱敏、数据目录可重置；网络策略沿用 OpenConnector 环境变量语义；仅 SQLite 存储。
+- **能力边界**：不含多连接/策略/审计（runs）/transit files/触发器/marketplace/代理/入站 OAuth AS；依赖文件转存的 Provider 动作不可用（详见 [技术设计](docs/technical-design.md) 第 3、5 节）。
 
-核心链路与目标行为见 [功能设计](docs/functional-design.md)；运行时与实现见 [技术设计](docs/technical-design.md)；实施路线见 [实施计划](docs/implementation-plan.md)。
+核心链路与目标行为见 [功能设计](docs/functional-design.md)；运行时与实现见 [技术设计](docs/technical-design.md)；实施路线见 [实施计划](docs/implementation-plan.md)；逐项验收证据见 [核心链路清单](docs/core-chain-checklist.md)；最终验收结果见 [验收记录](docs/acceptance-record.md)。
 
 ## 快速开始
 
@@ -28,19 +30,25 @@ npm start                 # http://127.0.0.1:4310
 npm run token             # 在另一个终端查看本地运行时 Token
 ```
 
-首次启动生成主密钥、SQLite 数据与单一运行时 Token，保存在 `data/default/`。浏览器打开 `http://127.0.0.1:4310`，输入 Token 进入控制台。数据目录可用 `ANY_CONNECTORS_DATA_DIR` 修改；服务只监听回环。
+首次启动生成主密钥、SQLite 数据与单一运行时 Token，保存在 `data/default/`。浏览器打开 `http://127.0.0.1:4310`，输入 Token 进入控制台。数据目录可用 `ANY_CONNECTORS_DATA_DIR` 修改；服务只监听回环。`npm install` 会把 `node_modules/@oomol-lab/open-connector` 链接到 `vendor/open-connector` 并运行 `scripts/prune-runtime.mjs` 裁剪内置 Provider；重放/重链与修改记录见 [UPSTREAM.md](vendor/open-connector/UPSTREAM.md)。
 
-主要命令：
+主要命令（Node 24；本仓库用 `/home/lightning/work/any-connectors/.tools/node24/bin`）：
 
 ```sh
-npm test                  # 自动化测试（离线部分；禅道/远端 MCP 使用假服务）
+npm test                  # 自动化测试（57 项；离线部分，禅道/远端 MCP 使用假服务）
 ANY_CONNECTORS_NETWORK_TESTS=1 npm test   # 额外执行未修改 Hacker News Provider 的外网动作
-npm run check             # 文档相对链接检查
-npm run verify            # 测试 + 文档检查 + 独立端口/数据目录验收
-npm run test:ui           # 无头浏览器 UI 检查（需要本机 Chrome + playwright-core）
+node scripts/check-docs.mjs               # 文档与 ticket 相对链接检查
+node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）
+node scripts/ui-check.mjs                 # 19 组无头浏览器 UI 检查（data/acceptance-ui、4516；需本机 Chrome + playwright-core）
+UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs   # 重新生成 8 张脱敏截图到 docs/acceptance/ui/
+npm run verify            # 测试 + 文档/ticket 检查 + 独立验收 + UI 检查
+node scripts/measure-runtime.mjs          # 复测 vendor/依赖体积与启动数据
+node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网在临时目录安装原生依赖）
 ```
 
-开发与自动化验收使用仓库工作区：开发 `data/default`（端口 4310），`npm run verify` 的 `data/acceptance`（端口 4515），`npm run test:ui` 的 `data/acceptance-ui`（端口 4516）。人工验收环境为独立部署，默认 `tmp/acceptance`（端口 4320），从提交快照部署，不随开发提交自动更新，且仅在明确要求时创建/启动/更新/重置：
+测试基线：`npm test` 57 项；`ui-check` 19 组；原生基线 fixture `test/fixtures/native-baseline-1.12.1.json` 对照 5→4 工具、58→23 条路径与无审计/guide schema 适配。验收记录与人工验证项见 [验收记录](docs/acceptance-record.md)、[核心链路清单](docs/core-chain-checklist.md) 与 [UI 截图](docs/acceptance/ui/README.md)。
+
+开发与自动化验收使用仓库工作区：开发 `data/default`（端口 4310），`npm run verify` / `scripts/acceptance.mjs` 的 `data/acceptance`（端口 4515），`npm run test:ui` 的 `data/acceptance-ui`（端口 4516）。人工验收环境为独立部署，默认 `tmp/acceptance`（端口 4320），从提交快照部署，不随开发提交自动更新，且仅在明确要求时创建/启动/更新/重置：
 
 ```sh
 bash scripts/acceptance-env.sh deploy                 # 部署 tmp/acceptance
@@ -59,5 +67,8 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 查看该环境 Token
 - [连接器接入实施标准](docs/connector-onboarding-standard.md) — 接入体验的强制标准；
 - [运行手册](docs/runbook.md) — 命令、数据、验收环境与排障；
 - [人工验收环境](docs/acceptance-env.md) — 独立部署与操作规则；
-- [参考资料](docs/reference/README.md) — OpenConnector 运行时与禅道 API 事实；
+- [核心链路实施与验收清单](docs/core-chain-checklist.md) — 7 环节与接入标准逐项证据、人工验证步骤与 UI 检查；
+- [验收记录](docs/acceptance-record.md) — 环境、命令与结果、基线对照、范围核对与人工项状态；
+- [UI 验收截图](docs/acceptance/ui/README.md) — 脱敏截图与重新生成命令；
+- [参考资料](docs/reference/README.md) — OpenConnector 运行时事实、基线捕获与禅道 API；
 - [Agent 工作指南](AGENTS.md) — 工作原则、改动流程与约定。
