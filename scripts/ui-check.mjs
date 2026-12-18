@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, rm, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { networkInterfaces } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 
@@ -40,11 +40,23 @@ if (!fakeAddress) {
   process.exit(0);
 }
 
+// Values that must never appear in archived screenshots or page evidence.
+// Filled incrementally as fake credentials and runtime tokens are generated.
+const sensitiveValues = new Set();
+const addSensitive = (...values) => {
+  for (const value of values) if (typeof value === "string" && value.length >= 6) sensitiveValues.add(value);
+};
+
+// Optional screenshot archive: only write when explicitly requested so verify stays clean.
+const screenshotDir = process.env.UI_SCREENSHOT_DIR ? resolve(process.env.UI_SCREENSHOT_DIR) : "";
+const shotFiles = [];
+
 // ---------------------------------------------------------------------------
 // Fake ZenTao REST service (LAN only, fixed fake token).
 // ---------------------------------------------------------------------------
 const fakeToken = `ui-fake-token-${randomBytes(8).toString("hex")}`;
 const wrongToken = `ui-wrong-token-${randomBytes(8).toString("hex")}`;
+addSensitive(fakeToken, wrongToken);
 const zentaoCalls = [];
 const fakeServer = createServer((request, response) => {
   const url = new URL(request.url, "http://x");
@@ -62,6 +74,7 @@ const fakeServer = createServer((request, response) => {
 });
 await new Promise((resolve) => fakeServer.listen(0, fakeAddress, resolve));
 const fakeBaseUrl = `http://${fakeAddress}:${fakeServer.address().port}`;
+addSensitive(fakeBaseUrl);
 
 // ---------------------------------------------------------------------------
 // Fake remote MCP service (Streamable HTTP, LAN only) with tool-failure toggle.
@@ -112,6 +125,7 @@ const fakeMcpServer = createServer(async (request, response) => {
 });
 await new Promise((resolve) => fakeMcpServer.listen(0, fakeAddress, resolve));
 const fakeMcpEndpoint = `http://${fakeAddress}:${fakeMcpServer.address().port}/mcp`;
+addSensitive(fakeMcpEndpoint);
 
 const port = 4516;
 const origin = `http://127.0.0.1:${port}`;
@@ -119,6 +133,7 @@ const dataDir = join(process.cwd(), "data", "acceptance-ui");
 await rm(dataDir, { recursive: true, force: true });
 await mkdir(dataDir, { recursive: true, mode: 0o700 });
 let token = `ac_${randomBytes(24).toString("hex")}`;
+addSensitive(token);
 const child = spawn(process.execPath, ["src/server.js"], {
   cwd: process.cwd(),
   env: { ...process.env, ANY_CONNECTORS_DATA_DIR: dataDir, ANY_CONNECTORS_PORT: String(port), ANY_CONNECTORS_HOST: "127.0.0.1", ANY_CONNECTORS_TOKEN: token },
@@ -163,6 +178,16 @@ try {
     await page.waitForFunction((needle) => [...document.querySelectorAll(".toast")].some((node) => node.textContent.includes(needle)), text, { timeout });
   };
   const clearModal = () => page.evaluate(() => { document.querySelector("#modal-root").innerHTML = ""; });
+  const clearToasts = () => page.evaluate(() => { document.querySelector("#toast-root").innerHTML = ""; });
+  const waitClipboard = async (expected, timeout = 5_000) => {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      const value = await page.evaluate(() => navigator.clipboard.readText());
+      if (value === expected) return value;
+      await page.waitForTimeout(100);
+    }
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
   const assertNoText = async (secrets, label) => {
     const text = await bodyText();
     const html = await page.content();
@@ -187,19 +212,109 @@ try {
     try { data = text ? JSON.parse(text) : undefined; } catch { data = text; }
     return { status: response.status, data };
   };
+  const mcpCall = async (method, params, authToken = token, id = 1) => {
+    const response = await fetch(`${origin}/mcp`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${authToken}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+    });
+    const text = await response.text();
+    let body;
+    const contentType = response.headers.get("content-type") || "";
+    if (contentType.includes("text/event-stream")) {
+      const dataLines = text.trim().split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice("data:".length).trim()).filter(Boolean);
+      for (const line of dataLines.reverse()) {
+        try { body = JSON.parse(line); break; } catch { /* try previous event */ }
+      }
+    } else {
+      try { body = text ? JSON.parse(text) : undefined; } catch { body = undefined; }
+    }
+    return { status: response.status, body, text };
+  };
   const checkLinks = async (label) => {
     const links = await page.evaluate(() => [...document.querySelectorAll("a[href]")].map((anchor) => ({ href: anchor.getAttribute("href"), target: anchor.getAttribute("target") })).filter((entry) => entry.href));
     if (!links.length) return;
     for (const link of links) {
       if (link.href === "#" || link.href.startsWith("javascript:")) throw new Error(`${label} 存在空/非法链接：${link.href}`);
-      if (/^https?:\/\//.test(link.href)) continue;
-      if (link.href === "/openapi.json") {
-        const response = await fetch(`${origin}${link.href}`);
-        if (!response.ok) throw new Error(`${label} OpenAPI 链接不可达（${response.status}）。`);
+      if (link.href.startsWith("#")) {
+        if (!/^#\/(connectors|agent|settings)(\/[^/?#]+)?(\?[^#]*)?$/.test(link.href)) throw new Error(`${label} 存在非法 hash 链接：${link.href}`);
         continue;
       }
-      const response = await fetch(`${origin}${link.href}`);
+      let targetUrl;
+      try { targetUrl = new URL(link.href, origin); } catch { throw new Error(`${label} 存在非法链接：${link.href}`); }
+      if (targetUrl.origin !== origin) continue;
+      const response = await fetch(`${targetUrl.origin}${targetUrl.pathname}${targetUrl.search}`);
       if (!response.ok) throw new Error(`${label} 站内链接不可达：${link.href}（${response.status}）。`);
+    }
+  };
+  const screenshotPath = (name) => join(screenshotDir, name);
+  const assertScreenshotClean = async (name) => {
+    if (!screenshotDir || !sensitiveValues.size) return;
+    const evidence = await page.evaluate(() => {
+      const inputs = [...document.querySelectorAll("input, textarea")].map((node) => ({ type: node.type, value: node.value || "" }));
+      return {
+        text: document.body.innerText,
+        tree: document.body.textContent || "",
+        inputs,
+        url: location.href,
+        title: document.title,
+      };
+    });
+    const serialized = JSON.stringify(evidence);
+    for (const value of sensitiveValues) {
+      if (serialized.includes(value)) throw new Error(`截图 ${name} 脱敏检查失败：页面仍包含敏感值（长度 ${value.length}）。`);
+    }
+  };
+  const captureScreenshot = async (name, { fullPage = false } = {}) => {
+    if (!screenshotDir) return;
+    await mkdir(screenshotDir, { recursive: true });
+    await clearToasts();
+    const masks = [];
+    if (fakeBaseUrl) masks.push([fakeBaseUrl, "http://zentao.example.test"]);
+    if (fakeMcpEndpoint) masks.push([fakeMcpEndpoint, "http://mcp.example.test/mcp"]);
+    await page.evaluate((entries) => {
+      for (const selector of ["#action-output", "#action-result pre"]) {
+        const node = document.querySelector(selector);
+        if (node && node.textContent) node.textContent = "[响应正文已脱敏]";
+      }
+      window.__shotRestore = [];
+      for (const [from, to] of entries) {
+        if (!from) continue;
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const node = walker.currentNode;
+          if (node.nodeValue && node.nodeValue.includes(from)) {
+            window.__shotRestore.push({ kind: "text", node, value: node.nodeValue });
+            node.nodeValue = node.nodeValue.split(from).join(to);
+          }
+        }
+        for (const input of document.querySelectorAll("input, textarea")) {
+          if (input.value && input.value.includes(from)) {
+            window.__shotRestore.push({ kind: "input", node: input, value: input.value });
+            input.value = input.value.split(from).join(to);
+          }
+        }
+      }
+    }, masks);
+    try {
+      await assertScreenshotClean(name);
+      const target = screenshotPath(name);
+      await page.screenshot({ path: target, fullPage });
+      const info = await stat(target);
+      if (info.size > 500 * 1024) throw new Error(`截图 ${name} 过大（${Math.round(info.size / 1024)}KB），请调整视口或裁剪。`);
+      shotFiles.push(`${name}（${Math.round(info.size / 1024)}KB）`);
+    } finally {
+      await page.evaluate(() => {
+        for (const entry of window.__shotRestore || []) {
+          if (entry.kind === "input") entry.node.value = entry.value;
+          else entry.node.nodeValue = entry.value;
+        }
+        delete window.__shotRestore;
+      });
     }
   };
   const openInstall = async () => {
@@ -224,18 +339,22 @@ try {
     await page.click(`[data-tab="${tab}"]`);
     await page.waitForTimeout(120);
   };
-  const runAction = async ({ search, actionId, input, exampleIncludes }) => {
+  const openDebugModal = async ({ search, actionId }) => {
     await openTab("actions");
     await page.fill("#action-search", search);
     await page.waitForSelector(`[data-debug="${actionId}"]`);
     await page.click(`[data-debug="${actionId}"]`);
     await page.waitForSelector("#action-input");
+  };
+  const runAction = async ({ search, actionId, input, exampleIncludes }) => {
+    await openDebugModal({ search, actionId });
+    const modal = "#modal-root .modal";
     if (exampleIncludes !== undefined) {
       const exampleText = await page.inputValue("#action-input");
       if (!exampleText.includes(exampleIncludes)) throw new Error(`动作 ${actionId} 的输入示例缺少 ${exampleIncludes}。`);
     }
     if (input !== undefined) await page.fill("#action-input", typeof input === "string" ? input : JSON.stringify(input));
-    await page.click("#run-action");
+    await page.click(`${modal} #run-action`);
   };
 
   // -------------------------------------------------------------------------
@@ -243,6 +362,7 @@ try {
   // -------------------------------------------------------------------------
   await page.goto(origin, { waitUntil: "load" });
   await page.waitForSelector("#login-form");
+  if ((await page.getAttribute("#token-input", "type")) !== "password") throw new Error("登录 Token 输入框默认应为 password。");
   await page.fill("#token-input", "ui-invalid-token");
   await page.click("#login-form button[type=submit]");
   await page.waitForSelector("#login-error:not([hidden])");
@@ -252,7 +372,11 @@ try {
   await page.waitForSelector("#view .page-head");
   await waitText("还没有连接器");
   await waitText("安装 Provider 包，或添加一个远端 MCP 服务开始");
-  pass("登录、错误 Token 提示与连接器空态");
+  const navItems = await page.evaluate(() => [...document.querySelectorAll(".nav-item")].map((node) => ({ page: node.dataset.page, label: node.textContent.trim() })));
+  if (navItems.map((item) => item.page).join(",") !== "connectors,agent,settings") throw new Error(`导航应仅包含连接器/Agent 接入/设置三页：${JSON.stringify(navItems)}`);
+  if (!navItems[0].label.endsWith("连接器") || !navItems[1].label.endsWith("Agent 接入") || !navItems[2].label.endsWith("设置")) throw new Error("导航标签应为基础三页。");
+  if (!(await page.$("#add-mcp")) || !(await page.$("#install-package")) || !(await page.$("#connector-search")) || !(await page.$("#filters"))) throw new Error("连接器页缺少搜索/筛选/添加 MCP/安装包入口。");
+  pass("登录、错误 Token 提示、三页导航白名单与连接器空态/入口");
 
   // 未知详情 404 回到连接器列表；未知 hash 默认进入连接器页。
   await page.evaluate(() => { location.hash = "#/connectors/nope"; });
@@ -274,6 +398,10 @@ try {
   await waitText("Hacker News");
   await page.waitForFunction(() => document.querySelector("#detail-body")?.textContent?.includes("14 个动作") || document.querySelector(".detail-meta")?.textContent?.includes("14 个动作"));
   await waitText("此 Provider 不需要凭据");
+  // Provider 包面板：版本/来源可见；安装入口展示内置可选包状态（已安装/可安装）、版本、目录/zip 导入入口。
+  await waitText("Provider 包");
+  await waitText("Provider 参考");
+  await waitText("vendored OpenConnector 1.12.1 bundled provider (no-auth public Firebase/Algolia API)");
   await openTab("actions");
   await page.fill("#action-search", "item");
   await page.waitForSelector('[data-debug^="hackernews."]');
@@ -313,8 +441,11 @@ try {
   await page.waitForSelector(".detail-head .badge.connected");
   await waitText("已校验");
   await waitText("当前已保存一份本机连接");
+  await waitText("Provider 包");
+  await waitText("OpenConnector 兼容 REST Provider 包；禅道 21.7.9 只读接口");
   await assertNoText([fakeToken, wrongToken], "禅道已连接详情");
-  pass("禅道字段引导、凭据校验成功与已校验标记");
+  await captureScreenshot("03-connector-detail-zentao.png", { fullPage: true });
+  pass("禅道字段引导、凭据校验成功与已校验标记、包版本与来源可见");
 
   // 校验失败：脱敏可操作提示；旧连接保留；校验中按钮不可重复提交。
   await page.route("**/api/connectors/zentao/connection", async (route) => {
@@ -353,6 +484,11 @@ try {
     const text = modal?.textContent || "";
     return text.includes("动作指南") && text.includes("## Input Schema") && text.includes("## Output Schema") && text.includes("zentao.projects_list");
   }, undefined, { timeout: 15_000 });
+  await captureScreenshot("06-action-guide.png");
+  await clearModal();
+  // 动作调试弹窗（执行前）：输入示例、输入/输出 schema；不截取任何响应正文。
+  await openDebugModal({ search: "project_get", actionId: "zentao.project_get" });
+  await captureScreenshot("05-action-debug.png");
   await clearModal();
   // 无效输入（缺少必填 id）与上游 404：错误可诊断、带 details、脱敏、无审计 ID。
   await runAction({ search: "project_get", actionId: "zentao.project_get", input: "{}", exampleIncludes: '"id"' });
@@ -462,6 +598,7 @@ try {
   await page.fill("#oauth-clientId", "");
   await page.click("#save-oauth-config");
   await page.waitForFunction(() => document.querySelector("#oauth-error")?.textContent?.includes("clientId"), undefined, { timeout: 5_000 });
+  addSensitive("probe-client", "probe-secret", "ui-workspace");
   await page.fill("#oauth-clientId", "probe-client");
   await page.fill("#oauth-clientSecret", "probe-secret");
   await page.fill("#oauth-workspace", "ui-workspace");
@@ -508,7 +645,9 @@ try {
   await waitText(`${origin}/oauth/callback`);
   await waitText("缺少 OAuth 客户端配置");
   await page.waitForSelector('[data-auth-option="workflow"]');
+  await captureScreenshot("04-github-oauth-onboarding.png", { fullPage: true });
   // 保存配置后：状态回显、无缺失提示、secret 不回显。
+  addSensitive("ui-test-client", "ui-test-secret");
   await page.fill("#oauth-clientId", "ui-test-client");
   await page.fill("#oauth-clientSecret", "ui-test-secret");
   await page.click("#save-oauth-config");
@@ -554,6 +693,7 @@ try {
   let scanStartFail = true;
   const scanPolls = new Map();
   const scanSecret = "ui-scan-secret-should-not-appear";
+  addSensitive(scanSecret, "ui-scan-secret");
   await page.route("**/api/connectors/wecom_bot/scan**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -712,6 +852,7 @@ try {
   await page.waitForSelector('[data-cred="X-Api-Key"]');
   if ((await page.getAttribute('[data-cred="X-Api-Key"]', "type")) !== "password") throw new Error("自定义 MCP Header 值应为 secret 字段。");
   const headerSecret = `ui-header-secret-${randomBytes(6).toString("hex")}`;
+  addSensitive(headerSecret, "ui-header-secret");
   await page.fill('[data-cred="X-Api-Key"]', headerSecret);
   await page.click("#save-connection");
   await page.waitForSelector(".detail-head .badge.connected");
@@ -769,6 +910,7 @@ try {
   await page.fill("#mcp-endpoint", fakeMcpEndpoint);
   await page.selectOption("#mcp-auth", "oauth2");
   await page.waitForSelector("#mcp-oauth-section:not([hidden])");
+  addSensitive("ui-oauth-client", "ui-oauth-secret");
   await page.fill("#mcp-oauth-clientId", "ui-oauth-client");
   await page.fill("#mcp-oauth-clientSecret", "ui-oauth-secret");
   await page.fill("#mcp-oauth-authorizationUrl", "https://auth.example.test/authorize");
@@ -794,15 +936,28 @@ try {
   const toolsResponse = await authedJson("/mcp/tools");
   const expectedTools = toolsResponse.data.tools;
   if (expectedTools.map((tool) => tool.name).join(",") !== "list_apps,search_actions,get_action_guide,execute_action") throw new Error("/mcp/tools 应恰为 4 个目标工具。");
-  // 先模拟 /mcp/tools 失败与空清单：页面应显示错误/空态与重试入口，而不是空白或丢失端点/Token。
+  // 先模拟核心信息失败，再模拟 /mcp/tools 失败与空清单：页面应显示错误/空态与重试入口，而不是空白或丢失端点/Token。
   let agentToolsMode = "fail";
   await page.route("**/mcp/tools", async (route) => {
     if (agentToolsMode === "fail") return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "internal_error", message: "工具清单暂时不可用。" } }) });
     if (agentToolsMode === "empty") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tools: [] }) });
     return route.continue();
   });
+  let coreTokenFail = true;
+  await page.route("**/api/agent/token", async (route) => {
+    if (coreTokenFail) {
+      coreTokenFail = false;
+      return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "internal_error", message: "Token 信息暂时不可用。" } }) });
+    }
+    return route.continue();
+  });
   await page.click('.nav-item[data-page="agent"]');
   await page.waitForSelector("#agent-error:not([hidden])", { timeout: 10_000 });
+  const agentCoreErrorText = await page.textContent("#agent-error");
+  if (!/加载 Agent 接入信息失败/.test(agentCoreErrorText) || !(await page.$("#retry-agent"))) throw new Error(`Agent 核心信息失败态不明确：${agentCoreErrorText}`);
+  await page.unroute("**/api/agent/token");
+  await page.click("#retry-agent");
+  await page.waitForFunction(() => document.querySelector("#agent-error")?.textContent?.includes("工具清单"), undefined, { timeout: 10_000 });
   const agentErrorText = await page.textContent("#agent-error");
   if (!/重试|工具清单/.test(agentErrorText)) throw new Error(`Agent 工具清单失败态不明确：${agentErrorText}`);
   // 工具清单失败时端点与 Token 仍可用，避免用户无法接入。
@@ -822,6 +977,19 @@ try {
     const rendered = renderedTools.find((entry) => entry.name === tool.name);
     if (!rendered.text.includes(tool.title) || !rendered.text.includes(tool.description)) throw new Error(`Agent 页工具 ${tool.name} 的 title/description 与 /mcp/tools 不一致。`);
   }
+  // 与真实 tools/list 对照：名称、顺序、title/description 必须与 /mcp/tools 及页面一致。
+  const initResult = await mcpCall("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "ui-check", version: "1.0.0" } }, token, 1);
+  if (initResult.status !== 200 || !initResult.body?.result?.instructions?.includes("default connection")) throw new Error("MCP initialize 应成功并说明默认连接。");
+  const listResult = await mcpCall("tools/list", {}, token, 2);
+  if (listResult.status !== 200 || !Array.isArray(listResult.body?.result?.tools)) throw new Error("MCP tools/list 应返回工具清单。");
+  const listTools = listResult.body.result.tools;
+  if (listTools.map((tool) => tool.name).join(",") !== expectedTools.map((tool) => tool.name).join(",")) throw new Error("tools/list 与 /mcp/tools 的工具名称或顺序不一致。");
+  for (const tool of expectedTools) {
+    const actual = listTools.find((entry) => entry.name === tool.name);
+    const rendered = renderedTools.find((entry) => entry.name === tool.name);
+    if (!actual || actual.title !== tool.title || actual.description !== tool.description) throw new Error(`tools/list 与 /mcp/tools 的 ${tool.name} 说明不一致。`);
+    if (!rendered || !rendered.text.includes(actual.title) || !rendered.text.includes(actual.description)) throw new Error(`Agent 页 ${tool.name} 的说明与 tools/list 不一致。`);
+  }
   const agentText = await bodyText();
   if (!/list_apps[\s\S]*search_actions[\s\S]*get_action_guide[\s\S]*execute_action/.test(agentText)) throw new Error("Agent 页应展示发现顺序 list_apps → search_actions → get_action_guide → execute_action。");
   if (!/默认连接/.test(agentText)) throw new Error("Agent 页应说明单连接默认连接行为。");
@@ -829,12 +997,34 @@ try {
   if ((await page.textContent("#mcp-endpoint")).trim() !== `${origin}/mcp`) throw new Error("Agent 页 MCP 地址不正确。");
   if ((await page.textContent("#v1-endpoint")).trim() !== `${origin}/v1`) throw new Error("Agent 页 /v1 地址不正确。");
   const openapiHref = await page.getAttribute("#openapi-link", "href");
-  if (openapiHref !== "/openapi.json" || (await page.getAttribute("#openapi-link", "target")) !== "_blank") throw new Error("Agent 页 OpenAPI 链接应在新标签页打开且指向 /openapi.json。");
+  if (openapiHref !== `${origin}/openapi.json` || (await page.getAttribute("#openapi-link", "target")) !== "_blank") throw new Error("Agent 页 OpenAPI 链接应在新标签页打开并与公开地址一致。");
   await waitText("仅需 MCP 地址与 Authorization: Bearer Token");
+  // 配置片段严格等于 URL + Authorization: Bearer Token，不包含其它参数。
   const configText = await page.textContent("#mcp-config");
   if (!configText.includes(`${origin}/mcp`) || !configText.includes(`Bearer ${token}`)) throw new Error("MCP 配置片段应包含 MCP URL 与 Bearer Token。");
   if (configText.includes("connectionName") || configText.includes("list_connections")) throw new Error("MCP 配置片段不应包含不存在的参数。");
+  const configJson = await page.evaluate(() => document.querySelector("#mcp-config")?.firstChild?.nodeValue || "");
+  let parsedConfig;
+  try { parsedConfig = JSON.parse(configJson); } catch { throw new Error("MCP 配置片段应为合法 JSON。"); }
+  const configServer = parsedConfig?.mcpServers?.["any-connectors"];
+  if (!configServer || Object.keys(configServer).sort().join(",") !== "headers,url") throw new Error("MCP 配置片段应仅包含 url 与 headers。");
+  if (configServer.url !== `${origin}/mcp`) throw new Error("MCP 配置片段的 URL 与页面端点不一致。");
+  if (Object.keys(configServer.headers || {}).join(",") !== "Authorization" || configServer.headers.Authorization !== `Bearer ${token}`) throw new Error("MCP 配置片段应仅含 Authorization: Bearer Token。");
   if ((await page.getAttribute("#agent-token", "type")) !== "password") throw new Error("Agent Token 输入框默认应为 password。");
+  if ((await page.evaluate(() => location.href)).includes(token)) throw new Error("Token 不应出现在地址栏中。");
+  // 端点与实际暴露一致：/v1/health、/openapi.json 公开可达，OpenAPI 在新标签页可打开。
+  const openapiResponse = await fetch(`${origin}/openapi.json`);
+  if (!openapiResponse.ok) throw new Error(`OpenAPI 文档不可公开访问（${openapiResponse.status}）。`);
+  const openapiDoc = await openapiResponse.json();
+  if (!openapiDoc.paths?.["/mcp"] || !openapiDoc.paths?.["/v1/health"] || JSON.stringify(openapiDoc).includes("list_connections")) throw new Error("OpenAPI 文档应与实际暴露的 MCP 与 /v1 一致。");
+  const healthResponse = await fetch(`${origin}/v1/health`, { headers: { authorization: `Bearer ${token}` } });
+  if (healthResponse.status !== 200) throw new Error(`Agent 页展示的 /v1 地址不可用（${healthResponse.status}）。`);
+  const [openapiPage] = await Promise.all([page.context().waitForEvent("page"), page.click("#openapi-link")]);
+  await openapiPage.waitForLoadState("domcontentloaded");
+  await openapiPage.waitForFunction(() => document.body.innerText.includes('"/mcp"'), undefined, { timeout: 10_000 });
+  const openapiPageText = await openapiPage.evaluate(() => document.body.innerText);
+  await openapiPage.close();
+  if (!openapiPageText.includes('"/v1/health"') || openapiPageText.includes("list_connections")) throw new Error("新标签页中的 OpenAPI 文档内容不正确。");
   await page.waitForSelector("#copy-token");
   await page.waitForSelector("#copy-config");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
@@ -847,47 +1037,122 @@ try {
   const copiedConfig = await page.evaluate(() => navigator.clipboard.readText());
   if (!copiedConfig.includes(`${origin}/mcp`) || !copiedConfig.includes(`Bearer ${token}`)) throw new Error("复制 MCP 配置的内容不正确。");
   await checkLinks("Agent 接入页");
-  await authedJson("/openapi.json");
   // Token 查看/轮换；轮换后配置片段更新，旧 Token 失效。
   await page.click("#toggle-token");
   await page.waitForSelector('#agent-token[type="text"]');
   const oldAgentToken = await page.inputValue("#agent-token");
+  addSensitive(oldAgentToken);
   await page.click("#rotate-token");
   await page.click(".modal [data-ok]");
   await page.waitForFunction((oldToken) => document.querySelector("#agent-token")?.value && document.querySelector("#agent-token").value !== oldToken, oldAgentToken, { timeout: 15_000 });
   await waitToast("运行时 Token 已轮换");
   const newToken = await page.inputValue("#agent-token");
+  addSensitive(newToken);
   token = newToken;
-  const rotatedConfig = await page.textContent("#mcp-config");
-  if (!rotatedConfig.includes(`Bearer ${newToken}`) || rotatedConfig.includes(oldAgentToken)) throw new Error("轮换后配置片段应使用新 Token。");
+  await assertNoText([oldAgentToken], "Agent 轮换后");
+  const rotatedConfigNode = await page.evaluate(() => document.querySelector("#mcp-config")?.firstChild?.nodeValue || "");
+  let rotatedConfig;
+  try { rotatedConfig = JSON.parse(rotatedConfigNode); } catch { throw new Error("轮换后的 MCP 配置片段应为合法 JSON。"); }
+  const rotatedServer = rotatedConfig?.mcpServers?.["any-connectors"];
+  if (!rotatedServer || rotatedServer.url !== `${origin}/mcp` || Object.keys(rotatedServer.headers || {}).join(",") !== "Authorization" || rotatedServer.headers.Authorization !== `Bearer ${newToken}`) throw new Error("轮换后配置片段应使用新 Token 且仅含 URL + Bearer Token。");
+  if (rotatedConfigNode.includes(oldAgentToken)) throw new Error("轮换后配置片段不应保留旧 Token。");
   const oldTokenCheck = await fetch(`${origin}/mcp/tools`, { headers: { authorization: `Bearer ${oldAgentToken}` } });
   if (oldTokenCheck.status !== 401) throw new Error("轮换后旧 Token 应立即失效（401）。");
   const newTokenCheck = await fetch(`${origin}/mcp/tools`, { headers: { authorization: `Bearer ${newToken}` } });
   if (newTokenCheck.status !== 200) throw new Error("轮换后新 Token 应可继续访问 Agent 入口。");
+  const oldStatusCheck = await fetch(`${origin}/api/status`, { headers: { authorization: `Bearer ${oldAgentToken}` } });
+  if (oldStatusCheck.status !== 401) throw new Error("轮换后旧 Token 对控制面也应立即失效（401）。");
+  // 脱敏截图：Token 输入切换为 password 并替换配置片段中的 Token，截图后恢复。
+  const agentShotOriginal = await page.evaluate((currentToken) => {
+    const input = document.querySelector("#agent-token");
+    const config = document.querySelector("#mcp-config");
+    const saved = { type: input?.type ?? "", value: input?.value ?? "", configText: config?.firstChild?.nodeValue ?? null };
+    if (input) { input.type = "password"; input.value = "ac_••••••••••••"; }
+    if (config) {
+      const walker = document.createTreeWalker(config, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        if (walker.currentNode.nodeValue.includes(currentToken)) walker.currentNode.nodeValue = walker.currentNode.nodeValue.split(currentToken).join("<RUNTIME_TOKEN>");
+      }
+    }
+    return saved;
+  }, newToken);
+  await captureScreenshot("07-agent-access.png", { fullPage: true });
+  await page.evaluate(({ saved, currentToken }) => {
+    const input = document.querySelector("#agent-token");
+    const config = document.querySelector("#mcp-config");
+    if (input) { input.type = saved.type || "text"; input.value = saved.value || ""; }
+    if (config && saved.configText !== null) {
+      const walker = document.createTreeWalker(config, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        if (walker.currentNode.nodeValue.includes("<RUNTIME_TOKEN>")) walker.currentNode.nodeValue = walker.currentNode.nodeValue.split("<RUNTIME_TOKEN>").join(currentToken);
+      }
+    }
+  }, { saved: agentShotOriginal, currentToken: newToken });
   await page.unroute("**/mcp/tools");
-  pass("Agent 页端点、配置片段、4 工具与 /mcp/tools 一致、发现顺序/默认连接、失败/空态与重试、Token 查看/复制/轮换与旧 Token 失效");
+  pass("Agent 页端点/OpenAPI 新窗口、配置片段仅 URL+Token、4 工具与 /mcp/tools 及 tools/list 一致、发现顺序/默认连接、失败/空态/重试、Token 查看/复制/轮换与旧 Token 失效");
 
   // -------------------------------------------------------------------------
-  // 9. 设置页：版本/数据目录/公开地址/备份恢复/重置入口/日志脱敏/无死链
+  // 9. 设置页：版本/数据目录/公开地址、运行时 Token（遮蔽/复制/轮换）、备份恢复、重置入口、日志脱敏与无死链
   // -------------------------------------------------------------------------
   await page.click('.nav-item[data-page="settings"]');
   await page.waitForSelector("#backup");
   await page.waitForSelector("#reset");
+  await page.waitForSelector("#settings-token-masked");
   await waitText("数据目录");
   await waitText("公开地址");
+  await waitText("运行时 Token");
+  await waitText("重置全部本地状态");
+  // Token 仅以遮蔽形式展示：页面/日志不出现完整 Token；复制与轮换可用。
+  const settingsTokenBefore = token;
+  addSensitive(settingsTokenBefore);
+  const maskedValue = await page.inputValue("#settings-token-masked");
+  if (maskedValue === settingsTokenBefore || !maskedValue.includes("•") || !maskedValue.startsWith(settingsTokenBefore.slice(0, 3))) throw new Error(`设置页 Token 应仅为遮蔽值：${maskedValue}`);
+  const settingsLink = await page.getAttribute("#settings-agent-link", "href");
+  if (settingsLink !== "#/agent") throw new Error("设置页应提供前往 Agent 接入页查看/复制 Token 与配置的入口。");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+  await clearToasts();
+  await page.click("#copy-settings-token");
+  await waitToast("Token 已复制");
+  const copiedSettingsToken = await waitClipboard(settingsTokenBefore);
+  if (copiedSettingsToken !== settingsTokenBefore) throw new Error("设置页复制 Token 的内容不正确。");
+  await clearToasts();
+  await page.click("#rotate-settings-token");
+  await page.click(".modal [data-ok]");
+  await waitToast("运行时 Token 已轮换");
+  await page.waitForFunction((previous) => localStorage.getItem("any-connectors-token") !== previous, settingsTokenBefore, { timeout: 15_000 });
+  const settingsRotatedToken = await page.evaluate(() => localStorage.getItem("any-connectors-token"));
+  if (!settingsRotatedToken || settingsRotatedToken === settingsTokenBefore) throw new Error("设置页轮换后应生成新 Token 并更新当前会话。");
+  addSensitive(settingsRotatedToken);
+  token = settingsRotatedToken;
+  await waitText("runtime_token_rotated", 15_000);
+  const oldSettingsTokenCheck = await fetch(`${origin}/api/status`, { headers: { authorization: `Bearer ${settingsTokenBefore}` } });
+  if (oldSettingsTokenCheck.status !== 401) throw new Error("设置页轮换后旧 Token 应立即失效（401）。");
+  const newSettingsTokenCheck = await fetch(`${origin}/api/status`, { headers: { authorization: `Bearer ${settingsRotatedToken}` } });
+  if (newSettingsTokenCheck.status !== 200) throw new Error("设置页轮换后新 Token 应可继续使用。");
+  const maskedAfterRotate = await page.inputValue("#settings-token-masked");
+  if (maskedAfterRotate === settingsRotatedToken || !maskedAfterRotate.includes("•")) throw new Error("设置页轮换后 Token 仍应以遮蔽形式展示。");
   await checkLinks("设置页");
-  // 日志页不出现任何凭据、Token 或上游正文。
   await page.waitForSelector(".log-shell");
-  await assertNoText([token, oldAgentToken, fakeToken, wrongToken, headerSecret, "ui-header-secret", "ui-oauth-secret", "ui-test-secret", "probe-secret", "ui-scan-secret", "ui-upstream"], "设置页与最小日志");
+  await assertNoText([token, settingsTokenBefore, oldAgentToken, fakeToken, wrongToken, headerSecret, "ui-header-secret", "ui-oauth-secret", "ui-test-secret", "probe-secret", "ui-scan-secret", "ui-upstream"], "设置页与最小日志");
+  // 备份/恢复：备份后删除测试包，恢复后包与连接状态回来（仅使用 data/acceptance-ui 隔离数据）。
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#backup")]);
   const backupPath = "data/acceptance-ui-backup.zip";
   await download.saveAs(backupPath);
+  const removeProbe = await authedJson("/api/packages/oauth_probe", { method: "DELETE" });
+  if (removeProbe.status !== 200) throw new Error(`备份后删除测试包失败（${removeProbe.status}）。`);
+  const beforeRestore = await authedJson("/api/connectors");
+  if (beforeRestore.data.connectors.some((entry) => entry.service === "oauth_probe")) throw new Error("删除后 oauth_probe 应暂时消失，以验证恢复。");
   await page.setInputFiles("#restore-file", backupPath);
   await page.click("#restore");
   await page.click(".modal [data-ok]");
   await page.waitForSelector("#backup");
   await waitToast("恢复成功", 20_000);
-  pass("设置页版本/数据目录/公开地址、备份恢复、重置入口、日志脱敏与无死链");
+  await waitText("backup_restored", 20_000);
+  const afterRestore = await authedJson("/api/connectors");
+  if (!afterRestore.data.connectors.some((entry) => entry.service === "oauth_probe")) throw new Error("恢复备份后 oauth_probe 应重新出现。");
+  if (afterRestore.data.connectors.find((entry) => entry.service === "hackernews")?.status !== "connected") throw new Error("恢复备份后 Hacker News 连接状态应保留。");
+  await captureScreenshot("08-settings.png", { fullPage: true });
+  pass("设置页版本/数据目录/公开地址、运行时 Token 遮蔽/复制/轮换与旧 Token 失效、备份恢复状态还原、重置入口、日志脱敏与无死链");
 
   // -------------------------------------------------------------------------
   // 10. 401 重新登录、截图与总检查
@@ -902,10 +1167,234 @@ try {
   await page.waitForSelector('[data-service="hackernews"]');
   pass("401 后回到登录页并可用当前 Token 继续使用");
 
+  // -------------------------------------------------------------------------
+  // 11. 三页导航/刷新、hash 深链、筛选/返回状态、页面错误与重试
+  // -------------------------------------------------------------------------
+  // 清理自动化 OAuth fixture，使存档截图只展示产品内置 Provider（恢复验证已在设置页完成）。
+  const removeProbeBeforeShots = await authedJson("/api/packages/oauth_probe", { method: "DELETE" });
+  if (removeProbeBeforeShots.status !== 200) throw new Error(`清理 OAuth fixture 失败（${removeProbeBeforeShots.status}）。`);
+  await page.reload({ waitUntil: "load" });
+  await page.waitForSelector('[data-service="hackernews"]');
+  if (await page.$('[data-service="oauth_probe"]')) throw new Error("清理后列表不应保留 OAuth fixture。");
+  await waitText("已连接");
+  await checkLinks("连接器列表");
+  await captureScreenshot("01-connectors-list.png", { fullPage: true });
+  await page.click("#install-package");
+  await page.waitForSelector(".modal [data-bundled]");
+  const packageModalListText = await page.textContent("#modal-root .modal");
+  for (const service of ["github", "hackernews", "wecom_bot", "wecom_mcp", "zentao"]) {
+    if (!packageModalListText.includes(service)) throw new Error(`安装 Provider 包弹窗缺少内置可选包 ${service}。`);
+  }
+  if (!packageModalListText.includes("已安装") || !packageModalListText.includes("内置可选包") || !packageModalListText.includes("v1.0.0")) throw new Error("安装 Provider 包弹窗应显示已安装状态、版本与内置可选包分区。");
+  if (!packageModalListText.includes("本地目录路径") || !packageModalListText.includes("或上传 zip")) throw new Error("安装 Provider 包弹窗应保留目录与 zip 导入入口。");
+  if (await page.$('[data-bundled="github"]') || await page.$('[data-bundled="hackernews"]') || await page.$('[data-bundled="wecom_bot"]') || await page.$('[data-bundled="wecom_mcp"]')) throw new Error("已安装的内置包不应继续显示安装按钮。");
+  if (!(await page.$('[data-bundled="zentao"]'))) throw new Error("未安装的禅道包应显示安装入口。");
+  if (!(await page.$("#package-path")) || !(await page.$("#package-file")) || !(await page.$("#install-zip"))) throw new Error("安装 Provider 包弹窗缺少目录/zip 入口。");
+  await captureScreenshot("02-packages-modal.png");
+  await page.click(".modal [data-close]");
+  await page.waitForFunction(() => !document.querySelector("#modal-root .modal"));
+
+  const activePage = () => page.evaluate(() => document.querySelector(".nav-item.active")?.dataset.page || "");
+  await page.click('.nav-item[data-page="agent"]');
+  await page.waitForSelector("#mcp-endpoint");
+  if ((await activePage()) !== "agent") throw new Error("点击 Agent 接入后导航应高亮 Agent 接入。");
+  await page.reload({ waitUntil: "load" });
+  await page.waitForSelector("#mcp-endpoint");
+  if ((await activePage()) !== "agent" || !(await page.evaluate(() => location.hash)).includes("#/agent")) throw new Error("刷新后应停留在 Agent 接入页。");
+  await page.click('.nav-item[data-page="settings"]');
+  await page.waitForSelector("#backup");
+  if ((await activePage()) !== "settings") throw new Error("点击设置后导航应高亮设置。");
+  await page.reload({ waitUntil: "load" });
+  await page.waitForSelector("#backup");
+  if ((await activePage()) !== "settings" || !(await page.evaluate(() => location.hash)).includes("#/settings")) throw new Error("刷新后应停留在设置页。");
+
+  // hash 深链：连接器详情、详情页签（?tab=）在刷新后保持。
+  await page.goto(`${origin}/#/connectors/hackernews`, { waitUntil: "load" });
+  await page.waitForFunction(() => document.querySelector(".detail-head h1")?.textContent === "Hacker News");
+  await page.reload({ waitUntil: "load" });
+  await page.waitForFunction(() => document.querySelector(".detail-head h1")?.textContent === "Hacker News");
+  if (!(await page.evaluate(() => location.hash)).includes("#/connectors/hackernews")) throw new Error("刷新后应停留在连接器详情深链。");
+  await page.goto(`${origin}/#/connectors/hackernews?tab=actions`, { waitUntil: "load" });
+  await page.waitForSelector('[data-debug^="hackernews."]');
+  if ((await page.evaluate(() => document.querySelector(".tab.active")?.dataset.tab)) !== "actions") throw new Error("深链 ?tab=actions 应激活动作页签。");
+  await page.reload({ waitUntil: "load" });
+  await page.waitForSelector('[data-debug^="hackernews."]');
+  if ((await page.evaluate(() => document.querySelector(".tab.active")?.dataset.tab)) !== "actions") throw new Error("刷新后应保持动作页签。");
+  await page.click('[data-tab="overview"]');
+  await page.waitForSelector("#onboarding-panel");
+  if ((await page.evaluate(() => document.querySelector(".tab.active")?.dataset.tab)) !== "overview") throw new Error("切回概览后页签高亮应更新。");
+  if ((await page.evaluate(() => location.hash)).includes("tab=")) throw new Error("切回概览后 hash 不应保留 tab 参数。");
+  await page.click('[data-tab="actions"]');
+  await page.waitForSelector('[data-debug^="hackernews."]');
+  if ((await page.evaluate(() => location.hash)) !== "#/connectors/hackernews?tab=actions") throw new Error("切换页签应同步 hash 深链。");
+  // 页签加载失败：内联错误 + 重试，不白屏、不产生未处理异常。
+  await page.route("**/api/logs?limit=300", (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "internal_error", message: "日志暂时不可用。" } }) }));
+  await page.click('[data-tab="logs"]');
+  await page.waitForSelector("#detail-error:not([hidden])", { timeout: 10_000 });
+  const detailErrorText = await page.textContent("#detail-error");
+  if (!/日志暂时不可用/.test(detailErrorText) || !(await page.$("#retry-detail"))) throw new Error(`页签加载失败提示不明确：${detailErrorText}`);
+  if ((await page.evaluate(() => document.querySelector(".tab.active")?.dataset.tab)) !== "logs") throw new Error("页签加载失败时仍应高亮当前页签。");
+  await page.unroute("**/api/logs?limit=300");
+  await page.click("#retry-detail");
+  await page.waitForSelector(".log-shell", { timeout: 10_000 });
+  await page.reload({ waitUntil: "load" });
+  await page.waitForSelector(".log-shell");
+  if ((await page.evaluate(() => document.querySelector(".tab.active")?.dataset.tab)) !== "logs") throw new Error("刷新后应保持日志页签。");
+  await page.click('[data-tab="overview"]');
+  await page.waitForSelector("#onboarding-panel");
+
+  // 列表搜索/筛选 + hash 深链、刷新保留、详情返回与浏览器前进/后退恢复。
+  await page.click('.nav-item[data-page="connectors"]');
+  await page.waitForSelector("#install-package");
+  await page.click('[data-filter="connected"]');
+  await page.waitForFunction(() => location.hash.includes("status=connected"));
+  await page.fill("#connector-search", "hacker");
+  await page.waitForFunction(() => {
+    const hash = location.hash;
+    return hash.includes("q=hacker") && hash.includes("status=connected");
+  });
+  await page.waitForFunction(() => document.querySelectorAll("#connector-list .card").length === 1);
+  if ((await page.getAttribute("#connector-list .card", "data-service")) !== "hackernews") throw new Error("筛选/搜索应只保留 Hacker News。");
+  await page.reload({ waitUntil: "load" });
+  await page.waitForSelector("#connector-list .card");
+  if ((await page.inputValue("#connector-search")) !== "hacker") throw new Error("刷新后搜索词应保留。");
+  if ((await page.evaluate(() => document.querySelector("#filters .filter.active")?.dataset.filter)) !== "connected") throw new Error("刷新后状态筛选应保留。");
+  if ((await page.getAttribute("#connector-list .card", "data-service")) !== "hackernews") throw new Error("刷新后筛选结果应保留。");
+  await page.click("#connector-list .card");
+  await page.waitForFunction(() => document.querySelector(".detail-head h1")?.textContent === "Hacker News");
+  await page.click("#back");
+  await page.waitForSelector("#install-package");
+  if ((await page.inputValue("#connector-search")) !== "hacker" || (await page.evaluate(() => document.querySelector("#filters .filter.active")?.dataset.filter)) !== "connected") throw new Error("从详情返回后应恢复搜索与筛选状态。");
+  if (!(await page.evaluate(() => location.hash)).includes("q=hacker")) throw new Error("从详情返回后 hash 应保留搜索参数。");
+  await page.click("#connector-list .card");
+  await page.waitForFunction(() => document.querySelector(".detail-head h1")?.textContent === "Hacker News");
+  await page.goBack();
+  await page.waitForSelector("#install-package");
+  if ((await page.inputValue("#connector-search")) !== "hacker" || (await page.getAttribute("#connector-list .card", "data-service")) !== "hackernews") throw new Error("浏览器后退应恢复筛选列表。");
+  await page.goForward();
+  await page.waitForFunction(() => document.querySelector(".detail-head h1")?.textContent === "Hacker News");
+  await page.goBack();
+  await page.waitForSelector("#install-package");
+  if ((await page.inputValue("#connector-search")) !== "hacker") throw new Error("浏览器前进/后退后筛选状态应保持。");
+  await page.fill("#connector-search", "");
+  await page.click('[data-filter="all"]');
+  await page.waitForFunction(() => location.hash === "#/connectors");
+  await page.waitForSelector('[data-service="github"]');
+  await page.goto(`${origin}/#/connectors?status=not_configured`, { waitUntil: "load" });
+  await page.waitForFunction(() => document.querySelector("#filters .filter.active")?.dataset.filter === "not_configured");
+  await page.waitForSelector("#connector-list .card");
+  if (await page.$('[data-service="hackernews"]')) throw new Error("已连接连接器不应出现在待配置筛选中。");
+  await page.goto(`${origin}/#/connectors`, { waitUntil: "load" });
+  await page.waitForFunction(() => document.querySelector("#filters .filter.active")?.dataset.filter === "all");
+  await page.waitForSelector('[data-service="hackernews"]');
+  // 畸形 hash 安全回退到连接器列表，不产生脚本错误。
+  await page.evaluate(() => { location.hash = "#/connectors/%E0%A4%A"; });
+  await page.waitForFunction(() => location.hash === "#/connectors");
+  await page.waitForSelector("#install-package");
+  // 坏数据与 500：页面错误态 + 重试，而不是白屏。
+  await page.route("**/api/connectors", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ connectors: "broken" }) }));
+  await page.reload({ waitUntil: "load" });
+  await page.waitForSelector("#page-error:not([hidden])", { timeout: 10_000 });
+  const badDataError = await page.textContent("#page-error");
+  if (!/数据格式异常/.test(badDataError) || !(await page.$("#retry-page"))) throw new Error(`坏数据错误态不明确：${badDataError}`);
+  await page.unroute("**/api/connectors");
+  await page.click("#retry-page");
+  await page.waitForSelector('[data-service="hackernews"]');
+  await page.route("**/api/connectors", (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "internal_error", message: "连接器列表暂时不可用。" } }) }));
+  await page.reload({ waitUntil: "load" });
+  await page.waitForSelector("#page-error:not([hidden])", { timeout: 10_000 });
+  const serverErrorText = await page.textContent("#page-error");
+  if (!/连接器列表暂时不可用/.test(serverErrorText) || !(await page.$("#retry-page"))) throw new Error(`500 页面错误态不明确：${serverErrorText}`);
+  await page.unroute("**/api/connectors");
+  await page.click("#retry-page");
+  await page.waitForSelector('[data-service="hackernews"]');
+  // 加载态：重新加载列表时先显示加载占位，再进入列表。
+  await page.route("**/api/connectors", async (route) => {
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 600));
+    return route.continue();
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => document.body.innerText.includes("加载中"), undefined, { timeout: 5_000 });
+  await page.waitForSelector('[data-service="hackernews"]');
+  await page.unroute("**/api/connectors");
+  pass("三页导航/刷新、hash 深链（详情/页签/筛选）、返回与前进后退状态、畸形 hash/坏数据/500/日志页签错误重试与加载态");
+
+  // -------------------------------------------------------------------------
+  // 12. 重置全部本地状态：确认文本 RESET、旧 Token 失效、新 Token 生效、页面状态恢复
+  // -------------------------------------------------------------------------
+  await page.click('.nav-item[data-page="settings"]');
+  await page.waitForSelector("#reset");
+  await page.waitForSelector("#settings-token-masked");
+  await page.click("#reset");
+  await page.waitForSelector("#confirm-text");
+  if (!(await page.$eval(".modal [data-ok]", (node) => node.disabled))) throw new Error("未输入 RESET 时重置按钮应禁用。");
+  await page.fill("#confirm-text", "reset");
+  if (!(await page.$eval(".modal [data-ok]", (node) => node.disabled))) throw new Error("输入错误确认文本时重置按钮应保持禁用。");
+  await page.fill("#confirm-text", "RESET");
+  if (await page.$eval(".modal [data-ok]", (node) => node.disabled)) throw new Error("输入 RESET 后重置按钮应可用。");
+  await page.click(".modal [data-cancel]");
+  await page.waitForFunction(() => !document.querySelector("#modal-root .modal"));
+  const beforeCancelReset = await authedJson("/api/connectors");
+  if (!beforeCancelReset.data.connectors.length) throw new Error("取消重置不应清空本地状态。");
+  const tokenBeforeReset = token;
+  addSensitive(tokenBeforeReset);
+  await page.click("#reset");
+  await page.waitForSelector("#confirm-text");
+  await page.fill("#confirm-text", "RESET");
+  await page.click(".modal [data-ok]");
+  await waitToast("本地状态已重置", 20_000);
+  await page.waitForFunction((previous) => localStorage.getItem("any-connectors-token") !== previous, tokenBeforeReset, { timeout: 20_000 });
+  const tokenAfterReset = await page.evaluate(() => localStorage.getItem("any-connectors-token"));
+  if (!tokenAfterReset || tokenAfterReset === tokenBeforeReset) throw new Error("重置后应生成新的运行时 Token。");
+  addSensitive(tokenAfterReset);
+  token = tokenAfterReset;
+  await waitText("local_state_reset", 20_000);
+  const oldResetTokenStatus = await fetch(`${origin}/api/status`, { headers: { authorization: `Bearer ${tokenBeforeReset}` } });
+  if (oldResetTokenStatus.status !== 401) throw new Error("重置后旧 Token 对控制面应立即失效（401）。");
+  for (const path of ["/mcp/tools", "/v1/health"]) {
+    const oldAgent = await fetch(`${origin}${path}`, { headers: { authorization: `Bearer ${tokenBeforeReset}` } });
+    if (oldAgent.status !== 401) throw new Error(`重置后旧 Token 访问 ${path} 应 401。`);
+    const freshAgent = await fetch(`${origin}${path}`, { headers: { authorization: `Bearer ${tokenAfterReset}` } });
+    if (freshAgent.status !== 200) throw new Error(`重置后新 Token 访问 ${path} 应 200。`);
+  }
+  await assertNoText([tokenBeforeReset, tokenAfterReset], "重置后的设置页");
+  await page.click('.nav-item[data-page="connectors"]');
+  await waitText("还没有连接器");
+  if (!(await page.evaluate(() => location.hash)).includes("#/connectors")) throw new Error("重置后连接器页应回到空列表。");
+  const emptyFilters = await page.evaluate(() => [...document.querySelectorAll("#filters .filter")].map((node) => node.textContent.replace(/\s+/g, "")));
+  if (emptyFilters.join("|") !== "全部0|已连接0|待配置0|已禁用0") throw new Error(`重置后筛选计数应归零：${emptyFilters.join("|")}`);
+  await page.click('.nav-item[data-page="agent"]');
+  await page.waitForSelector("#mcp-endpoint");
+  await page.waitForSelector('[data-tool-name="list_apps"]');
+  if ((await page.inputValue("#agent-token")) !== tokenAfterReset) throw new Error("重置后 Agent 页应展示新 Token。");
+  const resetConfigNode = await page.evaluate(() => document.querySelector("#mcp-config")?.firstChild?.nodeValue || "");
+  if (!resetConfigNode.includes(`Bearer ${tokenAfterReset}`) || resetConfigNode.includes(tokenBeforeReset)) throw new Error("重置后 MCP 配置片段应使用新 Token。");
+  await assertNoText([tokenBeforeReset], "重置后的 Agent 页");
+  await page.reload({ waitUntil: "load" });
+  await page.waitForSelector("#mcp-endpoint");
+  await page.waitForSelector('[data-tool-name="list_apps"]');
+  if ((await page.evaluate(() => localStorage.getItem("any-connectors-token"))) !== tokenAfterReset) throw new Error("重置后刷新应保持新 Token 登录状态。");
+  if ((await page.inputValue("#agent-token")) !== tokenAfterReset) throw new Error("重置后刷新应继续展示新 Token。");
+  await page.click('.nav-item[data-page="connectors"]');
+  await waitText("还没有连接器");
+  const resetLogs = await authedJson("/api/logs?limit=300");
+  const resetLogJson = JSON.stringify(resetLogs.data);
+  for (const needle of [tokenBeforeReset, tokenAfterReset, fakeToken, wrongToken, headerSecret, "package_installed", "connection_saved", "runtime_token_rotated", "backup_restored"]) {
+    if (resetLogJson.includes(needle)) throw new Error("重置后日志不应保留旧 Token、凭据或旧事件。");
+  }
+  await page.click('.nav-item[data-page="settings"]');
+  await page.waitForSelector("#settings-token-masked");
+  await page.waitForSelector(".log-shell");
+  const resetMasked = await page.inputValue("#settings-token-masked");
+  if (resetMasked.includes(tokenAfterReset) || !resetMasked.includes("•")) throw new Error("重置后设置页 Token 仍应仅显示遮蔽值。");
+  await checkLinks("重置后的设置页");
+  pass("重置全部本地状态：确认文本 RESET（禁用/启用/取消）、旧 Token 失效、新 Token 生效、页面状态清空与刷新后恢复");
+
   await page.screenshot({ path: "data/acceptance-ui-result.png", fullPage: true });
   if (pageErrors.length) throw new Error(`页面脚本错误：${pageErrors.join(" | ")}`);
   if (consoleErrors.length) throw new Error(`控制台错误：${consoleErrors.join(" | ")}`);
   console.log(`UI 无头检查通过（${checked.length} 组）：\n- ${checked.join("\n- ")}`);
+  if (screenshotDir) console.log(`脱敏截图已写入 ${screenshotDir}（${shotFiles.length} 张）：\n- ${shotFiles.join("\n- ")}`);
   if (resourceErrors.length) console.log(`已忽略 ${resourceErrors.length} 条预期失败请求的浏览器资源日志（用于校验失败/重试/错误态）。`);
 } catch (error) {
   failed = true;

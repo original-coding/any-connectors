@@ -17,6 +17,7 @@ const state = {
   agentTools: undefined,
   agentOrigin: "",
   lastRenderedKey: "",
+  listHash: "#/connectors",
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -98,6 +99,9 @@ function showApp() {
 
 function logout() {
   state.token = "";
+  state.tokenValue = "";
+  state.tokenVisible = false;
+  state.agentTools = undefined;
   localStorage.removeItem(TOKEN_KEY);
   closeModal();
   showLogin();
@@ -195,24 +199,93 @@ function authLabel(auth) {
   return ({ no_auth: "无需凭据", api_key: "API Key / Token", oauth2: "OAuth", custom_credential: "自定义凭据" })[auth] || auth;
 }
 
+const ROUTE_PAGES = ["connectors", "agent", "settings"];
+const FILTER_STATUSES = ["all", "connected", "not_configured", "disabled"];
+const DETAIL_TABS = ["overview", "actions", "logs"];
+
+function safeDecode(value) {
+  try { return decodeURIComponent(value); } catch { return undefined; }
+}
+
+/** Parse the hash route, including list query (?q=&status=) and detail tab (?tab=) deep links. */
+function parseHash() {
+  const raw = location.hash.replace(/^#\/?/, "");
+  const [path, query = ""] = raw.split("?");
+  const parts = path.split("/").filter(Boolean);
+  const knownPage = ROUTE_PAGES.includes(parts[0]);
+  const page = knownPage ? parts[0] : "connectors";
+  const rawService = page === "connectors" && parts[1] ? parts[1] : undefined;
+  return { knownPage, page, rawService, service: rawService === undefined ? undefined : safeDecode(rawService), params: new URLSearchParams(query) };
+}
+
+function buildListHash() {
+  const params = new URLSearchParams();
+  if (state.query.trim()) params.set("q", state.query);
+  if (state.filter && state.filter !== "all") params.set("status", state.filter);
+  const query = params.toString();
+  return `#/connectors${query ? `?${query}` : ""}`;
+}
+
+function buildDetailHash() {
+  const base = `#/connectors/${encodeURIComponent(state.service || "")}`;
+  return state.detailTab && state.detailTab !== "overview" ? `${base}?tab=${encodeURIComponent(state.detailTab)}` : base;
+}
+
+function syncListHash() {
+  const next = buildListHash();
+  state.listHash = next;
+  if (location.hash !== next) history.replaceState(null, "", next);
+}
+
+function syncDetailHash() {
+  if (!state.service) return;
+  const next = buildDetailHash();
+  if (location.hash !== next) history.replaceState(null, "", next);
+}
+
+function goBackToList() {
+  state.detailService = undefined;
+  location.hash = state.listHash || "#/connectors";
+}
+
 async function route() {
   if (!state.token) { showLogin(); return; }
-  const raw = location.hash.replace(/^#\/?/, "");
-  const parts = raw.split("/").filter(Boolean);
-  const page = ["connectors", "agent", "settings"].includes(parts[0]) ? parts[0] : "connectors";
-  state.page = page;
-  state.service = page === "connectors" && parts[1] ? decodeURIComponent(parts[1]) : undefined;
-  $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.page === page));
-  const key = `${page}/${state.service || ""}`;
-  if (state.lastRenderedKey !== key && !$("#view").innerHTML.trim()) {
-    $("#view").innerHTML = `<div class="empty">加载中…</div>`;
+  const parsed = parseHash();
+  state.page = parsed.page;
+  if (parsed.page === "connectors") {
+    if (parsed.rawService !== undefined && parsed.service === undefined) {
+      // Malformed percent-encoding: fall back to the connector list instead of throwing.
+      history.replaceState(null, "", "#/connectors");
+      state.service = undefined;
+      state.filter = "all";
+      state.query = "";
+      state.listHash = "#/connectors";
+    } else if (parsed.service) {
+      state.service = parsed.service;
+      const tab = parsed.params.get("tab") || "overview";
+      state.detailTab = DETAIL_TABS.includes(tab) ? tab : "overview";
+    } else {
+      state.service = undefined;
+      const status = parsed.params.get("status") || "all";
+      state.filter = FILTER_STATUSES.includes(status) ? status : "all";
+      state.query = parsed.params.get("q") || "";
+      state.listHash = buildListHash();
+    }
+  } else {
+    state.service = undefined;
   }
+  $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.page === parsed.page));
+  const key = `${parsed.page}/${state.service || ""}`;
+  if (state.lastRenderedKey !== key) $("#view").innerHTML = `<div class="empty">加载中…</div>`;
   state.lastRenderedKey = key;
   try {
     await renderPage();
   } catch (error) {
     if (error.message && error.message.includes("认证失败")) return;
-    $("#view").innerHTML = `<div class="alert error">${esc(error.message || "页面加载失败。")}</div>`;
+    $("#view").innerHTML = `
+      <div id="page-error" class="alert error" role="alert">${esc(error.message || "页面加载失败。")}</div>
+      <div class="row mt"><button class="button" id="retry-page" type="button">重试</button></div>`;
+    $("#retry-page")?.addEventListener("click", () => { route(); });
   }
 }
 
@@ -229,7 +302,8 @@ function pageHead(title, subtitle, actions = "") {
 
 async function renderConnectors() {
   const data = await api("/api/connectors");
-  state.connectors = data.connectors || [];
+  if (!data || !Array.isArray(data.connectors)) throw new Error("连接器列表数据格式异常，请重试。");
+  state.connectors = data.connectors;
   $("#view").innerHTML = `
     ${pageHead("连接器", "已安装的 Provider 包、远端 MCP 服务与单连接配置。", `
       <button class="button" id="add-mcp">添加远端 MCP</button>
@@ -240,7 +314,7 @@ async function renderConnectors() {
     </div>
     <div id="connector-list"></div>
   `;
-  $("#connector-search").addEventListener("input", (event) => { state.query = event.target.value; renderConnectorList(); });
+  $("#connector-search").addEventListener("input", (event) => { state.query = event.target.value; syncListHash(); renderConnectorList(); });
   $("#add-mcp").addEventListener("click", openAddMcpModal);
   $("#install-package").addEventListener("click", openPackageModal);
   renderConnectorList();
@@ -253,7 +327,7 @@ function renderConnectorList() {
   $("#filters").innerHTML = ["all", "connected", "not_configured", "disabled"].map((status) => `
     <button class="filter ${state.filter === status ? "active" : ""}" data-filter="${status}">${status === "all" ? "全部" : esc(statusText(status))}<span class="count">${counts[status] || 0}</span></button>
   `).join("");
-  $$("#filters [data-filter]").forEach((button) => button.addEventListener("click", () => { state.filter = button.dataset.filter; renderConnectorList(); }));
+  $$("#filters [data-filter]").forEach((button) => button.addEventListener("click", () => { state.filter = button.dataset.filter; syncListHash(); renderConnectorList(); }));
   const needle = state.query.trim().toLowerCase();
   const filtered = list.filter((item) => {
     if (state.filter !== "all" && item.status !== state.filter) return false;
@@ -286,7 +360,7 @@ function renderConnectorList() {
 
 async function renderDetail() {
   const service = state.service;
-  if (state.detailService !== service) { state.detailService = service; state.detailTab = "overview"; }
+  state.detailService = service;
   let detail;
   try { detail = await api(`/api/connectors/${encodeURIComponent(service)}`); }
   catch (error) {
@@ -301,7 +375,7 @@ async function renderDetail() {
       <div class="panel"><p class="panel-sub">重新启用后，连接器和动作会恢复；卸载包会同时删除本地连接。禁用/卸载都不会影响远端账号。</p>
         <div class="row"><button class="button primary" id="enable">启用</button><button class="button danger" id="uninstall">卸载包</button></div>
       </div>`;
-    $("#back").addEventListener("click", () => { state.detailService = undefined; location.hash = "#/connectors"; });
+    $("#back").addEventListener("click", goBackToList);
     $("#enable").addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/enable`, "启用"));
     $("#uninstall").addEventListener("click", () => uninstallPackage(service));
     return;
@@ -340,13 +414,18 @@ async function renderDetail() {
     </div>
     <div id="detail-body"></div>
   `;
-  $("#back").addEventListener("click", () => { state.detailService = undefined; location.hash = "#/connectors"; });
-  $$(".tab").forEach((tab) => tab.addEventListener("click", () => { state.detailTab = tab.dataset.tab; renderDetailBody(); }));
+  $("#back").addEventListener("click", goBackToList);
+  $$(".tab").forEach((tab) => tab.addEventListener("click", async () => {
+    state.detailTab = tab.dataset.tab;
+    syncDetailHash();
+    $$(".tab").forEach((item) => item.classList.toggle("active", item === tab));
+    await refreshDetailBody();
+  }));
   $("#disable")?.addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/${disabled ? "enable" : "disable"}`, disabled ? "启用服务" : "禁用服务"));
   $("#disable-package")?.addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/${packageInfo.enabled ? "disable" : "enable"}`, packageInfo.enabled ? "禁用包" : "启用包"));
   $("#delete-mcp")?.addEventListener("click", () => deleteMcpService(service));
   $("#uninstall")?.addEventListener("click", () => uninstallPackage(service));
-  await renderDetailBody();
+  await refreshDetailBody();
 }
 
 async function renderDetailBody() {
@@ -359,6 +438,19 @@ async function renderDetailBody() {
     await renderActionsTab(detail);
   } else {
     await renderLogsTab(detail);
+  }
+}
+
+/** Load a detail tab in place; failures stay inside the tab with a retry instead of an unhandled rejection. */
+async function refreshDetailBody() {
+  try {
+    await renderDetailBody();
+  } catch (error) {
+    if (error.message && error.message.includes("认证失败")) return;
+    $("#detail-body").innerHTML = `
+      <div id="detail-error" class="alert error" role="alert">加载失败：${esc(error.message || "请稍后重试。")}</div>
+      <div class="row mt"><button class="button" id="retry-detail" type="button">重试</button></div>`;
+    $("#retry-detail")?.addEventListener("click", () => { refreshDetailBody(); });
   }
 }
 
@@ -848,6 +940,9 @@ async function uninstallPackage(service) {
     await api(`/api/packages/${encodeURIComponent(service)}`, { method: "DELETE" });
     toast("Provider 包已卸载。", "ok");
     state.detailService = undefined;
+    state.query = "";
+    state.filter = "all";
+    state.listHash = "#/connectors";
     location.hash = "#/connectors";
   } catch (error) { toast(error.message, "error"); }
 }
@@ -859,6 +954,9 @@ async function deleteMcpService(service) {
     await api(`/api/mcp-services/${encodeURIComponent(service)}`, { method: "DELETE" });
     toast("远端 MCP 服务已删除。", "ok");
     state.detailService = undefined;
+    state.query = "";
+    state.filter = "all";
+    state.listHash = "#/connectors";
     location.hash = "#/connectors";
   } catch (error) { toast(error.message, "error"); }
 }
@@ -1186,6 +1284,7 @@ async function renderAgent() {
   let toolsError;
   try {
     [status, tokenData] = await Promise.all([api("/api/status"), api("/api/agent/token")]);
+    if (!status || typeof status !== "object" || !tokenData || typeof tokenData.token !== "string") throw new Error("Agent 接入信息格式异常，请重试。");
   } catch (error) {
     coreError = error;
   }
@@ -1223,7 +1322,7 @@ async function renderAgent() {
       <dl class="kv">
         <dt>MCP</dt><dd><code id="mcp-endpoint">${esc(origin)}/mcp</code></dd>
         <dt>HTTP /v1</dt><dd><code id="v1-endpoint">${esc(origin)}/v1</code></dd>
-        <dt>OpenAPI</dt><dd><a id="openapi-link" href="/openapi.json" target="_blank" rel="noopener noreferrer">${esc(origin)}/openapi.json ↗</a></dd>
+        <dt>OpenAPI</dt><dd><a id="openapi-link" href="${esc(origin)}/openapi.json" target="_blank" rel="noopener noreferrer">${esc(origin)}/openapi.json ↗</a></dd>
       </dl>
       <p class="hint">MCP 固定暴露 4 个元工具：list_apps、search_actions、get_action_guide、execute_action。HTTP /v1 提供等价能力；OpenAPI 文档可直接在新标签页打开。</p>
     </div>
@@ -1247,16 +1346,19 @@ async function renderAgent() {
   $("#toggle-token").addEventListener("click", () => { state.tokenVisible = !state.tokenVisible; renderAgent(); });
   $("#copy-token").addEventListener("click", () => copyText(token, "Token 已复制。"));
   $("#copy-config").addEventListener("click", () => copyText(config, "MCP 配置已复制。"));
-  $("#rotate-token").addEventListener("click", async () => {
-    const ok = await confirmDialog({ title: "轮换运行时 Token", message: "轮换后旧 Token 立即失效，当前 Agent 与浏览器会话需要使用新 Token。", confirmLabel: "轮换", danger: true });
-    if (!ok) return;
-    try {
-      const result = await api("/api/agent/token/rotate", { method: "POST", body: {} });
-      state.token = result.token; state.tokenValue = result.token; localStorage.setItem(TOKEN_KEY, result.token);
-      toast("运行时 Token 已轮换；旧 Token 已失效。", "ok");
-      await renderAgent();
-    } catch (error) { toast(error.message, "error"); }
-  });
+  $("#rotate-token").addEventListener("click", () => rotateRuntimeToken(renderAgent));
+}
+
+/** Rotate the single local token, update the current session, then re-render the caller page. */
+async function rotateRuntimeToken(rerender) {
+  const ok = await confirmDialog({ title: "轮换运行时 Token", message: "轮换后旧 Token 立即失效，当前 Agent 与浏览器会话需要使用新 Token。", confirmLabel: "轮换", danger: true });
+  if (!ok) return;
+  try {
+    const result = await api("/api/agent/token/rotate", { method: "POST", body: {} });
+    state.token = result.token; state.tokenValue = result.token; localStorage.setItem(TOKEN_KEY, result.token);
+    toast("运行时 Token 已轮换；旧 Token 已失效。", "ok");
+    await rerender();
+  } catch (error) { toast(error.message, "error"); }
 }
 
 async function copyText(text, message) {
@@ -1264,12 +1366,18 @@ async function copyText(text, message) {
   catch { toast("复制失败，请手动选择文本。", "error"); }
 }
 
+function maskedToken(token) {
+  return `${String(token || "").slice(0, 3)}${"•".repeat(12)}`;
+}
+
 async function renderSettings() {
-  const settings = await api("/api/settings");
-  const logs = await api("/api/logs?limit=300");
-  state.logs = logs.entries || [];
+  const [settings, logs, tokenData] = await Promise.all([api("/api/settings"), api("/api/logs?limit=300"), api("/api/agent/token")]);
+  if (!settings || typeof settings !== "object" || !tokenData || typeof tokenData.token !== "string") throw new Error("设置数据格式异常，请重试。");
+  state.logs = Array.isArray(logs?.entries) ? logs.entries : [];
+  state.tokenValue = tokenData.token;
+  const token = tokenData.token;
   $("#view").innerHTML = `
-    ${pageHead("设置", "数据目录、备份恢复、重置与最小运行日志。")}
+    ${pageHead("设置", "数据目录、Token、备份恢复、重置与最小运行日志。")}
     <div class="panel">
       <h3>关于本地运行时</h3>
       <dl class="kv">
@@ -1279,6 +1387,12 @@ async function renderSettings() {
         <dt>公开地址</dt><dd><code>${esc(settings.publicOrigin)}</code></dd>
         <dt>监听范围</dt><dd>仅本机回环；不提供远程访问。</dd>
       </dl>
+    </div>
+    <div class="panel" id="settings-token-panel">
+      <h3>运行时 Token</h3>
+      <p class="panel-sub">单一本地 Token，同时保护控制面与 Agent 入口。此处只显示遮蔽值；完整 Token 与 MCP 配置片段在 <a href="#/agent" id="settings-agent-link">Agent 接入页</a> 查看。轮换后旧 Token 立即失效。</p>
+      <div class="token-row"><input id="settings-token-masked" class="input" type="text" value="${esc(maskedToken(token))}" readonly autocomplete="off" aria-label="运行时 Token（已遮蔽）"><button class="button small" id="copy-settings-token" type="button">复制 Token</button><button class="button small danger" id="rotate-settings-token" type="button">轮换</button></div>
+      <p class="hint">复制会直接写入剪贴板，页面中不会展开完整 Token；请只在可信的本机环境使用。</p>
     </div>
     <div class="panel">
       <h3>备份与恢复</h3>
@@ -1298,6 +1412,20 @@ async function renderSettings() {
       <div class="log-shell logs">${state.logs.length ? state.logs.slice().reverse().map(logHtml).join("") : `<div class="empty">暂无日志。</div>`}</div>
     </div>`;
   $("#backup").addEventListener("click", downloadBackup);
+  $("#copy-settings-token").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    setBusy(button, true, "复制中…");
+    try {
+      const data = await api("/api/agent/token");
+      state.tokenValue = data.token;
+      await copyText(data.token, "Token 已复制。");
+    } catch (error) {
+      toast(error.message || "复制 Token 失败。", "error");
+    } finally {
+      setBusy(button, false);
+    }
+  });
+  $("#rotate-settings-token").addEventListener("click", () => rotateRuntimeToken(renderSettings));
   const fileInput = $("#restore-file");
   fileInput.addEventListener("change", () => { $("#restore", $("#view")).disabled = !fileInput.files?.length; });
   $("#restore").addEventListener("click", () => restoreBackup(fileInput.files[0]));
@@ -1333,6 +1461,12 @@ async function restoreBackup(file) {
     const result = await api("/api/restore", { method: "POST", formData: form });
     toast("恢复成功。", "ok");
     if (result.token) { state.token = result.token; state.tokenValue = result.token; localStorage.setItem(TOKEN_KEY, result.token); }
+    state.connectors = [];
+    state.query = "";
+    state.filter = "all";
+    state.listHash = "#/connectors";
+    state.detailService = undefined;
+    state.agentTools = undefined;
     await renderSettings();
   } catch (error) { toast(error.message, "error"); }
 }
@@ -1343,6 +1477,16 @@ async function resetLocal() {
   try {
     const result = await api("/api/reset", { method: "POST", body: { confirm: "RESET" } });
     state.token = result.token; state.tokenValue = result.token; localStorage.setItem(TOKEN_KEY, result.token);
+    state.connectors = [];
+    state.query = "";
+    state.filter = "all";
+    state.listHash = "#/connectors";
+    state.service = undefined;
+    state.detailService = undefined;
+    state.detailTab = "overview";
+    state.agentTools = undefined;
+    state.tokenVisible = false;
+    state.lastRenderedKey = "settings/";
     toast("本地状态已重置，新的 Token 已生成。", "ok");
     await renderSettings();
   } catch (error) { toast(error.message, "error"); }
@@ -1356,7 +1500,11 @@ $("#login-form").addEventListener("submit", async (event) => {
   try {
     await api("/api/status");
     localStorage.setItem(TOKEN_KEY, token);
+    $("#token-input").value = "";
     state.service = undefined;
+    state.detailService = undefined;
+    state.agentTools = undefined;
+    state.tokenVisible = false;
     state.lastRenderedKey = "";
     showApp();
     if (!location.hash) history.replaceState(null, "", "#/connectors");
@@ -1371,7 +1519,8 @@ $("#logout-button").addEventListener("click", logout);
 $$(".nav-item").forEach((item) => item.addEventListener("click", () => {
   state.service = undefined;
   state.lastRenderedKey = "";
-  location.hash = `#/${item.dataset.page}`;
+  const page = item.dataset.page;
+  location.hash = page === "connectors" ? (state.listHash || "#/connectors") : `#/${page}`;
 }));
 window.addEventListener("hashchange", () => { if (state.token) route(); });
 
