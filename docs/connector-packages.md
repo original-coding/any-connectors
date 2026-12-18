@@ -97,7 +97,7 @@ export const provider = {
   - `vendor/open-connector/`：3,221,155 bytes（3.07 MiB，含 `UPSTREAM.md`）、568 个文件；KEEP Provider 源码 40 个、catalog 4 个；完整上游 1.12.1 解包 175M、9,949 个文件。
   - `packages/`：18,223 bytes（0.02 MiB）、7 个文件（5 个包装清单 + 禅道入口/Provider）。
   - 安装后 `node_modules`：366 个包、81,739,373 bytes（78.0 MiB，含传递依赖）。
-  - 默认 4 个内置 Provider 启动：约 17–18ms、RSS 约 84–85 → 90–91 → 95–96MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。
+  - 默认 4 个内置 Provider 启动：约 17–18ms、RSS 约 83–85 → 89–91 → 94–96MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。
 - 新增依赖须说明用途、替代方案与体积代价。
 
 ## 6. 信任与安全

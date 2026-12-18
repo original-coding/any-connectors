@@ -35,7 +35,7 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 - 本项目 vendored 裁剪（KEEP：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`）：`vendor/open-connector/` 3,221,155 bytes（3.07 MiB，含 `UPSTREAM.md`）、568 个文件（上游保留 567 个：Provider 源码 40 个、catalog 4 个；另含 `UPSTREAM.md`）；仅移除其余 1,784 个 Provider 的源码与 catalog；除 `src/providers/registry.generated.js` 与 `assets/open-connector/catalog/apps-index.json` 两个生成文件外，Provider 文件与上游逐字节一致，SHA-256 清单见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。
 - 内置可选包（`packages/`）合计 18,223 bytes（0.02 MiB）、7 个文件：5 个 `connector.json` 与禅道入口/Provider 文件；Provider 行为代码全部来自 vendor 或自定义包自身。
 - 依赖：根 `package.json` 直接依赖 3 个（`@oomol-lab/open-connector` 的 `file:vendor/open-connector`、`fflate`、`qrcode-svg`）；vendor `package.json` 声明 33 个直接依赖；安装后 `node_modules` 366 个包（含传递依赖）、81,739,373 bytes（78.0 MiB）。
-- 启动（Node v24.22.1，默认 4 个内置 Provider，`node scripts/measure-runtime.mjs`）：冷启动约 17–18ms、RSS 约 84–85 → 90–91 → 95–96MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）；单次实测，随机器负载波动。
+- 启动（Node v24.22.1，默认 4 个内置 Provider，`node scripts/measure-runtime.mjs`）：冷启动约 17–18ms、RSS 约 83–85 → 89–91 → 94–96MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）；单次实测，随机器负载波动。
 - 复测：`node scripts/measure-runtime.mjs` 输出 vendor 体积/文件数/Provider 文件数/catalog 数、`packages/` 体积与包清单、依赖数量/体积与启动数据；`--providers=a,b` 可测子集，`--providers=` 测空 Provider 集。
 - 完整 Docker 镜像约 445MB；因此运行时按选定 Provider 裁剪/打包，不带入全量 Provider。
 - 详细数据、校验和与复现步骤见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。
