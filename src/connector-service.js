@@ -203,11 +203,32 @@ export class ConnectorService {
     return error;
   }
 
-  async saveConnection(service, body) {
-    if (!body || typeof body !== "object") throw this.httpError(400, "invalid_input", "请求体必须是 JSON 对象。");
-    if (body.connectionName && body.connectionName !== "default") {
+  /**
+   * The runtime accepts only the default connection. The console adapter
+   * receives connectionName/alias/connection-id hints before it builds the
+   * runtime request, so reject them here instead of silently dropping them.
+   */
+  assertDefaultConnection(request, body) {
+    const read = (value) => (typeof value === "string" ? value.trim() || undefined : undefined);
+    const query = request ? new URL(request.url).searchParams : undefined;
+    const requested = [
+      read(body?.connectionName),
+      read(body?.alias),
+      read(query?.get("connectionName") ?? undefined),
+      read(query?.get("alias") ?? undefined),
+      read(request?.headers.get("x-oo-connector-alias") ?? undefined),
+    ].find((value) => value !== undefined);
+    if (requested !== undefined && requested !== "default") {
       throw this.httpError(400, "unsupported_connection_name", "当前版本仅支持单连接，不接受连接名。");
     }
+    if (read(request?.headers.get("x-oo-connector-app-id") ?? undefined) !== undefined) {
+      throw this.httpError(400, "unsupported_connection_name", "当前版本仅支持单连接，不接受连接名。");
+    }
+  }
+
+  async saveConnection(service, body, request) {
+    if (!body || typeof body !== "object") throw this.httpError(400, "invalid_input", "请求体必须是 JSON 对象。");
+    this.assertDefaultConnection(request, body);
     if (!body.authType) throw this.httpError(400, "invalid_input", "authType 是必需的。");
     if (body.authType === "oauth2") throw this.httpError(400, "invalid_input", "OAuth 连接请通过授权流程完成。");
     try {
@@ -222,7 +243,8 @@ export class ConnectorService {
     }
   }
 
-  async deleteConnection(service) {
+  async deleteConnection(service, request, body) {
+    this.assertDefaultConnection(request, body);
     try {
       const result = await this.runtime.json(`/api/connections/${encodeURIComponent(service)}`, { method: "DELETE", body: { revoke: false } });
       this.logger.info("connection_deleted", { service });
@@ -253,7 +275,8 @@ export class ConnectorService {
     }
   }
 
-  async startOAuth(service, body = {}) {
+  async startOAuth(service, body = {}, request) {
+    this.assertDefaultConnection(request, body);
     try {
       const result = await this.runtime.json("/api/oauth/authorizations", {
         method: "POST",
@@ -267,30 +290,6 @@ export class ConnectorService {
       return result;
     } catch (error) {
       throw this.upstreamError(error, "OAuth 授权启动失败");
-    }
-  }
-
-  async actionDetail(actionId) {
-    if (!/^[a-z0-9][a-z0-9_-]{0,99}\.[A-Za-z0-9_]+$/.test(actionId)) throw this.httpError(404, "unknown_action", "动作不存在。");
-    try { return await this.runtime.json(`/api/actions/${encodeURIComponent(actionId)}`); }
-    catch (error) { throw this.upstreamError(error, "动作不存在或不可用"); }
-  }
-
-  async actionGuide(actionId) {
-    try { return await this.runtime.text(`/api/actions/${encodeURIComponent(actionId)}/agent.md`); }
-    catch (error) { throw this.upstreamError(error, "动作指南不可用"); }
-  }
-
-  async executeAction(actionId, input) {
-    try {
-      const result = await this.runtime.json(`/v1/actions/${encodeURIComponent(actionId)}`, {
-        method: "POST", body: { input: input && typeof input === "object" ? input : {} },
-      });
-      // This product keeps no audit/run history; never surface runtime run identifiers.
-      return { success: true, message: result.message || "OK", data: result.data, meta: {} };
-    } catch (error) {
-      this.logger.warn("action_failed", { actionId, errorCode: error.code });
-      throw this.upstreamError(error, "动作执行失败");
     }
   }
 

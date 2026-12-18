@@ -118,6 +118,13 @@ try {
   await page.fill("#action-input", "{}");
   await page.click("#run-action");
   await page.waitForFunction(() => document.querySelector("#action-output")?.textContent?.includes("UI 假项目"), undefined, { timeout: 30_000 });
+  // Action guide comes from /api/actions/:id/agent.md (same source as MCP get_action_guide).
+  await page.click("#open-guide");
+  await page.waitForFunction(() => {
+    const modal = document.querySelector("#modal-root .modal");
+    const text = modal?.textContent || "";
+    return modal?.querySelector("h2")?.textContent?.includes("指南") && text.includes("## Input Schema") && text.includes("zentao.projects_list");
+  }, undefined, { timeout: 15_000 });
   await page.evaluate(() => { document.querySelector("#modal-root").innerHTML = ""; });
   // Single connection delete and re-save (credential provider).
   await page.click('[data-tab="overview"]');
@@ -163,6 +170,12 @@ try {
   // Agent token reveal and rotation.
   await page.click('.nav-item[data-page="agent"]');
   await page.waitForSelector("#agent-token");
+  // Agent page documents the 4 native MCP tools (no retired list_connectors name).
+  await page.waitForFunction(() => {
+    const text = document.querySelector("#view")?.textContent || "";
+    return ["list_apps", "search_actions", "get_action_guide", "execute_action"].every((name) => text.includes(name))
+      && !text.includes("list_connectors");
+  });
   await page.click("#toggle-token");
   await page.waitForSelector('#agent-token[type="text"]');
   const oldAgentToken = await page.inputValue("#agent-token");
@@ -183,7 +196,7 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll(".toast")].some((node) => node.textContent.includes("恢复成功")), undefined, { timeout: 20_000 });
   await page.screenshot({ path: "data/acceptance-ui-result.png", fullPage: true });
   if (errors.length) throw new Error(`页面错误：${errors.join(" | ")}`);
-  console.log("UI 无头检查通过：登录、安装/禁用/启用包、凭据连接保存/删除、已校验标记、GitHub OAuth 配置/授权入口、企业微信官网/帮助链接与扫码入口、动作调试真实执行、Token 轮换、备份恢复。");
+  console.log("UI 无头检查通过：登录、安装/禁用/启用包、凭据连接保存/删除、已校验标记、GitHub OAuth 配置/授权入口、企业微信官网/帮助链接与扫码入口、动作调试真实执行与指南、Agent 页 4 工具、Token 轮换、备份恢复。");
 } catch (error) {
   failed = true;
   console.error(error.message);

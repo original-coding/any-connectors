@@ -70,6 +70,28 @@ export class RuntimeManager {
     }
   }
 
+  /**
+   * Forward an already-authenticated edge request to the runtime unchanged.
+   *
+   * The target URL is always built from the configured publicOrigin, never from
+   * the incoming request's origin, so the edge works behind a loopback proxy or
+   * an in-process test mount. Method, query, headers, body, status and response
+   * headers/body are passed through without buffering or rewriting.
+   */
+  async forward(request, { token } = {}) {
+    if (!this.runtime) throw new Error("Runtime is not ready.");
+    const url = new URL(request.url);
+    const target = `${this.config.publicOrigin}${url.pathname}${url.search}`;
+    const headers = new Headers(request.headers);
+    if (token !== undefined) headers.set("authorization", `Bearer ${token}`);
+    const init = { method: request.method, headers, redirect: "manual", signal: request.signal };
+    if (request.method !== "GET" && request.method !== "HEAD" && request.body) {
+      init.body = request.body;
+      init.duplex = "half";
+    }
+    return this.runtime.fetch(new Request(target, init));
+  }
+
   async request(path, { method = "GET", body, headers = {} } = {}) {
     if (!this.runtime) throw new Error("Runtime is not ready.");
     const requestHeaders = new Headers(headers);

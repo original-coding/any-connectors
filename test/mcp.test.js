@@ -76,7 +76,13 @@ test("通用远端 MCP：无认证服务可发现工具并执行", async (t) => 
     assert.equal(search.data.data[0].id, "team_inventory.echo");
     const run = await ctx.json("/v1/actions/team_inventory.echo", { method: "POST", body: { input: { text: "local" } } });
     assert.equal(run.response.status, 200, JSON.stringify(run.data));
+    assert.equal(run.data.success, true);
     assert.match(JSON.stringify(run.data.data), /echo:local/);
+    assert.deepEqual(run.data.meta, {}, "自定义 MCP 执行不应产生审计 meta");
+    assert.equal(JSON.stringify(run.data).includes("executionId"), false);
+    assert.equal(JSON.stringify(run.data).includes("auditPersisted"), false);
+    assert.equal(JSON.stringify(run.data).includes("connectionName"), false);
+    assert.equal((await ctx.json("/api/runs")).response.status, 404);
     const database = new DatabaseSync(`${ctx.dataDir}/runtime/connect.sqlite`, { readOnly: true });
     try {
       assert.equal(database.prepare("select count(*) as count from runs").get().count, 0);

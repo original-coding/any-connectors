@@ -1,12 +1,10 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AgentService, openApiDocument } from "./agent-service.js";
 import { BackupService } from "./backup-service.js";
 import { ConnectorService } from "./connector-service.js";
 import { RunLogger } from "./logger.js";
-import { McpHandler } from "./mcp.js";
 import { PackageManager } from "./package-manager.js";
 import { RuntimeManager } from "./runtime-manager.js";
 import { SettingsStore } from "./settings.js";
@@ -15,6 +13,9 @@ import { WecomScanService } from "./wecom-scan-service.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "..", "public");
 const bundledPackagesDir = join(here, "..", "packages");
+
+const UNAUTHORIZED_MESSAGE = "A valid local bearer token is required.";
+const ACTION_ID = /^[a-z0-9][a-z0-9_-]{0,99}\.[A-Za-z0-9_]+$/;
 
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
@@ -27,12 +28,18 @@ function adminError(status, code, message, headers = {}) {
   return json({ error: { code, message } }, status, headers);
 }
 
-function envelope(data, meta = {}) {
-  return { success: true, message: "OK", data, meta };
+function envelopeError(code, message, status = 400, data = null, headers = {}) {
+  return json({ success: false, message, data, errorCode: code, meta: {} }, status, headers);
 }
 
-function envelopeError(code, message, status = 400, data = null) {
-  return json({ success: false, message, data, errorCode: code, meta: {} }, status);
+function notFound() {
+  return adminError(404, "not_found", "Not found.");
+}
+
+function unauthorized(pathname) {
+  const headers = { "www-authenticate": "Bearer" };
+  if (pathname.startsWith("/v1/")) return envelopeError("unauthorized", UNAUTHORIZED_MESSAGE, 401, null, headers);
+  return adminError(401, "unauthorized", UNAUTHORIZED_MESSAGE, headers);
 }
 
 function safeError(error) {
@@ -49,6 +56,26 @@ function constantTimeEqual(left, right) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** Match the runtime's Bearer parsing exactly: one space, case-insensitive scheme, verbatim credential. */
+function readBearerCredential(request) {
+  const authorization = request.headers.get("authorization") || "";
+  const separator = authorization.indexOf(" ");
+  if (separator < 0 || authorization.slice(0, separator).toLowerCase() !== "bearer") return "";
+  return authorization.slice(separator + 1);
+}
+
+function decodePathSegment(value) {
+  try { return decodeURIComponent(value); } catch { return undefined; }
+}
+
+function isAllowedV1Path(pathname) {
+  if (pathname === "/v1/health" || pathname === "/v1/providers" || pathname === "/v1/actions") return true;
+  if (pathname === "/v1/actions/search") return true;
+  if (/^\/v1\/providers\/[^/]+\/setup$/.test(pathname)) return true;
+  if (/^\/v1\/actions\/[^/]+$/.test(pathname)) return true;
+  return false;
+}
+
 export class App {
   constructor(config, { logger } = {}) {
     this.config = config;
@@ -58,12 +85,11 @@ export class App {
     this.packages = new PackageManager({ dataDir: config.dataDir, logger: this.logger, bundledDir: bundledPackagesDir });
     this.runtime = new RuntimeManager({ settings: this.settings, packages: this.packages, logger: this.logger, config });
     this.connectors = new ConnectorService({ runtime: this.runtime, packages: this.packages, logger: this.logger });
-    this.agent = new AgentService({ connectors: this.connectors, runtime: this.runtime, logger: this.logger });
-    this.mcp = new McpHandler({ agent: this.agent, logger: this.logger });
     this.backups = new BackupService({
       config, settings: this.settings, runtime: this.runtime, logger: this.logger, packages: this.packages,
     });
     this.wecomScan = new WecomScanService({ connectors: this.connectors, logger: this.logger });
+    this.forwardedResponses = new WeakSet();
   }
 
   async start() {
@@ -76,9 +102,15 @@ export class App {
   }
 
   authorized(request) {
-    const header = request.headers.get("authorization") || "";
-    const match = /^Bearer\s+(.+)$/i.exec(header);
-    return Boolean(match && constantTimeEqual(match[1], this.settings.token()));
+    const credential = readBearerCredential(request);
+    return Boolean(credential && constantTimeEqual(credential, this.settings.token()));
+  }
+
+  /** Forward to the runtime without adding edge response headers, keeping runtime responses intact. */
+  async forward(request, options) {
+    const response = await this.runtime.forward(request, options);
+    this.forwardedResponses.add(response);
+    return response;
   }
 
   async fetch(request) {
@@ -90,16 +122,17 @@ export class App {
     } catch (error) {
       this.logger.error("request_failed", { path, code: error.code, status: error.status });
       const safe = safeError(error);
-      if (path.startsWith("/v1/") || path === "/mcp") {
-        if (path === "/mcp") response = json({ jsonrpc: "2.0", id: null, error: { code: -32603, message: "Internal error" } }, safe.status);
-        else response = envelopeError(safe.code, safe.message, safe.status);
+      if (path.startsWith("/v1/")) {
+        response = envelopeError(safe.code, safe.message, safe.status);
+      } else if (path === "/mcp") {
+        response = json({ jsonrpc: "2.0", id: null, error: { code: -32603, message: "Internal error" } }, safe.status);
       } else if (path.startsWith("/api/")) {
         response = adminError(safe.status, safe.code, safe.message);
       } else {
         response = new Response("Internal Server Error", { status: 500 });
       }
     }
-    if (response) {
+    if (response && !this.forwardedResponses.has(response)) {
       response.headers.set("x-content-type-options", "nosniff");
       response.headers.set("referrer-policy", "no-referrer");
     }
@@ -108,68 +141,52 @@ export class App {
 
   async route(request, url) {
     const { pathname } = url;
-    if (request.method === "GET" && pathname === "/health") return json({ ok: true, version: this.config.version });
-    if (request.method === "GET" && pathname === "/v1/health") return json(envelope({ ok: true, version: this.config.version }));
-    if (request.method === "GET" && (pathname === "/openapi.json" || pathname === "/v1/openapi.json")) return json(openApiDocument(this.config));
+    const { method } = request;
 
-    if (pathname === "/oauth/callback" && request.method === "GET") {
-      const forwarded = new Request(`${this.config.publicOrigin}${pathname}${url.search}`, {
-        method: "GET", headers: request.headers,
-      });
-      return this.runtime.runtime.fetch(forwarded);
-    }
-
-    if (pathname === "/mcp") {
-      if (request.method !== "POST") return json({ error: { code: "method_not_allowed", message: "Use POST for MCP." } }, 405, { allow: "POST" });
-      if (!this.authorized(request)) return adminError(401, "unauthorized", "A valid local bearer token is required.", { "www-authenticate": "Bearer" });
-      let payload;
-      try { payload = await request.json(); } catch { return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400); }
-      const answer = await this.mcp.handle(payload);
-      if (answer === undefined) return new Response(null, { status: 202 });
-      return json(answer);
-    }
-
-    if (pathname.startsWith("/v1/")) return this.routeV1(request, url);
-    if (pathname.startsWith("/api/")) return this.routeAdmin(request, url);
-    if (request.method === "GET" || request.method === "HEAD") return this.staticResponse(pathname, request.method === "HEAD");
-    return new Response("Not Found", { status: 404 });
-  }
-
-  async routeV1(request, url) {
-    const { pathname } = url;
-    if (!this.authorized(request)) return envelopeError("unauthorized", "A valid local bearer token is required.", 401);
-    if (request.method === "GET" && pathname === "/v1/connectors") {
-      const data = await this.agent.listConnectors({ query: url.searchParams.get("query") || undefined, limit: url.searchParams.get("limit") });
-      return json(envelope(data));
-    }
-    if (request.method === "GET" && pathname === "/v1/actions/search") {
-      const data = await this.agent.searchActions({
-        query: url.searchParams.get("query") || "", service: url.searchParams.get("service") || undefined, limit: url.searchParams.get("limit"),
-      });
-      return json(envelope(data));
-    }
-    const guide = /^\/v1\/actions\/([^/]+)\/guide$/.exec(pathname);
-    if (guide && request.method === "GET") {
-      const data = await this.agent.getActionGuide({ actionId: decodeURIComponent(guide[1]) });
-      return json(envelope(data));
-    }
-    const action = /^\/v1\/actions\/([^/]+)$/.exec(pathname);
-    if (action) {
-      const actionId = decodeURIComponent(action[1]);
-      if (request.method === "POST") {
-        let body;
-        try { body = await request.json(); } catch { return envelopeError("invalid_input", "请求体必须是 JSON。", 400); }
-        const data = await this.agent.executeAction({ actionId, input: body?.input });
-        return json(envelope(data));
+    // Public: edge health check.
+    if (pathname === "/health") {
+      if (method === "GET") return json({ ok: true, version: this.config.version });
+      if (method === "HEAD") {
+        return new Response(null, {
+          status: 200,
+          headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+        });
       }
+      return notFound();
     }
-    return envelopeError("not_found", "Not found.", 404);
+
+    // Public: static console assets.
+    if ((method === "GET" || method === "HEAD") && isStaticPath(pathname)) {
+      return this.staticResponse(pathname, method === "HEAD");
+    }
+
+    // Public: provider OAuth callback (handler enforces state/code).
+    if ((method === "GET" || method === "HEAD") && (pathname === "/oauth/callback" || pathname.startsWith("/oauth/callback/"))) {
+      return this.forward(request);
+    }
+
+    // Public discovery document: the edge injects the local token so browsers can open it directly.
+    if (pathname === "/openapi.json") return this.forward(request, { token: this.settings.token() });
+
+    // Everything below requires the single local bearer token, including /mcp*, /v1/*, /api/* and unknown paths.
+    if (!this.authorized(request)) return unauthorized(pathname);
+
+    if (pathname === "/mcp" || pathname === "/mcp/tools") return this.forward(request);
+    if (pathname.startsWith("/mcp/")) return notFound();
+
+    if (pathname.startsWith("/v1/")) {
+      if (isAllowedV1Path(pathname)) return this.forward(request);
+      return notFound();
+    }
+
+    if (pathname.startsWith("/api/")) return this.routeAdmin(request, url);
+
+    return notFound();
   }
 
   async routeAdmin(request, url) {
-    if (!this.authorized(request)) return adminError(401, "unauthorized", "A valid local bearer token is required.", { "www-authenticate": "Bearer" });
     const { pathname } = url;
-    const method = request.method;
+    const { method } = request;
 
     if (method === "GET" && pathname === "/api/status") return json(await this.status());
     if (method === "GET" && pathname === "/api/connectors") {
@@ -185,30 +202,37 @@ export class App {
     }
     const connector = /^\/api\/connectors\/([^/]+)(?:\/(.+))?$/.exec(pathname);
     if (connector) {
-      const service = decodeURIComponent(connector[1]);
+      const service = decodePathSegment(connector[1]);
+      if (service === undefined) return notFound();
       const rest = connector[2] || "";
       if (method === "GET" && rest === "") return json(await this.connectors.detail(service));
-      if (method === "PUT" && rest === "connection") return json(await this.connectors.saveConnection(service, await this.readJson(request)));
-      if (method === "DELETE" && rest === "connection") return json(await this.connectors.deleteConnection(service));
+      if (method === "PUT" && rest === "connection") return json(await this.connectors.saveConnection(service, await this.readJson(request), request));
+      if (method === "DELETE" && rest === "connection") {
+        return json(await this.connectors.deleteConnection(service, request, await this.readJson(request, true)));
+      }
       if (method === "PUT" && rest === "oauth/config") return json(await this.connectors.saveOAuthConfig(service, await this.readJson(request)));
-      if (method === "POST" && rest === "oauth/start") return json(await this.connectors.startOAuth(service, await this.readJson(request, true)));
+      if (method === "POST" && rest === "oauth/start") return json(await this.connectors.startOAuth(service, await this.readJson(request, true), request));
       if (method === "POST" && rest === "enable") return json(await this.connectors.enableConnector(service));
       if (method === "POST" && rest === "disable") return json(await this.connectors.disableConnector(service));
       if (method === "POST" && rest === "sync") return json(await this.connectors.syncMcpService(service));
       if (method === "POST" && rest === "test") return json(await this.connectors.syncMcpService(service, { test: true }));
       if (method === "POST" && rest === "scan" && service === "wecom_bot") return json(await this.wecomScan.startScan());
       const scan = /^scan\/([^/]+)$/.exec(rest);
-      if (method === "GET" && scan && service === "wecom_bot") return json(await this.wecomScan.poll(decodeURIComponent(scan[1])));
+      if (method === "GET" && scan && service === "wecom_bot") return json(await this.wecomScan.poll(decodePathSegment(scan[1]) ?? ""));
     }
-    const action = /^\/api\/actions\/([^/]+)(?:\/(execute))?$/.exec(pathname);
-    if (action) {
-      const actionId = decodeURIComponent(action[1]);
-      if (method === "GET" && !action[2]) return json(await this.connectors.actionDetail(actionId));
-      if (method === "POST" && action[2] === "execute") {
-        const body = await this.readJson(request, true);
-        return json(await this.connectors.executeAction(actionId, body?.input || {}));
-      }
+
+    // Action detail and guide: forwarded to the runtime (guide markdown is shared with MCP get_action_guide).
+    const actionGuide = /^\/api\/actions\/([^/]+)\/agent\.md$/.exec(pathname);
+    if (method === "GET" && actionGuide) {
+      if (!ACTION_ID.test(decodePathSegment(actionGuide[1]) ?? "")) return notFound();
+      return this.forward(request);
     }
+    const action = /^\/api\/actions\/([^/]+)$/.exec(pathname);
+    if (method === "GET" && action) {
+      if (!ACTION_ID.test(decodePathSegment(action[1]) ?? "")) return notFound();
+      return this.forward(request);
+    }
+
     if (method === "GET" && pathname === "/api/packages") return json(await this.connectors.packageList());
     if (method === "POST" && pathname === "/api/packages/install") {
       const contentType = request.headers.get("content-type") || "";
@@ -230,14 +254,15 @@ export class App {
     }
     const pkg = /^\/api\/packages\/([^/]+)(?:\/(enable|disable))?$/.exec(pathname);
     if (pkg) {
-      const service = decodeURIComponent(pkg[1]);
+      const service = decodePathSegment(pkg[1]);
+      if (service === undefined) return notFound();
       if (method === "POST" && pkg[2] === "enable") return json(await this.connectors.enableConnector(service));
       if (method === "POST" && pkg[2] === "disable") return json(await this.connectors.disableConnector(service));
       if (method === "DELETE" && !pkg[2]) return json(await this.connectors.uninstallPackage(service));
     }
     if (method === "POST" && pathname === "/api/mcp-services") return json(await this.connectors.addMcpService(await this.readJson(request)));
     const mcp = /^\/api\/mcp-services\/([^/]+)$/.exec(pathname);
-    if (mcp && method === "DELETE") return json(await this.connectors.deleteMcpService(decodeURIComponent(mcp[1])));
+    if (mcp && method === "DELETE") return json(await this.connectors.deleteMcpService(decodePathSegment(mcp[1]) ?? ""));
     if (method === "GET" && pathname === "/api/agent/token") return json({ token: this.settings.token() });
     if (method === "POST" && pathname === "/api/agent/token/rotate") {
       const token = await this.backups.rotateToken();
@@ -273,7 +298,7 @@ export class App {
     }
     if (method === "GET" && pathname === "/api/logs") return json({ entries: this.logger.list(url.searchParams.get("limit")) });
     if (method === "DELETE" && pathname === "/api/logs") { this.logger.clear(); return json({ cleared: true }); }
-    return adminError(404, "not_found", "Not found.");
+    return notFound();
   }
 
   async status() {
@@ -330,7 +355,7 @@ export class App {
     }
     if (pathname.startsWith("/assets/")) {
       const name = pathname.slice("/assets/".length);
-      if (!/^[a-zA-Z0-9._-]+$/.test(name)) return new Response("Not Found", { status: 404 });
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(name) || name.includes("..")) return new Response("Not Found", { status: 404 });
       try {
         const content = await readFile(join(publicDir, name));
         const type = name.endsWith(".css") ? "text/css; charset=utf-8" : name.endsWith(".js") ? "text/javascript; charset=utf-8" : "application/octet-stream";
@@ -341,6 +366,10 @@ export class App {
     }
     return new Response("Not Found", { status: 404 });
   }
+}
+
+function isStaticPath(pathname) {
+  return pathname === "/" || pathname === "/index.html" || pathname === "/favicon.svg" || pathname.startsWith("/assets/");
 }
 
 export function createApp(config, options = {}) {
