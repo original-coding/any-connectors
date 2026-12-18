@@ -45,7 +45,7 @@
 
 - `npm test`：**58/58 通过**；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`：**58/58 通过**（真实 Hacker News 外网动作执行，无跳过）。
 - `node scripts/check-docs.mjs`：通过（27 个 Markdown）；`node scripts/acceptance.mjs`：通过；`node scripts/ui-check.mjs`：**19 组通过**；`npm run verify`：通过。
-- `node scripts/baseline.mjs`：exit 0，fixture 未变（SHA-256 `ac20e99e…`）；`node scripts/measure-runtime.mjs`：vendor 1,766,196 bytes / 351 文件 / 11 直接依赖、`node_modules` 92 包 / 28.3 MiB、启动 16ms / RSS 79.1→85.2→91.1MB、4 Provider / 217 动作。
+- `node scripts/baseline.mjs`：exit 0，fixture 未变（SHA-256 `ac20e99e…`）；`node scripts/measure-runtime.mjs`：vendor 1,769,505 bytes / 351 文件 / 11 直接依赖、`node_modules` 92 包 / 28.3 MiB、启动 17ms / RSS 78.3→84.4→91.0MB、4 Provider / 217 动作。
 - `scripts/prune-runtime.mjs` 幂等；KEEP Provider 校验和不变；`/api/oauth/configs*` 边缘方法白名单与 OpenAPI 一致；自定义 MCP 同步非法 `connectionId` 为 404 `connection_not_found`（不再 500）。
 
 ## 1. 七环节逐项清单
@@ -270,8 +270,8 @@
 ### T09 独立复核修复（补充）
 
 - **复核发现与修复**：按 [T09 ticket](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) 修复 1–15 项——Action ID 边缘语法对齐（`get-item`/`sum.v1` 等）、OAuth 配置安全回显与表单合并、自定义 MCP 同步非法 `connectionId` 错误映射（404）、`linkify` 不双重转义、设置页 Token 最小披露、使用说明与基线脚本可移植性、`auth.js`/`cache-policy`/`connect-server` 清理、SQLite 无调用方 store 与类型模块清理、vendor README 收敛、OAuth 控制面方法白名单、连接 ID 拒绝断言与文档、自定义 MCP 更新范围澄清、共享常量与低风险去重；逐项原因、提交号与保留判断项见 [验收记录](acceptance-record.md) §8 与 ticket Resolution。
-- **vendor 清理与数字**：删除 5 个无调用方 store/类型模块（10 个 `.js`/`.d.ts`）并替换目标 README；vendor 1,766,196 bytes / 351 文件（158 `.js` + 158 `.d.ts` + 29 资产 + 6 JSON）、`du -sh` 约 2.8M；保留且不加载的兼容/类型模块 13 个；KEEP Provider 校验和不变。
-- **复跑结果**：`npm test` 58/58、`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 58/58、check-docs 27、acceptance、UI 19 组、verify、baseline（fixture 未变）、measure（vendor 1,766,196 bytes / 351 文件、启动 16ms / RSS 79.1→85.2→91.1MB）、prune 幂等均通过；截图 8 张重新生成并逐张检查。
+- **vendor 清理与数字**：删除 5 个无调用方 store/类型模块（10 个 `.js`/`.d.ts`）并替换目标 README；vendor 1,769,505 bytes / 351 文件（158 `.js` + 158 `.d.ts` + 29 资产 + 6 JSON）、`du -sh` 约 2.8M；保留且不加载的兼容/类型模块 13 个；KEEP Provider 校验和不变。
+- **复跑结果**：`npm test` 58/58、`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 58/58、check-docs 27、acceptance、UI 19 组、verify、baseline（fixture 未变）、measure（vendor 1,769,505 bytes / 351 文件、启动 17ms / RSS 78.3→84.4→91.0MB）、prune 幂等均通过；截图 8 张重新生成并逐张检查。
 - **未验证项**：真实 GitHub OAuth、真实企业微信扫码/MCP URL、真实禅道 21.7.9、真实外部 MCP 仍为人工验证项（第 4 节，未验证）。
 
 ## 7. 状态汇总
@@ -289,4 +289,4 @@
 | T08 验收与文档收口 | 已完成（验收记录、文档同步、vendor 清理、基线脚本修复） |
 | T09 独立复核修复（1–15 项、vendor 清理、文档/截图、复跑） | 已完成（`npm test` 58/58、UI 19 组、verify、baseline、measure、prune 均通过） |
 | `npm test` / `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` / `npm run verify` | 58/58 通过 / 58/58 通过（真实 Hacker News 外网动作）/ 通过 |
-| `node scripts/baseline.mjs` / `measure-runtime.mjs` | exit 0、fixture 未变 / vendor 1,766,196 bytes·351 文件、`node_modules` 92 包·28.3 MiB |
+| `node scripts/baseline.mjs` / `measure-runtime.mjs` | exit 0、fixture 未变 / vendor 1,769,505 bytes·351 文件、`node_modules` 92 包·28.3 MiB |

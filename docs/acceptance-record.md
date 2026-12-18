@@ -35,7 +35,7 @@
 | `npm run test:ui` | 与 `node scripts/ui-check.mjs` 相同，**19 组通过** |
 | `node scripts/prune-runtime.mjs` | 幂等：连续执行移除 0 个 Provider/0 个 catalog；`test/provider-list.test.js` 连续执行两次后 vendor 文件集合与 SHA-256 不变 |
 | `node scripts/baseline.mjs` | **exit 0**：在 `tmp/baseline/native/package/` 安装/复用完整上游隔离依赖；输出 58 条 OpenAPI 路径、5 个 MCP 工具、94 次调用；fixture SHA-256 保持 `ac20e99e8e9ec3347b56d65edac464853d2bc4e4d41b29c64f4b57d216ce21e4` 未变 |
-| `node scripts/measure-runtime.mjs` | 通过：vendor 1,766,196 bytes（1.68 MiB）/ 351 文件 / 11 直接依赖；`packages/` 18,223 bytes / 7 文件；`node_modules` 92 包 / 29,639,067 bytes（28.3 MiB）；启动 `startMs` 16、RSS 79.1 → 85.2 → 91.1MB、4 Provider / 217 动作 |
+| `node scripts/measure-runtime.mjs` | 通过：vendor 1,769,505 bytes（1.69 MiB）/ 351 文件 / 11 直接依赖；`packages/` 18,223 bytes / 7 文件；`node_modules` 92 包 / 29,639,067 bytes（28.3 MiB）；启动 `startMs` 17、RSS 78.3 → 84.4 → 91.0MB、4 Provider / 217 动作 |
 | 仓库核对 | `git status` 干净（提交后）；无 `tmp/`、凭据、调试文件入库；`tmp/acceptance` 未触碰；`docs` 无断链；KEEP Provider 校验和不变 |
 
 ### 2.1 基线脚本复现说明
@@ -114,14 +114,14 @@
 
 | 项 | T09 实测 | 对比 |
 | --- | --- | --- |
-| `vendor/open-connector/` | 1,766,196 bytes（1.68 MiB）、351 文件（158 `.js` + 158 `.d.ts` + 29 资产 + 6 JSON）、`du -sh` 约 2.8M | 完整上游 175M / 9,949 文件；T02 裁剪后 568 文件 / 3.10M；T08 清理移除 207 文件（96 个未引用模块的 192 个 `.js`/`.d.ts` + 15 个 PostgreSQL 迁移）；T09 再移除 10 文件（5 个无调用方 store/类型模块）并替换 README：361 → 351 文件、1,826,284 → 1,766,196 bytes |
+| `vendor/open-connector/` | 1,769,505 bytes（1.69 MiB）、351 文件（158 `.js` + 158 `.d.ts` + 29 资产 + 6 JSON）、`du -sh` 约 2.8M | 完整上游 175M / 9,949 文件；T02 裁剪后 568 文件 / 3.10M；T08 清理移除 207 文件（96 个未引用模块的 192 个 `.js`/`.d.ts` + 15 个 PostgreSQL 迁移）；T09 再移除 10 文件（5 个无调用方 store/类型模块）并替换 README：361 → 351 文件、1,826,284 → 1,769,505 bytes |
 | KEEP Provider / catalog / 迁移 | 源码 40 文件、catalog 4 文件、SQLite 迁移 24 文件 | Provider 与上游逐字节一致；PostgreSQL 迁移移除；`runs` 表保留但 0 行 |
 | 保留且不加载的兼容/类型模块 | 13 个 | T08 为 17 个；T09 删除 4 个无调用方类型模块（另有 `storage/runtime-store.js` 模块文件被移除） |
 | `packages/` | 18,223 bytes（0.02 MiB）、7 文件 | 5 个 `connector.json` + 禅道入口/Provider |
 | 根直接依赖 | 3 个：`@oomol-lab/open-connector`（`file:vendor`）、`fflate`、`qrcode-svg`；devDependencies 含 `@modelcontextprotocol/client` | 未新增运行时依赖 |
 | vendor 直接依赖 | 11 个 | T03 12 个（含 `pg`）；T08 移除 PostgreSQL 可选后端与 `pg` |
 | `node_modules` | 92 包（含传递依赖）、29,639,067 bytes（28.3 MiB）、`du -sh` 40M | 366 包 / 78.0 MiB → 106 包 / 28.7 MiB → 92 包 / 28.3 MiB |
-| 启动（默认 4 Provider） | `startMs` 16；RSS 79.1 → 85.2 → 91.1MB；4 Provider；217 动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2） | 单次实测，随负载波动 |
+| 启动（默认 4 Provider） | `startMs` 17；RSS 78.3 → 84.4 → 91.0MB；4 Provider；217 动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2） | 单次实测，随负载波动 |
 | 原生基线隔离依赖 | 位于 `tmp/baseline/native/package/node_modules`（约 131M，首次需网络） | 被忽略的临时目录，不属于交付运行时 |
 
 T08 + T09 清理要点：删除未引用目标外路由/能力模块（路由、OAuth AS、proxy、files、event-verification、cloudflare、marketplace、saas、mail、triggers 实现、未用 core/providers 模块等）；移除 `action-contracts.generated`（552KB 全量 Provider 动作名声明）、PostgreSQL 后端/`pg` 与 T09 的 5 个无调用方 store/类型模块；移除 Cloudflare 缓存响应头与 no-op auth 导出；保留 KEEP Provider、`triggers/common/*` 与签名依赖、SQLite 完整迁移、目标 store 与 13 个类型/兼容模块；`npm test`、Provider 校验和、裁剪幂等与基线 fixture 均未受影响。详见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 的修改记录与清理结论。
