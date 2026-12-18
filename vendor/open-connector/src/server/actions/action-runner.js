@@ -60,7 +60,6 @@ export class ActionRunner {
                     connection = await resolveExecutionTarget({
                         connections: this.options.connections,
                         service: action.service,
-                        connectionName: input.connectionName,
                         operation: "action",
                         actionId: action.id,
                         policy: input.policy,
@@ -77,7 +76,6 @@ export class ActionRunner {
                         service: action.service,
                         actionId: action.id,
                         connectionId: target.summary?.id,
-                        connectionName: target.summary?.connectionName,
                     }, async () => {
                         if (target.kind !== "local")
                             throw new ExecutionError("connection_not_found", "Only local default connections are supported.", "not_found");

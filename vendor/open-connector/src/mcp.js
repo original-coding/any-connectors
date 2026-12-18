@@ -165,7 +165,7 @@ async function searchActions(options, input) {
         const services = new Set(selected.filter((action) => action.execution.needsCredential).map((action) => action.service));
         const availableServices = new Set();
         if (services.size > 0) {
-            const connections = await options.connections.listConnections(services, policy.within);
+            const connections = await options.connections.listConnections(services);
             for (const connection of connections) {
                 if (connection.status !== "reauth_required" && evaluateConnectionGrant(policy, connection).allowed) {
                     availableServices.add(connection.service);
@@ -271,7 +271,7 @@ function describeActionCapability(action, connection) {
     };
 }
 async function getSelectedConnectionSummary(options, service, policy) {
-    return await options.connections.getConnectionSummary(service, undefined, undefined, policy.within);
+    return await options.connections.getConnectionSummary(service);
 }
 function evaluateConnectionGrant(policy, connection) {
     return connection?.authType === "no_auth" ? { allowed: true, checks: [] } : policy.evaluateConnection(connection);

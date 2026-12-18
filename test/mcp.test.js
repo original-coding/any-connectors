@@ -83,19 +83,20 @@ test("通用远端 MCP：无认证服务可发现工具并执行", async (t) => 
     assert.equal(JSON.stringify(run.data).includes("auditPersisted"), false);
     assert.equal(JSON.stringify(run.data).includes("connectionName"), false);
 
-    // 非法或非本地 connectionId：映射为 404 connection_not_found，而不是 500 internal_error。
-    for (const connectionId of ["ghost-id", "hackernews:default"]) {
-      const rejected = await ctx.json("/api/custom-mcp/team_inventory/sync", {
+    // 单连接：同步时携带 connectionId 选择器被忽略，始终使用默认连接，不产生 500/第二份连接。
+    for (const connectionId of ["ghost-id", "hackernews:default", "default"]) {
+      const synced = await ctx.json("/api/custom-mcp/team_inventory/sync", {
         method: "POST", body: { connectionId },
       });
-      assert.equal(rejected.response.status, 404, `${connectionId}: ${JSON.stringify(rejected.data)}`);
-      assert.equal(rejected.data.error.code, "connection_not_found");
-      assert.equal(JSON.stringify(rejected.data).includes("internal_error"), false);
-      assert.equal(JSON.stringify(rejected.data).includes(connectionId), false, "错误不应回显内部连接标识");
-      assert.equal(JSON.stringify(rejected.data).includes("ghost"), false);
+      assert.equal(synced.response.status, 200, `${connectionId}: ${JSON.stringify(synced.data)}`);
+      assert.equal(synced.data.actions.some((action) => action.name === "echo"), true);
+      assert.equal("syncConnectionId" in synced.data, false);
+      assert.equal(JSON.stringify(synced.data).includes("unsupported_connection_name"), false);
+      assert.equal(JSON.stringify(synced.data).includes("internal_error"), false);
     }
-    const afterRejected = await ctx.json("/api/connectors/team_inventory");
-    assert.equal(afterRejected.data.actions.some((action) => action.name === "echo"), true, "被拒绝的同步不应清空工具快照");
+    const afterSelector = await ctx.json("/api/connectors/team_inventory");
+    assert.equal(afterSelector.data.actions.some((action) => action.name === "echo"), true, "带选择器的同步保持工具快照");
+    assert.equal((await ctx.json("/api/connections")).data.filter((entry) => entry.service === "team_inventory" && !entry.virtual).length, 0, "同步不创建额外连接");
     assert.equal((await ctx.json("/api/runs")).response.status, 404);
     const database = new DatabaseSync(`${ctx.dataDir}/runtime/connect.sqlite`, { readOnly: true });
     try {

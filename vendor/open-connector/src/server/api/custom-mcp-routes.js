@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { ConnectionError } from "../../connection-error.js";
 import { HttpRequestError, readJsonBody } from "./http-utils.js";
 /** Administrator-only configuration; ordinary discovery and execution use the existing runtime routes. */
 export function createCustomMcpRoutes({ mcp, connections, publicOrigin }) {
@@ -23,29 +22,9 @@ export function createCustomMcpRoutes({ mcp, connections, publicOrigin }) {
     });
     app.post("/:service/sync", async (context) => {
         const service = context.req.param("service");
-        const { customMcpSyncInput } = await import("./custom-mcp-input.js");
-        const parsed = customMcpSyncInput.safeParse(await readJsonBody(context, 32 * 1024));
-        if (!parsed.success)
-            throw new HttpRequestError("invalid_input", parsed.error.issues[0].message);
-        const record = mcp.get(service);
-        const id = parsed.data.connectionId ?? record.syncConnectionId;
-        let connection;
-        try {
-            connection = await connections.resolveConnection(service, undefined, id);
-        }
-        catch (error) {
-            if (!(error instanceof ConnectionError))
-                throw error;
-            // Single-connection runtimes only have local connections; a missing or
-            // foreign connection id is a client error, never an internal failure.
-            if (error.code === "connection_not_found" || error.code === "unknown_service") {
-                throw new HttpRequestError("connection_not_found", "MCP connection not found.", 404);
-            }
-            throw new HttpRequestError("invalid_input", "The selected MCP connection is not available.", 400);
-        }
-        if (connection.source !== "local")
-            throw new HttpRequestError("invalid_input", "Select a local MCP connection.");
-        return context.json(await mcp.sync(service, connection.credential, connection.summary?.id, context.req.raw.signal));
+        mcp.get(service);
+        const connection = await connections.resolveConnection(service);
+        return context.json(await mcp.sync(service, connection.credential, context.req.raw.signal));
     });
     app.delete("/:service", async (context) => {
         await mcp.delete(context.req.param("service"));

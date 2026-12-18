@@ -13,26 +13,20 @@ export async function resolveExecutionTarget(input) {
         };
         try {
             input.signal?.throwIfAborted();
-            const within = input.policy?.within;
-            const summary = await input.connections.getConnectionSummary(input.service, input.connectionName, input.connectionId, within);
+            const summary = await input.connections.getConnectionSummary(input.service);
             input.signal?.throwIfAborted();
             authorize(summary);
-            const connection = await waitForSignal(input.connections.resolveConnection(input.service, input.connectionName, input.connectionId, within), input.signal);
+            const connection = await waitForSignal(input.connections.resolveConnection(input.service), input.signal);
             input.signal?.throwIfAborted();
             authorize(connection.summary);
-            if (input.operation === "trigger" && connection.source !== "local") {
-                throw new ExecutionError("trigger_source_not_supported", "Triggers require a local connection; this connection source is not supported.", "unsupported");
+            if (connection.source !== "local") {
+                throw new ExecutionError("connection_not_found", "Only local default connections are supported.", "not_found");
             }
-            switch (connection.source) {
-                case "local":
-                    return {
-                        kind: "local",
-                        summary: connection.summary,
-                        getCredential: async (service) => (service === input.service ? connection.credential : undefined),
-                    };
-                case "saas":
-                    return { kind: "saas", summary: connection.summary, reference: connection.reference };
-            }
+            return {
+                kind: "local",
+                summary: connection.summary,
+                getCredential: async (service) => (service === input.service ? connection.credential : undefined),
+            };
         }
         catch (error) {
             if (error instanceof ConnectionError) {

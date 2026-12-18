@@ -237,12 +237,12 @@ export class App {
       if (!isServiceId(service)) return notFound();
       const rest = connector[2] || "";
       if (method === "GET" && rest === "") return json(await this.connectors.detail(service));
-      if (method === "PUT" && rest === "connection") return json(await this.connectors.saveConnection(service, await this.readJson(request), request));
+      if (method === "PUT" && rest === "connection") return json(await this.connectors.saveConnection(service, await this.readJson(request)));
       if (method === "DELETE" && rest === "connection") {
-        return json(await this.connectors.deleteConnection(service, request, await this.readJson(request, true)));
+        return json(await this.connectors.deleteConnection(service));
       }
       if (method === "PUT" && rest === "oauth/config") return json(await this.connectors.saveOAuthConfig(service, await this.readJson(request)));
-      if (method === "POST" && rest === "oauth/start") return json(await this.connectors.startOAuth(service, await this.readJson(request, true), request));
+      if (method === "POST" && rest === "oauth/start") return json(await this.connectors.startOAuth(service, await this.readJson(request, true)));
       if (method === "POST" && rest === "enable") return json(await this.connectors.enableConnector(service));
       if (method === "POST" && rest === "disable") return json(await this.connectors.disableConnector(service));
       if (method === "POST" && rest === "sync") return json(await this.connectors.syncMcpService(service));

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { jsonSchema } from "../../core/json-schema.js";
-import { customMcpCreateInput, customMcpSyncInput, customMcpUpdateInput } from "./custom-mcp-input.js";
+import { customMcpCreateInput, customMcpUpdateInput } from "./custom-mcp-input.js";
 const errorPayloadSchema = jsonSchema.object({
     code: jsonSchema.string({ description: "Stable machine-readable error code." }),
     message: jsonSchema.string({ description: "Human-readable error message." }),
@@ -191,7 +191,6 @@ export function createOpenApiDocument(options = {}) {
                         description: "Authentication layout without connection secrets. OAuth contains the resolved definition, not client credentials.",
                     },
                     actions: jsonSchema.array({ $ref: "#/components/schemas/ActionDefinition" }),
-                    syncConnectionId: jsonSchema.string(),
                     syncedAt: jsonSchema.string(),
                     syncError: jsonSchema.string(),
                 }, { required: ["service", "displayName", "endpoint", "transport", "enabled", "revision", "auth", "actions"] }),
@@ -307,7 +306,6 @@ export function createOpenApiDocument(options = {}) {
                     configured: jsonSchema.boolean({ description: "Whether the provider is connected." }),
                     status: jsonSchema.string({ description: "Current connection status." }),
                     virtual: jsonSchema.boolean({ description: "Whether the connection needs no stored secret." }),
-                    default: jsonSchema.boolean({ description: "Whether this is the provider's default connection." }),
                     profile: jsonSchema.object({
                         accountId: jsonSchema.string({
                             description: "Provider-side account, user, workspace, bot, or credential identifier.",
@@ -728,12 +726,8 @@ function createCustomMcpSyncPath() {
         parameters: [serviceParameter],
         post: {
             tags: ["Catalog"],
-            summary: "Discover tools using a selected MCP connection.",
-            description: "Replaces the tool snapshot atomically. A failed discovery returns the previous tools with syncError set. Omit connectionId to reuse the previous discovery connection, or the provider default before the first successful sync.",
-            requestBody: {
-                required: true,
-                content: { "application/json": { schema: z.toJSONSchema(customMcpSyncInput, { io: "input" }) } },
-            },
+            summary: "Discover tools using the default MCP connection.",
+            description: "Replaces the tool snapshot atomically. A failed discovery preserves the previous tools and records syncError. The single default connection is always used.",
             responses: {
                 200: jsonResponse({ $ref: "#/components/schemas/CustomMcpService" }),
                 400: jsonResponse(errorResponseSchema),

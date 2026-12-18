@@ -1,6 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
 import { PlainTextSecretCodec } from "../../secrets/secret-codec-core.js";
-import { ConnectionRequestStore } from "../connection-request-store.js";
 import { SqlConnectionStore } from "../connection-store.js";
 import { CustomMcpStore } from "../custom-mcp-store.js";
 import { defaultMigrationSource } from "../migration-source.js";
@@ -16,7 +15,6 @@ import { decodeOAuthClientConfigs, parseJson, readString } from "../runtime-sql.
  */
 export class SqliteRuntimeDatabase {
     customMcpStore;
-    connectionRequestStore;
     connectionStore;
     oauthClientConfigStore;
     oauthStateStore;
@@ -32,7 +30,6 @@ export class SqliteRuntimeDatabase {
             transaction,
             read: async (sql) => this.database.prepare(sql).all(),
         });
-        this.connectionRequestStore = new ConnectionRequestStore(transaction, this.secretCodec);
         this.connectionStore = new SqlConnectionStore(transaction, this.secretCodec);
         this.oauthClientConfigStore = new SqliteOAuthClientConfigStore(this.database, this.secretCodec);
         this.oauthStateStore = new SqlOAuthStateStore(transaction, this.secretCodec);

@@ -1,17 +1,16 @@
 import { Hono } from "hono";
 import { ConnectionError } from "../../connection-error.js";
-import { HttpRequestError, readConnectionName, readJsonBody } from "./http-utils.js";
+import { readJsonBody } from "./http-utils.js";
 import { mapConnectionErrorStatus, serializeRuntimeActionResult, serializeRuntimeFailure, unknownActionFailure, writeRuntimeActionHttpResult, writeRuntimeFailure, } from "./runtime-api.js";
 /** Action execution routes under /v1. */
 export function createRuntimeExecutionRoutes({ catalog, actions, getPolicySnapshot, }) {
     const app = new Hono();
-    const executeRuntimeAction = async (actionId, input, connectionName, policy, signal) => {
+    const executeRuntimeAction = async (actionId, input, policy, signal) => {
         try {
             const run = await actions.run({
                 actionId,
                 input,
                 caller: "http",
-                connectionName,
                 policy,
                 signal,
             });
@@ -45,21 +44,6 @@ export function createRuntimeExecutionRoutes({ catalog, actions, getPolicySnapsh
         }
         const body = await readJsonBody(context);
         const input = body.input ?? {};
-        let connectionName;
-        try {
-            connectionName = readConnectionName(context, body);
-        }
-        catch (error) {
-            if (error instanceof HttpRequestError) {
-                return writeRuntimeFailure(context, {
-                    status: error.status,
-                    errorCode: error.code,
-                    message: error.message,
-                    meta: { actionId },
-                });
-            }
-            throw error;
-        }
         let policy;
         try {
             policy = await getPolicySnapshot(context);
@@ -72,7 +56,7 @@ export function createRuntimeExecutionRoutes({ catalog, actions, getPolicySnapsh
                 meta: { actionId },
             });
         }
-        return writeRuntimeActionHttpResult(context, await executeRuntimeAction(actionId, input, connectionName, policy, context.req.raw.signal));
+        return writeRuntimeActionHttpResult(context, await executeRuntimeAction(actionId, input, policy, context.req.raw.signal));
     });
     return app;
 }

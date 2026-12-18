@@ -2,8 +2,8 @@ import { Hono } from "hono";
 import { ConnectionError } from "../../connection-error.js";
 import { optionalBoolean, optionalRecord, optionalString, requiredRawString, requiredString, requiredStringArray, } from "../../core/cast.js";
 import { OAuthClientConfigError } from "../../oauth/oauth-client-config-service.js";
-import { OAuthCallbackError, OAuthFlowError } from "../../oauth/oauth-flow-service.js";
-import { HttpRequestError, jsonError, readConnectionName, readJsonBody, } from "./http-utils.js";
+import { OAuthFlowError } from "../../oauth/oauth-flow-service.js";
+import { HttpRequestError, jsonError, readJsonBody } from "./http-utils.js";
 import { oauthProviderErrorCode, renderOAuthCompletionPage, renderOAuthRefusedPage } from "./oauth-completion-page.js";
 function readOAuthClientConfigInput(body) {
     const keys = ["clientId", "clientSecret", "requestedScopes", "redirectUri", "extra", "secretExtra"];
@@ -29,9 +29,6 @@ function readOptionalStringArray(body, fieldName) {
     if (!(fieldName in body))
         return undefined;
     return requiredStringArray(body[fieldName], fieldName, (message) => new HttpRequestError("invalid_input", `${message}.`));
-}
-function defaultConnections(connections) {
-    return connections.filter((connection) => connection.connectionName === "default");
 }
 /** Console connection management and OAuth client configuration / authorization routes. */
 export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientConfigs, logger, oauthCloseDelaySeconds, oauthResultOrigins = [], }) {
@@ -77,7 +74,7 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
             throw error;
         }
     };
-    app.get("/api/connections", async (context) => context.json(defaultConnections(await connections.listConnections())));
+    app.get("/api/connections", async (context) => context.json(await connections.listConnections()));
     app.put("/api/connections/:service", async (context) => {
         const service = context.req.param("service");
         const body = await readJsonBody(context);
@@ -91,23 +88,20 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
             return jsonError(context, 400, "invalid_input", "authType is required.");
         }
         const values = body.values ?? body;
-        const connectionName = readConnectionName(context, body);
         const logContext = {
             operation: "connect",
             path: context.req.path,
             service,
             authType,
-            connectionName,
         };
         if (authType === "no_auth") {
             logger?.info(logContext, "connection started");
-            return writeConnectionResult(context, connections.connectWithoutAuth(service, { connectionName }), logContext);
+            return writeConnectionResult(context, connections.connectWithoutAuth(service), logContext);
         }
         if (authType === "api_key") {
             logger?.info(logContext, "connection started");
             return writeConnectionResult(context, connections.connectWithApiKey(service, {
                 values,
-                connectionName,
                 signal: context.req.raw.signal,
             }), logContext);
         }
@@ -115,7 +109,6 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
             logger?.info(logContext, "connection started");
             return writeConnectionResult(context, connections.connectWithCustomCredential(service, {
                 values,
-                connectionName,
                 signal: context.req.raw.signal,
             }), logContext);
         }
@@ -128,15 +121,13 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
     app.delete("/api/connections/:service", async (context) => {
         const service = context.req.param("service");
         const body = await readJsonBody(context);
-        const connectionName = readConnectionName(context, body);
         const logContext = {
             operation: "disconnect",
             path: context.req.path,
             service,
-            connectionName,
         };
         logger?.info(logContext, "connection disconnect started");
-        return writeConnectionResult(context, connections.disconnect(service, connectionName, { revoke: optionalBoolean(body.revoke) }), logContext);
+        return writeConnectionResult(context, connections.disconnect(service, { revoke: optionalBoolean(body.revoke) }), logContext);
     });
     app.get("/api/oauth/configs", async (context) => {
         const configs = await oauthClientConfigs.listConfigs();
@@ -165,18 +156,15 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
     app.post("/api/oauth/authorizations", async (context) => {
         const body = await readJsonBody(context);
         const requestedService = optionalString(body.service);
-        const connectionName = readConnectionName(context, body);
         try {
             const service = requiredString(body.service, "service", (message) => new OAuthFlowError("invalid_input", message));
             const logContext = {
                 path: context.req.path,
                 service,
-                connectionName,
             };
             logger?.info(logContext, "oauth authorization started");
             const authorization = await oauthFlow.startAuthorization({
                 service,
-                connectionName,
                 clientConfig: readOAuthClientConfigInput(body),
                 authorizationOptionIds: readOptionalStringArray(body, "authorizationOptionIds"),
             });
@@ -196,7 +184,6 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
                     errorCode: error.code,
                     path: context.req.path,
                     service: requestedService,
-                    connectionName,
                 }, "oauth authorization failed");
                 const status = error.code === "unknown_service" ? 404 : 400;
                 return jsonError(context, status, error.code, error.message);
@@ -218,11 +205,6 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
             let discarded = false;
             try {
                 const issuer = context.req.query("iss");
-                const returnUri = state
-                    ? await oauthFlow.rejectAuthorization(state, providerError === "access_denied", issuer)
-                    : undefined;
-                if (returnUri)
-                    return context.redirect(returnUri);
                 discarded = state ? await oauthFlow.discardAuthorization(state, issuer) : false;
             }
             catch (error) {
@@ -254,7 +236,7 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
         if (!state || !code) {
             if (state) {
                 try {
-                    await oauthFlow.rejectAuthorization(state, false, context.req.query("iss"));
+                    await oauthFlow.discardAuthorization(state, context.req.query("iss"));
                 }
                 catch (error) {
                     if (error instanceof OAuthFlowError)
@@ -279,8 +261,6 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
                 signal: context.req.raw.signal,
             });
             service = completed.service;
-            if (completed.returnUri)
-                return context.redirect(completed.returnUri);
             logger?.info({
                 ...logContext,
                 service,
@@ -289,14 +269,10 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
         catch (error) {
             if (error instanceof OAuthFlowError || error instanceof ConnectionError) {
                 const cancelled = error instanceof ConnectionError && error.code === "connection_cancelled";
-                const cause = error instanceof OAuthCallbackError ? error.cause : error;
                 logger?.[cancelled ? "info" : "warn"]({
                     ...logContext,
                     errorCode: error.code,
-                    causeCode: cause instanceof OAuthFlowError || cause instanceof ConnectionError ? cause.code : undefined,
                 }, cancelled ? "oauth callback cancelled" : "oauth callback failed");
-                if (error instanceof OAuthCallbackError && error.returnUri)
-                    return context.redirect(error.returnUri);
                 return jsonError(context, error.code === "unknown_service" ? 404 : 400, error.code, error.message);
             }
             throw error;

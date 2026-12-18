@@ -36,23 +36,6 @@ export function serializeRuntimeAction(action) {
     };
     return metadata;
 }
-export function serializeRuntimeConnectedApp(connection) {
-    return {
-        id: connection.id,
-        providerAccountId: connection.profile.accountId,
-        service: connection.service,
-        status: connection.configured ? "active" : "disconnected",
-        alias: connection.connectionName,
-        authType: connection.authType,
-        displayName: connection.profile.displayName,
-        accountLabel: connection.profile.displayName,
-        isDefault: connection.default,
-        scopes: connection.profile.grantedScopes,
-        marketplace: connection.marketplace,
-        notion: connection.notion,
-        ...(connection.scope === undefined ? {} : { scope: connection.scope }),
-    };
-}
 export function writeRuntimeSuccess(context, data, meta) {
     const body = {
         success: true,
@@ -221,14 +204,6 @@ function isRuntimeStatus(value) {
         value === 501);
 }
 /** Management view adds stored account metadata without exposing credentials. */
-export function serializeManagedConnection(connection) {
-    return {
-        ...serializeRuntimeConnectedApp(connection),
-        status: connection.status,
-        providerAccountId: connection.profile.accountId,
-        comment: connection.comment,
-    };
-}
 export function connectionManagementFailure(error) {
     const errorCode = error.code === "connection_not_found"
         ? "app_not_found"

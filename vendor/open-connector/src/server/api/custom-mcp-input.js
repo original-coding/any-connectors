@@ -29,4 +29,3 @@ export const customMcpUpdateInput = z.object({
     displayName: z.string().trim().min(1).max(100),
     enabled: z.boolean(),
 });
-export const customMcpSyncInput = z.object({ connectionId: z.string().optional() });

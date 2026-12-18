@@ -1,4 +1,3 @@
-import { optionalString } from "../../core/cast.js";
 /**
  * Read an optional JSON object request body.
  *
@@ -91,26 +90,4 @@ export class HttpRequestError extends Error {
         this.code = code;
         this.status = status;
     }
-}
-/**
- * The minimal runtime keeps one connection per provider: only the `default`
- * connection exists. Named connections and connection IDs are rejected instead
- * of silently selecting another account.
- */
-export function readConnectionName(context, body) {
-    const requested = optionalString(body?.connectionName) ??
-        optionalString(body?.alias) ??
-        optionalString(context.req.header("x-oo-connector-alias")) ??
-        optionalString(context.req.query("connectionName")) ??
-        optionalString(context.req.query("alias"));
-    if (requested !== undefined && requested !== "default") {
-        throw new HttpRequestError("unsupported_connection_name", "Only the default connection is supported.");
-    }
-    if (optionalString(context.req.header("x-oo-connector-app-id")) !== undefined) {
-        throw new HttpRequestError("unsupported_connection_name", "Only the default connection is supported.");
-    }
-    if (optionalString(body?.connectionId) !== undefined || optionalString(context.req.query("connectionId")) !== undefined) {
-        throw new HttpRequestError("unsupported_connection_name", "Only the default connection is supported.");
-    }
-    return requested;
 }

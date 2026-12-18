@@ -1,4 +1,4 @@
-import type { RequestStatement } from "./connection-request-store.ts";
+import type { RequestStatement } from "./request-transaction.ts";
 /** SQL predicate for the one durable retirement fence shared by OAuth publication paths. */
 export declare function retirementMatches(service: string, connectionName: string, generation: string): RequestStatement;
 /** Keeps retirement and publication in the same lock order, including on PostgreSQL. */

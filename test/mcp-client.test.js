@@ -154,8 +154,8 @@ test("真实 MCP 客户端端到端：恰 4 工具、发现链路、指南与执
     assert.deepEqual(capability.providerPermissions, []);
     assert.equal("policy" in capability, false);
     assert.equal(capability.connection.service, ECHO_PROVIDER.service);
-    assert.equal(capability.connection.connectionName, "default");
-    assert.equal(capability.connection.default, true);
+    assert.equal("connectionName" in capability.connection, false);
+    assert.equal("default" in capability.connection, false);
     assert.equal(capability.connection.authType, "no_auth");
 
     const detail = (await ctx.json(`/api/actions/${ECHO_PROVIDER.service}.echo`)).data;
@@ -407,54 +407,41 @@ test("/v1 与 MCP 等价：provider/搜索/执行/错误与 agent.md 同源", as
   });
 });
 
-test("单连接：仅默认连接可保存与执行，命名/别名/连接 ID 被拒绝且不泄露凭据", async () => {
+test("单连接：连接名/别名/连接 ID 等选择器被忽略，只读写默认连接且不泄露凭据", async () => {
   const ctx = await makeApp();
   try {
     await installTestProvider(ctx, "credential");
     const secret = "super-secret-probe-key";
 
-    const rejectedBodies = [
-      { authType: "api_key", values: { apiKey: secret }, connectionName: "other" },
-      { authType: "api_key", values: { apiKey: secret }, alias: "other" },
-      { authType: "api_key", values: { apiKey: secret }, connectionId: "other" },
-      { authType: "api_key", values: { apiKey: secret }, connectionId: "default" },
+    // 保存时携带选择器被忽略：只写入唯一默认连接，无 400、无第二份连接。
+    const saveVariants = [
+      { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection`, headers: {}, body: { authType: "api_key", values: { apiKey: secret }, connectionName: "other" } },
+      { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection`, headers: {}, body: { authType: "api_key", values: { apiKey: secret }, alias: "other" } },
+      { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection`, headers: {}, body: { authType: "api_key", values: { apiKey: secret }, connectionId: "other" } },
+      { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection?connectionName=other`, headers: {}, body: { authType: "api_key", values: { apiKey: secret } } },
+      { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection?alias=other`, headers: {}, body: { authType: "api_key", values: { apiKey: secret } } },
+      { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection?connectionId=other`, headers: {}, body: { authType: "api_key", values: { apiKey: secret } } },
+      { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection`, headers: { "x-oo-connector-alias": "other" }, body: { authType: "api_key", values: { apiKey: secret } } },
+      { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection`, headers: { "x-oo-connector-app-id": "other" }, body: { authType: "api_key", values: { apiKey: secret } } },
     ];
-    for (const body of rejectedBodies) {
-      const rejected = await ctx.json(`/api/connectors/${CREDENTIAL_PROVIDER.service}/connection`, { method: "PUT", body });
-      assert.equal(rejected.response.status, 400, JSON.stringify(rejected.data));
-      assert.equal(rejected.data.error.code, "unsupported_connection_name");
-      assert.equal(JSON.stringify(rejected.data).includes(secret), false);
-    }
-    const rejectedVariants = [
-      { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection?connectionName=other`, headers: {} },
-      { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection?alias=other`, headers: {} },
-      { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection?connectionId=other`, headers: {} },
-      { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection`, headers: { "x-oo-connector-alias": "other" } },
-      { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection`, headers: { "x-oo-connector-app-id": "other" } },
-    ];
-    for (const variant of rejectedVariants) {
-      const rejected = await ctx.json(variant.path, {
-        method: "PUT", headers: variant.headers, body: { authType: "api_key", values: { apiKey: secret } },
-      });
-      assert.equal(rejected.response.status, 400, `${variant.path} ${JSON.stringify(variant.headers)} 应 400`);
-      assert.equal(rejected.data.error.code, "unsupported_connection_name");
+    for (const variant of saveVariants) {
+      const saved = await ctx.json(variant.path, { method: "PUT", headers: variant.headers, body: variant.body });
+      assert.equal(saved.response.status, 200, `${variant.path} ${JSON.stringify(variant.headers)} ${JSON.stringify(saved.data)}`);
+      assert.equal(saved.data.configured, true);
+      assert.equal(saved.data.authType, "api_key");
+      assert.equal("connectionName" in saved.data, false);
+      assert.equal("default" in saved.data, false);
+      assert.equal(JSON.stringify(saved.data).includes(secret), false);
+      assert.equal(JSON.stringify(saved.data).includes("unsupported_connection_name"), false);
     }
     let detail = await ctx.json(`/api/connectors/${CREDENTIAL_PROVIDER.service}`);
-    assert.equal(detail.data.connection, undefined, "被拒绝的保存不应写入连接");
-
-    // 默认连接保存成功，响应与详情均不回显凭据。
-    const saved = await ctx.json(`/api/connectors/${CREDENTIAL_PROVIDER.service}/connection`, {
-      method: "PUT", body: { authType: "api_key", values: { apiKey: secret } },
-    });
-    assert.equal(saved.response.status, 200, JSON.stringify(saved.data));
-    assert.equal(saved.data.configured, true);
-    assert.equal(saved.data.authType, "api_key");
-    assert.equal(JSON.stringify(saved.data).includes(secret), false);
-    detail = await ctx.json(`/api/connectors/${CREDENTIAL_PROVIDER.service}`);
     assert.equal(detail.data.connection.configured, true);
     assert.equal(JSON.stringify(detail.data).includes(secret), false);
     const connectors = await ctx.json("/api/connectors");
     assert.equal(connectors.data.connectors.find((entry) => entry.service === CREDENTIAL_PROVIDER.service).status, "connected");
+    const connections = await ctx.json("/api/connections");
+    assert.equal(connections.data.filter((entry) => entry.service === CREDENTIAL_PROVIDER.service).length, 1, "始终只有一份默认连接");
+    assert.equal(connections.data.every((entry) => !("connectionName" in entry) && !("default" in entry)), true);
 
     // 默认连接执行成功，无审计/连接元数据，无凭据泄露。
     const executed = await ctx.json(`/v1/actions/${CREDENTIAL_PROVIDER.service}.whoami`, {
@@ -470,13 +457,8 @@ test("单连接：仅默认连接可保存与执行，命名/别名/连接 ID �
     assert.equal(JSON.stringify(executed.data).includes(secret), false);
     assertNoAuditMetadata(executed.data, "/v1 默认连接成功结果");
 
-    const explicitDefault = await ctx.json(`/v1/actions/${CREDENTIAL_PROVIDER.service}.whoami`, {
-      method: "POST", body: { input: { message: "default" }, connectionName: "default" },
-    });
-    assert.equal(explicitDefault.response.status, 200, JSON.stringify(explicitDefault.data));
-
-    // /v1/actions/:id 带非默认连接名/别名/查询/头 -> 400。
-    const rejectedExecutions = [
+    // 执行时携带选择器也被忽略：全部走默认连接并成功，无 400。
+    const selectorExecutions = [
       { body: { input: { message: "x" }, connectionName: "other" }, headers: {}, path: `/v1/actions/${CREDENTIAL_PROVIDER.service}.whoami` },
       { body: { input: { message: "x" }, alias: "other" }, headers: {}, path: `/v1/actions/${CREDENTIAL_PROVIDER.service}.whoami` },
       { body: { input: { message: "x" } }, headers: {}, path: `/v1/actions/${CREDENTIAL_PROVIDER.service}.whoami?connectionName=other` },
@@ -486,47 +468,23 @@ test("单连接：仅默认连接可保存与执行，命名/别名/连接 ID �
       { body: { input: { message: "x" }, connectionId: "other" }, headers: {}, path: `/v1/actions/${CREDENTIAL_PROVIDER.service}.whoami` },
       { body: { input: { message: "x" } }, headers: {}, path: `/v1/actions/${CREDENTIAL_PROVIDER.service}.whoami?connectionId=other` },
     ];
-    for (const variant of rejectedExecutions) {
-      const rejected = await ctx.json(variant.path, { method: "POST", headers: variant.headers, body: variant.body });
-      assert.equal(rejected.response.status, 400, `${variant.path} ${JSON.stringify(variant.headers)} 应 400`);
-      assert.equal(rejected.data.success, false);
-      assert.equal(rejected.data.errorCode, "unsupported_connection_name");
-      assert.deepEqual(rejected.data.meta, { actionId: `${CREDENTIAL_PROVIDER.service}.whoami` });
-      assert.equal(JSON.stringify(rejected.data).includes(secret), false);
+    for (const variant of selectorExecutions) {
+      const result = await ctx.json(variant.path, { method: "POST", headers: variant.headers, body: variant.body });
+      assert.equal(result.response.status, 200, `${variant.path} ${JSON.stringify(variant.headers)} ${JSON.stringify(result.data)}`);
+      assert.deepEqual(result.data, { success: true, message: "OK", data: { hasKey: true, message: "x" }, meta: {} });
+      assert.equal(JSON.stringify(result.data).includes(secret), false);
+      assert.equal(JSON.stringify(result.data).includes("unsupported_connection_name"), false);
     }
 
-    const probeGuideRejected = await ctx.json(`/api/actions/${CREDENTIAL_PROVIDER.service}.whoami/agent.md?connectionName=other`);
-    assert.equal(probeGuideRejected.response.status, 400);
-    assert.equal(probeGuideRejected.data.error.code, "unsupported_connection_name");
-    const guideHeaderRejected = await ctx.json(`/api/actions/${CREDENTIAL_PROVIDER.service}.whoami/agent.md`, {
+    // 指南带选择器仍返回默认连接信息。
+    const guide = await ctx.json(`/api/actions/${CREDENTIAL_PROVIDER.service}.whoami/agent.md?connectionName=other`, {
       headers: { "x-oo-connector-app-id": "other" },
     });
-    assert.equal(guideHeaderRejected.response.status, 400);
-    assert.equal(guideHeaderRejected.data.error.code, "unsupported_connection_name");
-    const guideConnectionIdRejected = await ctx.json(`/api/actions/${CREDENTIAL_PROVIDER.service}.whoami/agent.md?connectionId=other`);
-    assert.equal(guideConnectionIdRejected.response.status, 400);
-    assert.equal(guideConnectionIdRejected.data.error.code, "unsupported_connection_name");
+    assert.equal(guide.response.status, 200);
+    assert.match(guide.data, /## Current Connection/);
+    assert.match(guide.data, /Probe Cred API Key/);
 
-    // 单连接也适用于 OAuth 授权发起与连接删除。
-    const oauthRejected = await ctx.json(`/api/connectors/${CREDENTIAL_PROVIDER.service}/oauth/start`, {
-      method: "POST", body: { connectionName: "other" },
-    });
-    assert.equal(oauthRejected.response.status, 400);
-    assert.equal(oauthRejected.data.error.code, "unsupported_connection_name");
-    const deleteRejected = await ctx.json(`/api/connectors/${CREDENTIAL_PROVIDER.service}/connection?connectionName=other`, {
-      method: "DELETE",
-    });
-    assert.equal(deleteRejected.response.status, 400);
-    assert.equal(deleteRejected.data.error.code, "unsupported_connection_name");
-    const deleteBodyRejected = await ctx.json(`/api/connectors/${CREDENTIAL_PROVIDER.service}/connection`, {
-      method: "DELETE", body: { connectionName: "other" },
-    });
-    assert.equal(deleteBodyRejected.response.status, 400);
-    assert.equal(deleteBodyRejected.data.error.code, "unsupported_connection_name");
-    detail = await ctx.json(`/api/connectors/${CREDENTIAL_PROVIDER.service}`);
-    assert.equal(detail.data.connection.configured, true, "被拒绝的删除不应移除默认连接");
-
-    // MCP 使用同一默认连接执行。
+    // MCP 使用同一默认连接执行；guidance 连接摘要无命名连接字段。
     const rawMcp = await mcpRaw(ctx, "tools/call", {
       name: "execute_action",
       arguments: { actionId: `${CREDENTIAL_PROVIDER.service}.whoami`, input: { message: "mcp" } },
@@ -534,6 +492,26 @@ test("单连接：仅默认连接可保存与执行，命名/别名/连接 ID �
     assert.equal(rawMcp.status, 200, rawMcp.text.slice(0, 500));
     assert.deepEqual(rawMcp.body.result.structuredContent, { ok: true, data: { hasKey: true, message: "mcp" } });
     assertNoAuditMetadata(rawMcp.body.result.structuredContent, "MCP 单连接执行结果");
+    const rawGuide = await mcpRaw(ctx, "tools/call", {
+      name: "get_action_guide",
+      arguments: { actionId: `${CREDENTIAL_PROVIDER.service}.whoami` },
+    });
+    assert.equal(rawGuide.status, 200, rawGuide.text.slice(0, 500));
+    const mcpConnection = rawGuide.body.result.structuredContent.data.capability.connection;
+    assert.equal("connectionName" in mcpConnection, false);
+    assert.equal("default" in mcpConnection, false);
+    assert.equal(mcpConnection.service, CREDENTIAL_PROVIDER.service);
+
+    // 删除时携带选择器仍删除唯一默认连接。
+    const deleted = await ctx.json(`/api/connectors/${CREDENTIAL_PROVIDER.service}/connection?connectionName=other`, {
+      method: "DELETE",
+      headers: { "x-oo-connector-alias": "other" },
+      body: { connectionName: "other", connectionId: "other" },
+    });
+    assert.equal(deleted.response.status, 200, JSON.stringify(deleted.data));
+    detail = await ctx.json(`/api/connectors/${CREDENTIAL_PROVIDER.service}`);
+    assert.equal(detail.data.connection?.configured ?? false, false, "携带选择器的删除移除默认连接");
+    assert.equal((await ctx.json("/api/connections")).data.filter((entry) => entry.service === CREDENTIAL_PROVIDER.service).length, 0);
 
     assert.equal(runsCount(ctx.dataDir), 0, "单连接执行后 runs 表应为 0 行");
   } finally {

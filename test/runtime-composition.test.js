@@ -353,8 +353,9 @@ test("MCP：恰 4 工具，指南含完整 schema，执行无审计/多连接元
     assert.deepEqual(capability.requiredScopes, []);
     assert.deepEqual(capability.providerPermissions, []);
     assert.equal("policy" in capability, false);
-    assert.equal(capability.connection.connectionName, "default");
-    assert.equal(capability.connection.default, true);
+    assert.equal("connectionName" in capability.connection, false);
+    assert.equal("default" in capability.connection, false);
+    assert.equal(capability.connection.service, "echo_probe");
     assert.equal(capability.connection.authType, "no_auth");
     const detail = (await ctx.json("/api/actions/echo_probe.echo")).data;
     assert.deepEqual(capability.inputSchema, detail.inputSchema);
@@ -722,62 +723,39 @@ test("鉴权与路由裁剪：公开路径、401、已移除路由 404 与 OpenA
   }
 });
 
-test("单连接：只接受默认连接，命名/别名/连接 ID 被拒绝", async () => {
+test("单连接：连接名/别名/连接 ID 等选择器被忽略，只读写默认连接", async () => {
   const ctx = await startRuntime();
   try {
-    const rejectedBodies = [
-      { authType: "api_key", values: { apiKey: "secret-key" }, connectionName: "other" },
-      { authType: "api_key", values: { apiKey: "secret-key" }, alias: "other" },
-      { authType: "api_key", values: { apiKey: "secret-key" }, connectionId: "other" },
+    // 保存连接时携带任何上游选择器都被忽略：只写入唯一的默认连接。
+    const saveVariants = [
+      { path: "/api/connections/probe_cred", headers: {}, body: { authType: "api_key", values: { apiKey: "secret-key" }, connectionName: "other" } },
+      { path: "/api/connections/probe_cred", headers: {}, body: { authType: "api_key", values: { apiKey: "secret-key" }, alias: "other" } },
+      { path: "/api/connections/probe_cred", headers: {}, body: { authType: "api_key", values: { apiKey: "secret-key" }, connectionId: "other" } },
+      { path: "/api/connections/probe_cred?connectionName=other", headers: {}, body: { authType: "api_key", values: { apiKey: "secret-key" } } },
+      { path: "/api/connections/probe_cred?alias=other", headers: {}, body: { authType: "api_key", values: { apiKey: "secret-key" } } },
+      { path: "/api/connections/probe_cred?connectionId=other", headers: {}, body: { authType: "api_key", values: { apiKey: "secret-key" } } },
+      { path: "/api/connections/probe_cred", headers: { "x-oo-connector-alias": "other" }, body: { authType: "api_key", values: { apiKey: "secret-key" } } },
+      { path: "/api/connections/probe_cred", headers: { "x-oo-connector-app-id": "other" }, body: { authType: "api_key", values: { apiKey: "secret-key" } } },
     ];
-    for (const body of rejectedBodies) {
-      const rejected = await ctx.json("/api/connections/probe_cred", { method: "PUT", body });
-      assert.equal(rejected.response.status, 400, JSON.stringify(rejected.data));
-      assert.equal(rejected.data.error.code, "unsupported_connection_name");
-      assert.equal(rejected.text.includes("secret-key"), false);
+    for (const variant of saveVariants) {
+      const saved = await ctx.json(variant.path, { method: "PUT", headers: variant.headers, body: variant.body });
+      assert.equal(saved.response.status, 200, `${variant.path} ${JSON.stringify(saved.headers)} ${JSON.stringify(saved.data)}`);
+      assert.equal(saved.data.service, "probe_cred");
+      assert.equal("connectionName" in saved.data, false);
+      assert.equal("default" in saved.data, false);
+      assert.equal(saved.data.authType, "api_key");
+      assert.equal(saved.data.configured, true);
+      assert.equal(saved.data.status, "active");
+      assert.equal(saved.data.virtual, false);
+      assert.equal(saved.text.includes("secret-key"), false);
+      const connections = await ctx.json("/api/connections");
+      const probeConnections = connections.data.filter((entry) => entry.service === "probe_cred");
+      assert.equal(probeConnections.length, 1, "始终只有一份默认连接");
+      assert.equal(probeConnections[0].configured, true);
+      assert.equal("connectionName" in probeConnections[0], false);
+      assert.equal("default" in probeConnections[0], false);
+      assert.equal(connections.data.every((entry) => !("connectionName" in entry) && !("default" in entry)), true);
     }
-    const rejectedVariants = [
-      { path: "/api/connections/probe_cred?connectionName=other", headers: {} },
-      { path: "/api/connections/probe_cred?alias=other", headers: {} },
-      { path: "/api/connections/probe_cred?connectionId=other", headers: {} },
-      { path: "/api/connections/probe_cred", headers: { "x-oo-connector-alias": "other" } },
-      { path: "/api/connections/probe_cred", headers: { "x-oo-connector-app-id": "other" } },
-    ];
-    for (const variant of rejectedVariants) {
-      const rejected = await ctx.json(variant.path, {
-        method: "PUT",
-        headers: variant.headers,
-        body: { authType: "api_key", values: { apiKey: "secret-key" } },
-      });
-      assert.equal(rejected.response.status, 400, `${variant.path} ${JSON.stringify(variant.headers)} 应 400`);
-      assert.equal(rejected.data.error.code, "unsupported_connection_name");
-    }
-    let connections = await ctx.json("/api/connections");
-    assert.equal(connections.response.status, 200);
-    assert.deepEqual(connections.data.filter((entry) => entry.service === "probe_cred"), []);
-    assert.equal(connections.data.every((entry) => entry.connectionName === "default"), true);
-
-    const saved = await ctx.json("/api/connections/probe_cred", {
-      method: "PUT",
-      body: { authType: "api_key", values: { apiKey: "super-secret-key" } },
-    });
-    assert.equal(saved.response.status, 200, JSON.stringify(saved.data));
-    assert.equal(saved.data.service, "probe_cred");
-    assert.equal(saved.data.connectionName, "default");
-    assert.equal(saved.data.default, true);
-    assert.equal(saved.data.authType, "api_key");
-    assert.equal(saved.data.configured, true);
-    assert.equal(saved.data.status, "active");
-    assert.equal(saved.data.virtual, false);
-    assert.equal(saved.text.includes("super-secret-key"), false);
-
-    connections = await ctx.json("/api/connections");
-    const probeConnections = connections.data.filter((entry) => entry.service === "probe_cred");
-    assert.equal(probeConnections.length, 1);
-    assert.equal(probeConnections[0].connectionName, "default");
-    assert.equal(probeConnections[0].default, true);
-    assert.equal(connections.data.every((entry) => entry.connectionName === "default"), true);
-    assert.equal(connections.data.some((entry) => entry.service === "probe_cred" && entry.virtual), false);
 
     const executed = await ctx.json("/v1/actions/probe_cred.whoami", { method: "POST", body: { input: { message: "hello" } } });
     assert.equal(executed.response.status, 200, JSON.stringify(executed.data));
@@ -787,18 +765,13 @@ test("单连接：只接受默认连接，命名/别名/连接 ID 被拒绝", as
       data: { hasKey: true, message: "hello" },
       meta: {},
     });
-    assert.equal(executed.text.includes("super-secret-key"), false);
+    assert.equal(executed.text.includes("secret-key"), false);
     assertNoAuditMetadata(executed.data, "/v1 成功执行结果");
     assert.equal("connection" in executed.data, false);
     assert.equal("connection" in executed.data.meta, false);
 
-    const explicitDefault = await ctx.json("/v1/actions/probe_cred.whoami", {
-      method: "POST",
-      body: { input: { message: "default" }, connectionName: "default" },
-    });
-    assert.equal(explicitDefault.response.status, 200, JSON.stringify(explicitDefault.data));
-
-    const rejectedExecutions = [
+    // 执行时携带选择器也被忽略：全部使用默认连接并成功，无 400。
+    const selectorExecutions = [
       { body: { input: { message: "x" }, connectionName: "other" }, headers: {}, path: "/v1/actions/probe_cred.whoami" },
       { body: { input: { message: "x" }, alias: "other" }, headers: {}, path: "/v1/actions/probe_cred.whoami" },
       { body: { input: { message: "x" } }, headers: {}, path: "/v1/actions/probe_cred.whoami?connectionName=other" },
@@ -808,26 +781,41 @@ test("单连接：只接受默认连接，命名/别名/连接 ID 被拒绝", as
       { body: { input: { message: "x" }, connectionId: "other" }, headers: {}, path: "/v1/actions/probe_cred.whoami" },
       { body: { input: { message: "x" } }, headers: {}, path: "/v1/actions/probe_cred.whoami?connectionId=other" },
     ];
-    for (const variant of rejectedExecutions) {
-      const rejected = await ctx.json(variant.path, { method: "POST", headers: variant.headers, body: variant.body });
-      assert.equal(rejected.response.status, 400, `${variant.path} ${JSON.stringify(variant.headers)} 应 400`);
-      assert.equal(rejected.data.success, false);
-      assert.equal(rejected.data.errorCode, "unsupported_connection_name");
-      assert.deepEqual(rejected.data.meta, { actionId: "probe_cred.whoami" });
-      assert.equal(rejected.text.includes("super-secret-key"), false);
+    for (const variant of selectorExecutions) {
+      const result = await ctx.json(variant.path, { method: "POST", headers: variant.headers, body: variant.body });
+      assert.equal(result.response.status, 200, `${variant.path} ${JSON.stringify(variant.headers)} ${JSON.stringify(result.data)}`);
+      assert.deepEqual(result.data, { success: true, message: "OK", data: { hasKey: true, message: "x" }, meta: {} });
+      assert.equal(result.text.includes("unsupported_connection_name"), false);
+      assert.equal(result.text.includes("secret-key"), false);
     }
 
-    const guideRejected = await ctx.json("/api/actions/echo_probe.echo/agent.md?connectionName=other");
-    assert.equal(guideRejected.response.status, 400);
-    assert.equal(guideRejected.data.error.code, "unsupported_connection_name");
+    // 指南带选择器仍返回默认连接信息，且连接摘要不含命名连接字段。
+    const guide = await ctx.json("/api/actions/echo_probe.echo/agent.md?connectionName=other", { headers: { "x-oo-connector-app-id": "other" } });
+    assert.equal(guide.response.status, 200);
+    assert.match(guide.data, /## Current Connection/);
+    assert.match(guide.data, /Echo Probe Public/);
 
     const mcpExecuted = await ctx.callTool("execute_action", { actionId: "probe_cred.whoami", input: { message: "mcp" } });
     assert.deepEqual(mcpExecuted.structuredContent, { ok: true, data: { hasKey: true, message: "mcp" } });
     assertNoAuditMetadata(mcpExecuted.structuredContent, "MCP 需凭据执行结果");
 
     const mcpGuide = await ctx.callTool("get_action_guide", { actionId: "probe_cred.whoami" });
-    assert.equal(mcpGuide.structuredContent.data.capability.connection.connectionName, "default");
+    assert.equal("connectionName" in mcpGuide.structuredContent.data.capability.connection, false);
+    assert.equal("default" in mcpGuide.structuredContent.data.capability.connection, false);
+    assert.equal(mcpGuide.structuredContent.data.capability.connection.service, "probe_cred");
     assert.equal(mcpGuide.structuredContent.data.capability.connection.authType, "api_key");
+
+    // 删除时携带选择器仍删除唯一默认连接。
+    const deleted = await ctx.json("/api/connections/probe_cred?connectionName=other", {
+      method: "DELETE",
+      headers: { "x-oo-connector-alias": "other" },
+      body: { connectionName: "other", connectionId: "other" },
+    });
+    assert.equal(deleted.response.status, 200, JSON.stringify(deleted.data));
+    assert.equal(deleted.data.configured, false);
+    const afterDelete = await ctx.json("/api/connections");
+    assert.equal(afterDelete.data.filter((entry) => entry.service === "probe_cred").length, 0);
+    assert.equal((await ctx.json("/api/actions/echo_probe.echo/agent.md")).response.status, 200);
 
     assert.equal(ctx.runsCount(), 0, "单连接执行后 runs 表应为 0 行");
   } finally {
@@ -943,12 +931,15 @@ test("Provider 目录与 setup：4 内置 + 自定义，裁剪触发器元数据
     assert.equal(nonOAuth.response.status, 400);
     assert.equal(nonOAuth.data.error.code, "unsupported_auth_type");
 
-    const namedAuthorization = await ctx.json("/api/oauth/authorizations", {
+    // 连接名/别名等上游选择器被忽略：授权始终作用于默认连接。
+    const withSelector = await ctx.json("/api/oauth/authorizations", {
       method: "POST",
-      body: { service: "github", connectionName: "other" },
+      headers: { "x-oo-connector-alias": "other", "x-oo-connector-app-id": "other" },
+      body: { service: "github", connectionName: "other", alias: "other", connectionId: "other" },
     });
-    assert.equal(namedAuthorization.response.status, 400);
-    assert.equal(namedAuthorization.data.error.code, "unsupported_connection_name");
+    assert.equal(withSelector.response.status, 200, JSON.stringify(withSelector.data));
+    assert.match(withSelector.data.authorizationUrl, /^https:\/\/github\.com\/login\/oauth\/authorize/);
+    assert.equal(JSON.stringify(withSelector.data).includes("unsupported_connection_name"), false);
   } finally {
     await ctx.cleanup();
   }

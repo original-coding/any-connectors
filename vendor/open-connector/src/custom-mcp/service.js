@@ -43,7 +43,7 @@ export class CustomMcpService {
         await this.store.create(record, client);
         return this.catalog.withSnapshot(async () => {
             if (record.auth.type === "none")
-                return this.sync(service, undefined, undefined, signal);
+                return this.sync(service, undefined, signal);
             return record;
         });
     }
@@ -90,7 +90,7 @@ export class CustomMcpService {
         await this.store.delete(service, record.revision, { keepConnections: true });
         await this.catalog.refresh();
     }
-    async sync(service, credential, connectionId, signal) {
+    async sync(service, credential, signal) {
         const previous = this.get(service);
         let actions;
         try {
@@ -109,7 +109,6 @@ export class CustomMcpService {
         await this.store.publishTools({
             service,
             actions,
-            syncConnectionId: connectionId,
             syncedAt: new Date().toISOString(),
             revision: crypto.randomUUID(),
         }, previous.revision);
@@ -121,10 +120,10 @@ export class CustomMcpService {
             return;
         // Consent and credentials have already been saved; synchronization failures must not undo them.
         try {
-            await this.sync(record.service, credential, summary.id);
+            await this.sync(record.service, credential);
         }
         catch {
-            this.logger?.warn({ service: record.service, connectionId: summary.id }, "MCP tool synchronization failed after saving the connection; retry from the service settings.");
+            this.logger?.warn({ service: record.service }, "MCP tool synchronization failed after saving the connection; retry from the service settings.");
         }
     }
 }

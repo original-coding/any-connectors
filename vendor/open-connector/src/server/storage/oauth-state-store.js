@@ -1,4 +1,4 @@
-import { normalizeConnectionName } from "../../connection-service.js";
+import { defaultConnectionName } from "../../connection-service.js";
 import { initializeRetirement, lockRetirement, retirementMatches } from "./connection-retirement.js";
 /** Pending OAuth state shares the same durable fence and transaction as credential retirement. */
 export class SqlOAuthStateStore {
@@ -12,7 +12,7 @@ export class SqlOAuthStateStore {
         await this.transaction([{ sql: "delete from oauth_states where created_at < ?", values: [cutoff] }]);
     }
     async set(state) {
-        const connectionName = normalizeConnectionName(state.connectionName);
+        const connectionName = defaultConnectionName;
         const value = await this.codec.encode(JSON.stringify(state));
         const fence = retirementMatches(state.service, connectionName, state.retirementGeneration);
         await this.transaction([

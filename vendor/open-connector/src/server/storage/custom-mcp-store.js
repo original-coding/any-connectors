@@ -25,7 +25,6 @@ export class CustomMcpStore {
             auth: parseJson(readString(row, "auth_json")),
             enabled: row.enabled === 1,
             actions: parseJson(readString(row, "actions_json")),
-            syncConnectionId: row.sync_connection_id == null ? undefined : readString(row, "sync_connection_id"),
             syncedAt: row.last_synced_at == null ? undefined : readString(row, "last_synced_at"),
             syncError: row.sync_error == null ? undefined : readString(row, "sync_error"),
             revision: readString(row, "revision"),
@@ -80,18 +79,11 @@ export class CustomMcpStore {
     }
     async publishTools(record, expectedRevision) {
         await this.write([
-            // Match connection deletion's lock order so it cannot leave a stale sync reference.
             {
-                sql: "update connections set revision = revision where id = ? and service = ?",
-                values: [record.syncConnectionId ?? null, record.service],
-            },
-            {
-                sql: `update custom_mcp set actions_json = ?, sync_connection_id = (select id from connections where id = ? and service = ?),
-          last_synced_at = ?, sync_error = null, revision = ? where service = ? and revision = ? returning service`,
+                sql: `update custom_mcp set actions_json = ?, last_synced_at = ?, sync_error = null, revision = ?
+          where service = ? and revision = ? returning service`,
                 values: [
                     JSON.stringify(record.actions),
-                    record.syncConnectionId ?? null,
-                    record.service,
                     record.syncedAt,
                     record.revision,
                     record.service,

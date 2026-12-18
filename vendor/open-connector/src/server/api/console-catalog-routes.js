@@ -3,7 +3,7 @@ import { ConnectionError } from "../../connection-error.js";
 import { searchActions } from "../../core/action-search.js";
 import { renderActionMarkdown } from "./action-markdown.js";
 import { catalogLocale } from "./catalog-locale.js";
-import { jsonError, notFound, readConnectionName as defaultReadConnectionName } from "./http-utils.js";
+import { jsonError, notFound } from "./http-utils.js";
 import { mapConnectionErrorStatus } from "./runtime-api.js";
 import { readSearchQuery, serializeActionSearchResult } from "./runtime-catalog-routes.js";
 function stripWeakPrefix(etag) {
@@ -18,7 +18,7 @@ function requestMatchesEtag(ifNoneMatch, etag) {
     return ifNoneMatch.split(",").some((candidate) => stripWeakPrefix(candidate.trim()) === target);
 }
 /** Console catalog, providers, actions and documentation routes. */
-export function createConsoleCatalogRoutes({ catalog, connections, actionSearch, publicOrigin, readConnectionName = defaultReadConnectionName, serializeSearchResults: injectedSerializeSearchResults, }) {
+export function createConsoleCatalogRoutes({ catalog, connections, actionSearch, publicOrigin, serializeSearchResults: injectedSerializeSearchResults, }) {
     const app = new Hono();
     const serializeSearchResults = injectedSerializeSearchResults ??
         (async (results) => {
@@ -70,7 +70,7 @@ export function createConsoleCatalogRoutes({ catalog, connections, actionSearch,
         try {
             return context.text(renderActionMarkdown(action, {
                 transport: { kind: "http", origin: publicOrigin },
-                connection: await connections.getConnectionSummary(action.service, readConnectionName(context)),
+                connection: await connections.getConnectionSummary(action.service),
             }), 200, {
                 "content-type": "text/markdown; charset=utf-8",
             });

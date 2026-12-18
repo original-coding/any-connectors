@@ -12,6 +12,7 @@
 | T05/T07 证据 | `ticket/T05-onboarding`、`ticket/T07-console`（已合并进集成分支；实现 worktree 已清理） |
 | T08 收口 | `ticket/T08-acceptance`（已合并；结果见 [验收记录](acceptance-record.md) 与本清单第 6 节） |
 | T09 复核修复 | `ticket/T09-review-fixes`（缺陷修复/测试 `5c91b34`、vendor 清理/README/文档与截图 `a959d46`，合并提交 `2bd2fca`）；结果见 [验收记录](acceptance-record.md) §8 与 [T09 ticket](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) |
+| T10 单连接化收尾 | 直接在集成分支完成（移除选择器/命名连接/OAuth 连接请求/自定义 MCP `syncConnectionId`）；结果见 [验收记录](acceptance-record.md) §9 与 [T10 ticket](../.scratch/minimal-runtime/issues/10-single-connection-cleanup.md) |
 | Node | v24.22.1（仓库 `.tools/node24/bin`，或 nvm/系统 Node 24） |
 | 自动化数据目录 / 端口 | `data/acceptance`（4515）、`data/acceptance-ui`（4516）；不触碰 `tmp/acceptance` 人工验收环境 |
 | 假服务 | 假禅道 REST（LAN，假 Token）、假远端 MCP（Streamable HTTP，LAN，可切换 `tools/list` 失败）、浏览器层模拟企业微信扫码响应 |
@@ -46,7 +47,7 @@
 - `npm test`：**58/58 通过**；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`：**58/58 通过**（真实 Hacker News 外网动作执行，无跳过）。
 - `node scripts/check-docs.mjs`：通过（27 个 Markdown）；`node scripts/acceptance.mjs`：通过；`node scripts/ui-check.mjs`：**19 组通过**；`npm run verify`：通过。
 - `node scripts/baseline.mjs`：exit 0，fixture 未变（SHA-256 `ac20e99e…`）；`node scripts/measure-runtime.mjs`：vendor 1,769,505 bytes / 351 文件 / 11 直接依赖、`node_modules` 92 包 / 28.3 MiB、启动 17ms / RSS 78.3→84.4→91.0MB、4 Provider / 217 动作。
-- `scripts/prune-runtime.mjs` 幂等；KEEP Provider 校验和不变；`/api/oauth/configs*` 边缘方法白名单与 OpenAPI 一致；自定义 MCP 同步非法 `connectionId` 为 404 `connection_not_found`（不再 500）。
+- `scripts/prune-runtime.mjs` 幂等；KEEP Provider 校验和不变；`/api/oauth/configs*` 边缘方法白名单与 OpenAPI 一致；自定义 MCP 同步始终使用默认连接，`connectionId` 被忽略（T10）。
 
 ## 1. 七环节逐项清单
 
@@ -92,7 +93,7 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 目标行为 | 添加 Streamable HTTP / SSE 服务与 no-auth/headers/oauth2（含手动 OAuth 端点、transport、service）；测试并同步；同步失败保留上次工具集合与连接并显示 `syncError`；启用/禁用；更新仅显示名/启停（端点、传输、鉴权创建后固定，与 OpenConnector 上游一致）；删除；非法/非本地 `connectionId` 同步返回 404 `connection_not_found`（不 500）；错误脱敏；空态/失败态。 |
+| 目标行为 | 添加 Streamable HTTP / SSE 服务与 no-auth/headers/oauth2（含手动 OAuth 端点、transport、service）；测试并同步；同步失败保留上次工具集合与连接并显示 `syncError`；启用/禁用；更新仅显示名/启停（端点、传输、鉴权创建后固定，与 OpenConnector 上游一致）；删除；同步始终使用默认连接（`connectionId` 等选择器被忽略）；错误脱敏；空态/失败态。 |
 | 实现位置 | `src/connector-service.js`：`addMcpService()`/`updateMcpService()`/`syncMcpService()`/`deleteMcpService()`/`enableConnector()`/`disableConnector()`、`upstreamError()`；`public/app.js`：`openAddMcpModal()`（none/headers/oauth2、手动端点、请求头行、内联错误）、`overviewHtml()`（Endpoint/传输/鉴权/状态/同步时间/工具数、`#mcp-sync-error` 保留工具提示、`测试并同步工具`/`重命名`/启停/删除）、`openRenameMcpModal()`（PATCH `/api/custom-mcp/:service`）、`renderActionsTab()`（未同步/已禁用空态）。 |
 | 验证证据 | 测试：`test/onboarding.test.js`「自定义远端 MCP：headers 连接、同步失败保留工具、改名、禁用保留连接、删除与错误脱敏」（headers setup 字段、保存连接、带 Header 同步、失败保留工具与 `syncError`、PATCH 改名与重名 409、禁用保留连接/工具、删除清理连接、日志脱敏）、「Action ID 边缘校验与 runtime 对齐…」（含 `get-item`/`sum.v1`）与「自定义远端 MCP：OAuth2 自动发现失败提示可操作、手动 OAuth 端点可创建」；`test/mcp.test.js` 2 项（含 `ghost-id`/`hackernews:default` 同步返回 404 `connection_not_found`、不泄露内部信息、保留工具快照）；`test/agent.test.js`「OpenAPI 列出的控制面路径…」。UI 检查：「自定义 MCP（no-auth）添加、改名、同步失败保留工具、启停与删除入口」（含 `get-item`/`sum.v1` 指南与真实调试执行）「自定义 MCP（headers）…」「自定义 MCP（OAuth2）自动发现失败提示、手动端点创建、配置回显与授权入口」。 |
 | 状态 | **通过（自动化，LAN 假 MCP）**。SSE 传输选项已呈现但自动化仅用 Streamable HTTP 假服务；真实外部 MCP 的 OAuth 自动发现/SSE 见第 3、4 节偏差与人工项。 |
@@ -173,7 +174,7 @@
 9. **测试 fixture**：`test/fixtures/oauth_probe`（验证 OAuth 描述/帮助/注册步骤/选项/手动 OAuth 端点；T09 增加含 `&` 的 workspace/help 链接与 `signingSecret` secretExtra 字段）与 `test/fixtures/unverified_probe`（验证未声明校验能力时的“未验证”行为）；均为测试数据，不进入 `packages/` 生产清单。
 10. **自定义 MCP “更新”范围**：仅显示名/启停可更新；端点、传输与鉴权创建后固定，与 OpenConnector 上游一致；文档与 UI 均按此表述。
 11. **OAuth 配置安全更新**：`detail()` 合并的安全摘要不含 secret；控制台按“预填 + 合并已有 extra + 只提交非空 secret”保存；API 保持 runtime 原生“提交的 extra 整体替换”语义，不重填 secret 时同 clientId 保留已存 secret。
-12. **Action ID 与连接 ID**：边缘/控制面与 runtime 使用同一 service/action 语法（service `[a-z0-9_-]{1,100}`，tool `[A-Za-z0-9_.-]{1,128}`）；连接名/别名/`x-oo-connector-app-id`/`connectionId` 均不被接受（仅默认连接）。
+12. **Action ID 与单连接**：边缘/控制面与 runtime 使用同一 service/action 语法（service `[a-z0-9_-]{1,100}`，tool `[A-Za-z0-9_.-]{1,128}`）；T10 起连接名/别名/连接 ID 等上游选择器被忽略，仅读写默认连接，不再返回 `unsupported_connection_name`。
 13. **设置页 Token 最小披露**：渲染不请求完整 Token；复制时按需读取并写入剪贴板、不展开；完整 Token 仅在 Agent 页与配置片段按需展示。
 
 ## 4. 人工验证项（真实环境）
@@ -269,10 +270,17 @@
 
 ### T09 独立复核修复（补充）
 
-- **复核发现与修复**：按 [T09 ticket](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) 修复 1–15 项——Action ID 边缘语法对齐（`get-item`/`sum.v1` 等）、OAuth 配置安全回显与表单合并、自定义 MCP 同步非法 `connectionId` 错误映射（404）、`linkify` 不双重转义、设置页 Token 最小披露、使用说明与基线脚本可移植性、`auth.js`/`cache-policy`/`connect-server` 清理、SQLite 无调用方 store 与类型模块清理、vendor README 收敛、OAuth 控制面方法白名单、连接 ID 拒绝断言与文档、自定义 MCP 更新范围澄清、共享常量与低风险去重；逐项原因、提交号与保留判断项见 [验收记录](acceptance-record.md) §8 与 ticket Resolution。
+- **复核发现与修复**：按 [T09 ticket](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) 修复 1–15 项——Action ID 边缘语法对齐（`get-item`/`sum.v1` 等）、OAuth 配置安全回显与表单合并、自定义 MCP 同步非法 `connectionId` 错误映射（404；T10 已改为忽略选择器）、`linkify` 不双重转义、设置页 Token 最小披露、使用说明与基线脚本可移植性、`auth.js`/`cache-policy`/`connect-server` 清理、SQLite 无调用方 store 与类型模块清理、vendor README 收敛、OAuth 控制面方法白名单、连接 ID 拒绝断言与文档（T10 已改为忽略选择器）、自定义 MCP 更新范围澄清、共享常量与低风险去重；逐项原因、提交号与保留判断项见 [验收记录](acceptance-record.md) §8 与 ticket Resolution。
 - **vendor 清理与数字**：删除 5 个无调用方 store/类型模块（10 个 `.js`/`.d.ts`）并替换目标 README；vendor 1,769,505 bytes / 351 文件（158 `.js` + 158 `.d.ts` + 29 资产 + 6 JSON）、`du -sh` 约 2.8M；保留且不加载的兼容/类型模块 13 个；KEEP Provider 校验和不变。
 - **复跑结果**：`npm test` 58/58、`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 58/58、check-docs 27、acceptance、UI 19 组、verify、baseline（fixture 未变）、measure（vendor 1,769,505 bytes / 351 文件、启动 17ms / RSS 78.3→84.4→91.0MB）、prune 幂等均通过；截图 8 张重新生成并逐张检查。
 - **未验证项**：真实 GitHub OAuth、真实企业微信扫码/MCP URL、真实禅道 21.7.9、真实外部 MCP 仍为人工验证项（第 4 节，未验证）。
+
+### T10 单连接化收尾
+
+- **背景与决策**：每个连接器只有一份可用连接、不考虑多连接；移除上游多连接选择器（`connectionName`/`alias`/`connectionId`/`x-oo-connector-alias`/`x-oo-connector-app-id`）的读取与 400 拒绝，改为忽略并始终使用默认连接。
+- **实现**：删除 `readConnectionName` 与 `unsupported_connection_name` 错误；`ConnectionService` 公共方法不再接受连接名/连接 ID，只读写内部固定 `default` 键；连接摘要与 MCP `capability.connection` 移除 `connectionName`/`default`；OAuth 流删除连接请求与命名连接分支（state-only，`connection-request-store` 移除）；自定义 MCP 删除 `syncConnectionId`/`connectionId` 分支；OpenAPI 移除相关字段与说明；边缘控制面移除选择器校验。
+- **验证**：`test/runtime-composition.test.js` 与 `test/mcp-client.test.js` 改为断言“携带选择器被忽略、只写入/读取默认连接、无第二份连接、无 `unsupported_connection_name`、响应无命名连接字段”；`test/mcp.test.js` 断言 MCP 同步忽略 `connectionId`；`npm test` 58/58、`node scripts/check-docs.mjs`、`node scripts/acceptance.mjs`、`node scripts/ui-check.mjs`（19 组）、`npm run verify`、`node scripts/baseline.mjs`（fixture 未变）通过；KEEP Provider 校验和不变。
+- **部署**：人工验收环境按新提交重新部署（`tmp/acceptance`，端口 4320），见 [验收记录](acceptance-record.md) §9 与 [T10 ticket](../.scratch/minimal-runtime/issues/10-single-connection-cleanup.md)。
 
 ## 7. 状态汇总
 
@@ -287,6 +295,7 @@
 | T07 控制台收尾（导航/hash、设置 Token、Agent 页、备份恢复、重置） | 通过（自动化） |
 | T07 脱敏截图存档（8 张 + README） | 已入库，人工查看通过 |
 | T08 验收与文档收口 | 已完成（验收记录、文档同步、vendor 清理、基线脚本修复） |
-| T09 独立复核修复（1–15 项、vendor 清理、文档/截图、复跑） | 已完成（`npm test` 58/58、UI 19 组、verify、baseline、measure、prune 均通过） |
+| T09 独立复核修复（1–15 项、vendor 清理、文档/截图、复跑） | 已完成（`npm test` 58/58、UI 19 组、verify、baseline、measure、prune 均通过；单连接守卫已由 T10 取代） |
+| T10 单连接化收尾（移除选择器/命名连接/连接请求/syncConnectionId） | 已完成（`npm test` 58/58、UI 19 组、verify、baseline、measure 通过） |
 | `npm test` / `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` / `npm run verify` | 58/58 通过 / 58/58 通过（真实 Hacker News 外网动作）/ 通过 |
-| `node scripts/baseline.mjs` / `measure-runtime.mjs` | exit 0、fixture 未变 / vendor 1,769,505 bytes·351 文件、`node_modules` 92 包·28.3 MiB |
+| `node scripts/baseline.mjs` / `measure-runtime.mjs` | exit 0、fixture 未变 / vendor 1,713,940 bytes·350 文件、`node_modules` 92 包·28.3 MiB |

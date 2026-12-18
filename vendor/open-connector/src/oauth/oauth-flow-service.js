@@ -1,7 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ConnectionError } from "../connection-error.js";
-import { normalizeConnectionName } from "../connection-service.js";
-import { providerFetch, ProviderDispatchRequestError, withProviderHttpDispatchResult, } from "../providers/provider-runtime.js";
+import { providerFetch, withProviderHttpDispatchResult } from "../providers/provider-runtime.js";
 import { resolveOAuthClientSnapshot, resolveRequestedOAuthScopes } from "./oauth-client-config-service.js";
 import { readOAuthScopes } from "./oauth-scopes.js";
 import { requestAuthorizationCodeToken } from "./oauth-token.js";
@@ -13,7 +12,6 @@ export class OAuthFlowService {
     connections;
     providerLoader;
     states;
-    requests;
     stateMaxAgeMs;
     secretCodec;
     isCustomClientConfigAllowed;
@@ -22,7 +20,6 @@ export class OAuthFlowService {
         this.connections = input.connections;
         this.providerLoader = input.providerLoader;
         this.states = input.states;
-        this.requests = input.requests;
         this.stateMaxAgeMs = input.stateMaxAgeMs ?? 15 * 60 * 1000;
         this.secretCodec = input.secretCodec;
         this.isCustomClientConfigAllowed = input.isCustomClientConfigAllowed ?? (() => false);
@@ -32,69 +29,6 @@ export class OAuthFlowService {
         await this.states.deleteCreatedBefore(new Date(Date.now() - this.stateMaxAgeMs).toISOString());
         await this.states.set(pending);
         return { authorizationUrl, state: pending.state };
-    }
-    async startConnectionRequest(input) {
-        validateReturnUri(input.returnUri);
-        const requestedScopes = input.authorizationOptionIds;
-        if (input.target && (input.target.source === "saas" || input.target.credential.authType !== "oauth2")) {
-            throw new OAuthFlowError("unsupported_auth_type", "This connection does not use OAuth.");
-        }
-        const configured = await this.clientConfigs.getConfig(input.service);
-        if (!configured)
-            throw new OAuthFlowError("oauth_client_config_required", `Configure an OAuth client for ${input.service} first.`);
-        const config = this.clientConfigs.normalizeConfig(input.service, {
-            ...configured,
-            requestedScopes: requestedScopes ?? configured.requestedScopes,
-            extra: { ...configured.extra, ...input.extra },
-            secretExtra: { ...configured.secretExtra, ...input.secretExtra },
-        });
-        const connectionName = input.target?.connectionName ?? input.connectionName ?? crypto.randomUUID();
-        const { pending, authorizationUrl } = await this.prepareAuthorization({
-            service: input.service,
-            connectionName,
-            scope: input.scope,
-        }, config);
-        const request = {
-            ...pending,
-            connectionName,
-            connectionRequestId: crypto.randomUUID(),
-            owner: input.owner,
-            expiresAt: new Date(Date.parse(pending.createdAt) + 10 * 60_000).toISOString(),
-            returnUri: input.returnUri,
-            target: input.target ? { id: input.target.id, revision: input.target.revision } : undefined,
-        };
-        await this.requests.create(request);
-        return {
-            authorizationUrl,
-            stateHandle: pending.state,
-            connectionRequestId: request.connectionRequestId,
-            status: "initiated",
-            expiresAt: request.expiresAt,
-        };
-    }
-    /** Omit `owner` for the operator view of every request. */
-    async getConnectionRequest(id, owner) {
-        return this.requests.get(id, owner);
-    }
-    /** Fail every open request of one owner, including a callback already in flight, so it cannot store its connection. */
-    async cancelPendingRequests(owner) {
-        return this.requests.cancelPending(owner);
-    }
-    async rejectAuthorization(state, denied, issuer) {
-        const pending = await this.requests.claim(state);
-        if (!pending)
-            return undefined;
-        try {
-            assertOAuthIssuer(pending, issuer);
-        }
-        catch (error) {
-            if (error instanceof OAuthFlowError) {
-                await this.requests.fail(pending.connectionRequestId, error.code, error.message);
-            }
-            throw error;
-        }
-        await this.requests.fail(pending.connectionRequestId, denied ? "invalid_input" : "provider_error", denied ? "Authorization was denied." : "OAuth connection failed.");
-        return callbackReturnUri(pending, "error", denied ? "invalid_input" : "provider_error", denied ? "Authorization was denied." : "OAuth connection failed.");
     }
     /**
      * Ends a runtime authorization (`POST /api/oauth/authorizations`) that the
@@ -109,16 +43,14 @@ export class OAuthFlowService {
         assertOAuthIssuer(pending, issuer);
         return true;
     }
-    async prepareAuthorization(input, requestConfig) {
+    async prepareAuthorization(input) {
         const { service } = input;
-        const connectionName = normalizeConnectionName(input.connectionName);
         this.connections.assertProviderAvailable(service);
-        const retirementGeneration = await this.connections.getRetirementGeneration(service, connectionName);
+        const retirementGeneration = await this.connections.getRetirementGeneration(service);
         const auth = this.clientConfigs.getOAuthDefinition(service);
-        const config = requestConfig ??
-            (input.clientConfig
-                ? this.resolveCustomClientConfig(service, input.clientConfig)
-                : await this.clientConfigs.getConfig(service));
+        const config = input.clientConfig
+            ? this.resolveCustomClientConfig(service, input.clientConfig)
+            : await this.clientConfigs.getConfig(service);
         if (!config) {
             throw new OAuthFlowError("oauth_client_config_required", `Configure an OAuth client for ${service} first.`);
         }
@@ -129,8 +61,6 @@ export class OAuthFlowService {
         const redirectUri = this.clientConfigs.expectedRedirectUri(service, config);
         const pending = {
             service,
-            connectionName,
-            ...(input.scope === undefined ? {} : { scope: input.scope }),
             retirementGeneration,
             state,
             createdAt: now.toISOString(),
@@ -140,7 +70,7 @@ export class OAuthFlowService {
             redirectUri,
             clientConfig: input.clientConfig
                 ? config
-                : (this.clientConfigs.snapshotEnvironmentClient(config) ?? (requestConfig || auth.issuer ? config : undefined)),
+                : (this.clientConfigs.snapshotEnvironmentClient(config) ?? (auth.issuer ? config : undefined)),
         };
         const authorizationUrl = new URL(this.clientConfigs.resolveEndpointUrl(service, auth.authorizationUrl, config));
         if (auth.resource)
@@ -183,12 +113,8 @@ export class OAuthFlowService {
         };
     }
     async completeAuthorization(input) {
-        const request = await this.requests.claim(input.state);
-        const pending = request ?? (await this.states.take(input.state));
-        if (!pending || typeof pending.retirementGeneration !== "string") {
-            throw new OAuthFlowError("invalid_oauth_state", "OAuth state is missing or expired.");
-        }
-        if (!request && isExpiredOAuthState(pending, this.stateMaxAgeMs)) {
+        const pending = await this.states.take(input.state);
+        if (!pending || typeof pending.retirementGeneration !== "string" || isExpiredOAuthState(pending, this.stateMaxAgeMs)) {
             throw new OAuthFlowError("invalid_oauth_state", "OAuth state is missing or expired.");
         }
         try {
@@ -207,7 +133,6 @@ export class OAuthFlowService {
             tokenResponse = await withProviderHttpDispatchResult({
                 operation: "oauth",
                 service: pending.service,
-                connectionId: request?.target?.id,
             }, async () => {
                 if (providerOAuth?.exchangeCode) {
                     return providerOAuth.exchangeCode({
@@ -266,63 +191,18 @@ export class OAuthFlowService {
                     },
                 },
             };
-            if (request) {
-                const credential = await this.connections.prepareOAuthCredential(pending.service, oauthCredential, input.signal);
-                input.signal?.throwIfAborted();
-                const appId = await this.requests.complete(request, credential, input.signal);
-                if (!appId) {
-                    // The scope was deleted while the provider issued this grant: end the grant instead of leaving it live.
-                    if ((await this.requests.get(request.connectionRequestId))?.errorCode === "scope_deleted") {
-                        await this.connections.revokeUnstoredCredential(pending.service, credential);
-                        throw new OAuthFlowError("scope_deleted", "The scope was deleted during authorization.");
-                    }
-                    if (request.target) {
-                        try {
-                            await this.connections.getStoredConnection(request.target.id);
-                        }
-                        catch (error) {
-                            if (error instanceof ConnectionError && error.code === "connection_not_found")
-                                throw new OAuthFlowError("app_not_found", "App not found.");
-                            throw error;
-                        }
-                    }
-                    throw new OAuthFlowError("request_key_conflict", "The connection changed during authorization.");
-                }
-                await this.connections.connectionSaved(appId);
+            try {
+                await this.connections.setOAuthCredential(pending.service, oauthCredential, input.signal, pending.retirementGeneration);
             }
-            else {
-                try {
-                    await this.connections.setOAuthCredential(pending.service, oauthCredential, pending.connectionName, input.signal, pending.retirementGeneration, pending.scope);
+            catch (error) {
+                if (error instanceof ConnectionError && error.code === "connection_retired") {
+                    await this.connections.revokeUnstoredCredential(pending.service, oauthCredential);
                 }
-                catch (error) {
-                    if (error instanceof ConnectionError && error.code === "connection_retired") {
-                        await this.connections.revokeUnstoredCredential(pending.service, oauthCredential);
-                    }
-                    throw error;
-                }
+                throw error;
             }
-            return {
-                service: pending.service,
-                connected: true,
-                ...(request?.returnUri ? { returnUri: callbackReturnUri(request, "success") } : {}),
-            };
+            return { service: pending.service, connected: true };
         }
         catch (error) {
-            if (error instanceof ProviderDispatchRequestError) {
-                if (!request)
-                    throw error;
-                await this.requests.fail(request.connectionRequestId, "rate_limited", error.message);
-                throw new OAuthCallbackError("rate_limited", error.message, callbackReturnUri(request, "error", "rate_limited", error.message), error);
-            }
-            if (request) {
-                const code = error instanceof OAuthFlowError &&
-                    ["app_not_found", "request_key_conflict", "scope_deleted"].includes(error.code)
-                    ? error.code
-                    : "provider_error";
-                const message = "OAuth connection failed.";
-                await this.requests.fail(request.connectionRequestId, code, message);
-                throw new OAuthCallbackError(code, message, callbackReturnUri(request, "error", code, message), error);
-            }
             throw error;
         }
     }
@@ -386,40 +266,6 @@ export class OAuthFlowError extends Error {
         super(message);
         this.code = code;
     }
-}
-export function validateReturnUri(value) {
-    if (!value)
-        return;
-    let url;
-    try {
-        url = new URL(value);
-    }
-    catch {
-        throw new OAuthFlowError("invalid_input", "returnUri must be a valid URL.");
-    }
-    if (!["http:", "https:", "oomol:"].includes(url.protocol)) {
-        throw new OAuthFlowError("invalid_input", "returnUri scheme is not allowed.");
-    }
-}
-export class OAuthCallbackError extends OAuthFlowError {
-    returnUri;
-    constructor(code, message, returnUri, cause) {
-        super(code, message);
-        this.returnUri = returnUri;
-        this.cause = cause;
-    }
-}
-export function callbackReturnUri(pending, status, code, message) {
-    if (!pending.returnUri)
-        return undefined;
-    const url = new URL(pending.returnUri);
-    url.searchParams.set("status", status);
-    url.searchParams.set("service", pending.service);
-    if (code)
-        url.searchParams.set("code", code);
-    if (message)
-        url.searchParams.set("message", message);
-    return url.toString();
 }
 /** Check both successful and refused authorization responses before using provider-supplied data. */
 function assertOAuthIssuer(pending, issuer) {

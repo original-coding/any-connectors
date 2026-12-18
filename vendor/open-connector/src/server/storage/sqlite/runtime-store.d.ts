@@ -3,7 +3,6 @@ import type { IOAuthClientConfigStore, OAuthClientConfig } from "../../../oauth/
 import type { ISecretCodec } from "../../secrets/secret-codec-core.ts";
 import type { MigrationSource } from "../migration-source.ts";
 import { DatabaseSync } from "node:sqlite";
-import { ConnectionRequestStore } from "../connection-request-store.ts";
 import { SqlConnectionStore } from "../connection-store.ts";
 import { CustomMcpStore } from "../custom-mcp-store.ts";
 import { SqlOAuthStateStore } from "../oauth-state-store.ts";
@@ -17,7 +16,6 @@ interface SqliteRuntimeDatabaseOptions {
  */
 export declare class SqliteRuntimeDatabase {
     readonly customMcpStore: CustomMcpStore;
-    readonly connectionRequestStore: ConnectionRequestStore;
     readonly connectionStore: SqlConnectionStore;
     readonly oauthClientConfigStore: SqliteOAuthClientConfigStore;
     readonly oauthStateStore: SqlOAuthStateStore;

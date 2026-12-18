@@ -14,8 +14,6 @@ export type ExecutionTarget = {
 interface ResolveExecutionTargetInput {
     connections: Pick<ConnectionService, "getConnectionSummary" | "resolveConnection">;
     service: string;
-    connectionName?: string;
-    connectionId?: string;
     operation: "action" | "proxy" | "trigger";
     actionId?: string;
     policy?: ActionPolicySnapshot;

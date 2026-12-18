@@ -43,7 +43,7 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 - **发现顺序**：`list_apps` 找到连接器 → `search_actions` 找到工具 → `get_action_guide` 获取说明与 schema → `execute_action` 调用；搜索只返回摘要，schema 按需获取。
 - **HTTP 等价链路**：`/v1/health`、`/v1/providers`、`/v1/providers/:service/setup`、`/v1/actions`、`/v1/actions/search`、`/v1/actions/:actionId` 等；动作指南可通过 `/api/actions/:actionId/agent.md` 获取，与 MCP guide 同源；Provider OAuth 回调 `/oauth/callback`；成功响应 `meta:{}`、无审计与多连接字段。动作 ID 为 `<service>.<tool>`（service `[a-z0-9_-]{1,100}`，tool `[A-Za-z0-9_.-]{1,128}`），含 `-`/`.` 的合法工具名（如自定义 MCP 的 `get-item`、`sum.v1`）在详情、指南、`/v1` 与调试中可用。
 - **OpenAPI**：`/openapi.json` 是公开发现文档（浏览器可直接打开；边缘注入本地 Token 后转发 runtime，Token 不进入 URL 或响应），内容恰为实际暴露的 23 条路径；`/v1/health` 需 Token，其余 `/v1`、`/mcp`、`/api/*` 均需 Token。
-- **认证与访问**：单一本地 Token，管理面与 Agent 共用；轮换/重置后旧 Token 立即失效；只监听本机回环；单连接使用默认连接，非默认连接名/别名/连接 ID（`x-oo-connector-app-id`/`connectionId`）均不被接受（400 `unsupported_connection_name`）；目标外与未知路径返回 404（未授权统一 401）。
+- **认证与访问**：单一本地 Token，管理面与 Agent 共用；轮换/重置后旧 Token 立即失效；只监听本机回环；每个连接器只有一份默认连接，请求中携带的上游连接选择器字段（连接名/别名/连接 ID 等）一律被忽略、不会创建或选中第二份连接；目标外与未知路径返回 404（未授权统一 401）。
 
 ### 2.4 控制台
 

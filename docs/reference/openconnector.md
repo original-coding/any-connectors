@@ -39,7 +39,7 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 | Guide | `capability` 含 `policy`/`connection`，无 schema；markdown 只有参数表、无输出 schema | `capability` 去 `policy`、增 `inputSchema`/`outputSchema`；markdown 含 `## Input Schema`/`## Output Schema`；MCP 与 HTTP `agent.md` 除 Execute 传输示例外同源 |
 | 执行与审计 | `executionId`/`auditPersisted`/`remoteExecutionId`/`connection`；写入 runs | 无审计/运行历史；成功 `{ok:true,data}` / `meta:{}`，失败 `{ok:false,error}` / `meta:{actionId}`；`runs` 表 0 行；`/api/runs` 404 |
 | 鉴权 | admin/runtime 双 Token、cookie 会话、scoped token、OAuth AS | 单一本地 Token；`/health`、`/oauth/callback*`、`/openapi.json`（边缘公开发现并注入 Token）公开；`/v1/health`、`/mcp*`、`/api/*` 需 Token；401 形状对齐原生 |
-| 连接 | 多连接/命名连接/别名/虚拟连接 | 单连接默认连接；非默认名称/别名/查询/头及 `connectionId` 均 400 `unsupported_connection_name` |
+| 连接 | 多连接/命名连接/别名/虚拟连接 | 单连接：每个 Provider 仅一份默认连接；上游连接名/别名/连接 ID 选择器不被读取（请求中携带时忽略）；连接摘要不含命名连接字段；OAuth 连接请求流程移除 |
 | 路由与 OpenAPI | 58 条路径 + `/docs` + proxy/trigger/file/marketplace/SaaS/OAuth AS | 23 条路径（见 [技术设计](../technical-design.md) 4.2）；`/docs`、`/api/runs*`、`/api/files*`、`/api/trigger-*`、`/api/marketplace*`、`/api/oauth-clients*`、`/v1/proxy/*`、`/oauth/mcp*` 等 404 |
 | 存储与可选后端 | SQLite 或 PostgreSQL（`OOMOL_CONNECT_DATABASE_URL`） | 仅 SQLite；移除 `pg` 与 `postgresql/*.sql`；SQLite 迁移与保留 store 类不变 |
 | 文件/触发器/市场/代理 | transit files、trigger 执行与事件验证、marketplace、proxy | 全部移除；依赖 transit files 的 Provider 动作不可用（Provider 代码不改）；KEEP Provider 引用的 `triggers/common/*` 与签名模块保留 |
@@ -56,7 +56,7 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 ### 体积观察与 vendored 事实
 
 - 完整 npm 包：tarball 14,663,299 bytes；解包约 175M（`du -sh`）、9,949 个文件。
-- 本项目 vendored（KEEP：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`；T08/T09 清理后）：`vendor/open-connector/` 1,769,505 bytes（1.69 MiB，含 `UPSTREAM.md`）、351 个文件（158 个 `.js`、158 个 `.d.ts`、29 个资产文件、6 个 JSON；KEEP Provider 源码 40 个、catalog 4 个、SQLite 迁移 24 个）；`du -sh` 约 2.8M。KEEP Provider 源码与 catalog 与上游逐字节一致，SHA-256 清单见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。
+- 本项目 vendored（KEEP：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`；T08/T09/T10 清理后）：`vendor/open-connector/` 1,713,940 bytes（1.63 MiB，含 `UPSTREAM.md`）、350 个文件（157 个 `.js`、158 个 `.d.ts`、29 个资产文件、6 个 JSON；KEEP Provider 源码 40 个、catalog 4 个、SQLite 迁移 24 个）；`du -sh` 约 2.8M。KEEP Provider 源码与 catalog 与上游逐字节一致，SHA-256 清单见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。
 - 内置可选包（`packages/`）合计 18,223 bytes（0.02 MiB）、7 个文件：5 个 `connector.json` 与禅道入口/Provider 文件；Provider 行为代码全部来自 vendor 或自定义包自身。
 - 依赖：根 `package.json` 直接依赖 3 个（`@oomol-lab/open-connector` 的 `file:vendor/open-connector`、`fflate`、`qrcode-svg`）；vendor `package.json` 声明 11 个直接依赖；安装后 `node_modules` 92 个包（含传递依赖）、29,639,067 bytes（28.3 MiB）、`du -sh` 40M。
 - 启动（Node v24.22.1，默认 4 个内置 Provider，`node scripts/measure-runtime.mjs`）：冷启动约 17ms、RSS 约 78.3 → 84.4 → 91.0MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）；单次实测，随机器负载波动。

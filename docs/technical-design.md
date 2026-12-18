@@ -37,7 +37,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 | 能力 | 内容 |
 | --- | --- |
 | Provider 与包 | 目录与 setup、执行器加载、`customProviders` 注册、内置可选 Provider 打包、目录资产生成（`getConnectorBuildOptions`）、包安装后重建 runtime |
-| 连接 | 单连接默认连接、凭据校验、保存/删除、连接状态；仅默认连接：非默认 `connectionName`/`alias`（body/query/`x-oo-connector-alias`）、`x-oo-connector-app-id` 与 `connectionId`（body/query）一律拒绝（400 `unsupported_connection_name`） |
+| 连接 | 单连接：每个 Provider 只有一份默认连接（内部固定存储键 `default`）、凭据校验、保存/删除、连接状态；上游连接选择器（`connectionName`/`alias`/`connectionId`/`x-oo-connector-*`）不被读取、请求中携带时被忽略，任何情况下不会创建或选中第二份连接；连接摘要不含命名连接字段 |
 | 授权 | Provider OAuth 客户端配置（详情回显 `clientId` 与非 secret `extra`，secret 不回显；表单保存合并已有 extra 并只提交非空 secret）、授权发起、`/oauth/callback`；自定义远端 MCP 的 no-auth/headers/OAuth |
 | 自定义 MCP | `/api/custom-mcp` 新增、更新显示名/启停、同步/测试、删除；端点、传输与鉴权创建后固定；工具同步为动作 |
 | 动作 | 目录、搜索、详情、指南（`/api/actions/:actionId/agent.md`，与 MCP `get_action_guide` 同源，含完整输入/输出 schema）、执行（`POST /v1/actions/:actionId`，无审计元数据） |
@@ -48,7 +48,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 
 **不进入组成**（对应路由/工具/文档不出现，带 Token 请求未知路径返回 404、未授权统一 401）：
 
-- 多连接/命名连接/别名、`list_connections` 工具、连接请求与 `v1/apps`/`v1/connections*`；策略/令牌/范围/会话（`runtime-policy`、`runtime-tokens`、`scopes`、`auth/session`、`oauth-clients`）；`runs` 审计与 `executionId`/`auditPersisted` 元数据；transit files（`/api/files*`、`/v1/proxy/*`）；触发器（`trigger-subscriptions`、`triggers/*`、`events/verify`、GitHub trigger 元数据）；marketplace 与 provider preferences；入站 OAuth AS 与 SaaS（`/oauth/mcp*`、`/oauth/jwks`、`/.well-known/oauth-*`、`/oauth/saas*`、`/oauth/managed-project*`）；`/docs` Scalar 文档页；MCP resources；PostgreSQL 可选后端。
+- 多连接/命名连接/别名、上游连接选择器、`list_connections` 工具、OAuth 连接请求与 `v1/apps`/`v1/connections*`；策略/令牌/范围/会话（`runtime-policy`、`runtime-tokens`、`scopes`、`auth/session`、`oauth-clients`）；`runs` 审计与 `executionId`/`auditPersisted` 元数据；transit files（`/api/files*`、`/v1/proxy/*`）；触发器（`trigger-subscriptions`、`triggers/*`、`events/verify`、GitHub trigger 元数据）；marketplace 与 provider preferences；入站 OAuth AS 与 SaaS（`/oauth/mcp*`、`/oauth/jwks`、`/.well-known/oauth-*`、`/oauth/saas*`、`/oauth/managed-project*`）；`/docs` Scalar 文档页；MCP resources；PostgreSQL 可选后端。
 - 依赖 transit files 的 Provider 动作（如 GitHub workflow artifact 下载、企业微信智能机器人媒体上传）随 transit files 移除而不可用：Provider 代码保持上游原样，调用时由 Provider/runtime 返回明确的“transit file storage is not enabled”类错误，不产生静默降级。
 
 运行时来源、结构与维护方式：
@@ -56,7 +56,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 - **位置与引用**：运行时核心位于 `vendor/open-connector/`，保留包名 `@oomol-lab/open-connector` 与 `.`、`./build`、`./provider` 导出；根 `package.json` 以 `file:vendor/open-connector` 引用，安装后 `node_modules/@oomol-lab/open-connector` 链接到 vendor 目录，应用与 Provider 包继续按原包名解析。
 - **Provider 子集**：内置可选 Provider 固定为 `github`、`hackernews`、`wecom_bot`、`wecom_mcp`；`scripts/prune-runtime.mjs` 只保留该集合的 Provider 代码与 catalog，并重建 executor registry 与 catalog index；脚本幂等，可由 `npm install` 的 `postinstall` 重复执行，且只允许裁剪链接到 `vendor/open-connector/` 的目标。
 - **Provider 文件**：与上游 1.12.1 逐字节一致，SHA-256 清单与裁剪方式记录在 `vendor/open-connector/UPSTREAM.md`；`test/provider-list.test.js` 校验清单、KEEP 一致性、链接与幂等。
-- **目标外清理**：未挂载路由、OAuth AS、代理、文件、事件验证、Cloudflare、marketplace、SaaS、邮件与触发器实现已移除；T09 进一步删除无调用方的目标外 store/类型模块。SQLite 迁移（含 `runs` 等表，`runs` 保持 0 行）、最小运行时实际构造的 store 类与导入图核对后仅剩的 13 个类型/兼容模块保留；KEEP Provider 引用的 `triggers/common/*` 与签名模块保留。删除与保留清单见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 的清理结论。
+- **目标外清理**：未挂载路由、OAuth AS、代理、文件、事件验证、Cloudflare、marketplace、SaaS、邮件、触发器实现与 OAuth 连接请求已移除；T09/T10 进一步删除无调用方的 store/类型模块与命名连接分支。SQLite 迁移（含 `runs` 等表，`runs` 保持 0 行）、最小运行时实际构造的 store 类与导入图核对后仅剩的 13 个类型/兼容模块保留；KEEP Provider 引用的 `triggers/common/*` 与签名模块保留。删除与保留清单见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 的清理结论。
 - **修改记录**：运行时核心的每次修改在 `vendor/open-connector/UPSTREAM.md` 的修改记录中登记（文件、原因、基线对照）；Provider 文件不改写，差异仅限包入口/元数据/裁剪等最小适配。
 
 ## 4. 核心链路实现
@@ -73,7 +73,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 | `get_action_guide` | 获取动作指南、完整输入/输出 schema 与默认连接信息 | `actionId` |
 | `execute_action` | 执行动作 | `actionId`、`input` |
 
-- 单连接：guide/execute 不需要账号参数，使用默认连接；工具说明、instructions 与 `/mcp/tools` 同 4 工具一致；移除 `list_connections`、`connectionName`、`redactInputPaths` 与策略/审计/多账号说明。
+- 单连接：guide/execute 不需要账号参数，始终使用默认连接；工具说明、instructions 与 `/mcp/tools` 同 4 工具一致；移除 `list_connections`、连接名/`redactInputPaths` 与策略/审计/多账号说明；`capability.connection` 不含 `connectionName`/`default` 等命名连接字段。
 - 结果：`list_apps` 返回 `{ok,data:[{service,displayName}],nextCursor}`；`search_actions` 返回紧凑摘要 `{id,description,available}`；guide 的 `capability` 含 `inputSchema`/`outputSchema` 且无 `policy`，markdown 含 `## Input Schema` 与 `## Output Schema`；`execute_action` 成功仅 `{ok:true,data}`、失败 `{ok:false,error}`，无 `executionId`/`auditPersisted`/`connection` 等元数据；错误码沿用 `unknown_action`、`invalid_input`、`authorization_failed` 等，提示脱敏可诊断。
 - 实现：直接使用裁剪后的 runtime MCP 实现（`vendor/open-connector/src/mcp.js`）；边缘只做鉴权与转发，不缓冲、不改写响应。
 
@@ -91,7 +91,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 
 - 凭据：`GET /api/connections`、`PUT /api/connections/:service`（`authType` + `values`）、`DELETE /api/connections/:service`；单连接只接受默认连接；保存前由 Provider 凭据校验器（`credentialValidators`）验证，失败不覆盖旧连接；控制台“已校验/未验证”仅按 `connector.json` 的 `credentialValidation` 显式声明为 `true` 显示（未声明视为未验证，不按 `testAction` 推断；runtime setup 不暴露 `testAction`）。
 - OAuth：`PUT /api/oauth/configs/:service` 保存客户端配置（不回显 secret）；`GET /api/connectors/:service` 对 OAuth Provider 合并 runtime OAuth 配置摘要的安全字段（`configured`、`clientId`、`customClientAvailable`、`expectedRedirectUri`、`redirectUri`、`missingFields`、`requestedScopes` 与仅非 secret 的 `extra`），供表单回显与保留；`POST /api/oauth/authorizations` 使用已保存配置生成授权链接；`/oauth/callback` 转发到 runtime 完成授权；状态通过连接查询回显。表单预填 `clientId` 与非 secret extra，secret 不回显；保存时合并已有 extra，缺失的 secret 不提交（同 clientId 保留已存 secret）。内联自定义客户端默认被 runtime 拒绝（`oauth_custom_app_not_allowed`）。
-- 自定义 MCP：`/api/custom-mcp` 新增、更新显示名/启停、同步/测试、删除；端点、传输与鉴权创建后固定（与 OpenConnector 上游一致）；首次保存自动发现工具；同步失败保留上次工具集合并返回 `syncError`；非法/非本地 `connectionId` 同步返回 404 `connection_not_found`（不 500）；`/api/mcp-services*` 为控制台适配。
+- 自定义 MCP：`/api/custom-mcp` 新增、更新显示名/启停、同步/测试、删除；端点、传输与鉴权创建后固定（与 OpenConnector 上游一致）；首次保存自动发现工具；同步始终使用默认连接（`connectionId` 被忽略），失败保留上次工具集合并返回 `syncError`；`/api/mcp-services*` 为控制台适配。
 - 扫码：控制面 `WecomScanService` 本地生成二维码、5 分钟有效、轮询扫码结果、一次性读取并调用 runtime 连接保存；Secret 不返回浏览器、不写日志；失败/过期回退手动填写；`wecom_bot` 扫码与 `wecom_mcp` 不混用。
 - setup：`/v1/providers/:service/setup?locale=zh-CN` 提供鉴权方式、字段元数据、帮助与回调信息，不返回已存秘密；`/api/providers/:service` 保留原始 `auth` 定义供控制台展示 `auth.description`。
 
@@ -127,7 +127,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 - 直接依赖：`@oomol-lab/open-connector`（`file:vendor/open-connector`，runtime 核心）、`fflate`（zip 包与导入）、`qrcode-svg`（本地生成扫码二维码）；根 `devDependencies` 含 `@modelcontextprotocol/client`（测试与基线脚本）。
 - 内置 Provider 只保留选定集合；运行时不加载全量 Provider 目录；vendor `package.json` 声明 11 个直接依赖。
 - 实测记录（Node v24.22.1，2026-12-18；`node scripts/measure-runtime.mjs` 可复测，完整数据与复现步骤见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [acceptance-record.md](acceptance-record.md)）：
-  - vendored runtime：`du -sh` 约 2.8M，文件内容合计 1,769,505 bytes（1.69 MiB）、351 个文件（KEEP Provider 源码 40 个、catalog 4 个、SQLite 迁移 24 个、`UPSTREAM.md` 等）；完整上游 1.12.1 解包 175M、9,949 个文件。
+  - vendored runtime：`du -sh` 约 2.8M，文件内容合计 1,713,940 bytes（1.63 MiB）、350 个文件（KEEP Provider 源码 40 个、catalog 4 个、SQLite 迁移 24 个、`UPSTREAM.md` 等）；完整上游 1.12.1 解包 175M、9,949 个文件。
   - 安装后 `node_modules`：92 个包、`du -sh` 40M、内容合计 29,639,067 bytes（28.3 MiB，含传递依赖）；相对完整上游依赖树 366 包 / 78.0 MiB 大幅收敛。
   - 启动（默认 4 个内置 Provider）：冷启动约 17ms、RSS 约 78.3 → 84.4 → 91.0MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。
 - 原生基线脚本（`scripts/baseline.mjs`）在 `tmp/baseline/native/package/` 内单独安装完整上游依赖（首次需网络），不属于交付运行时依赖。

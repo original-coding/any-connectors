@@ -652,7 +652,7 @@ test("OpenAPI 列出的控制面路径经边缘可达，禁用路径与适配器
     const connections = await ctx.json("/api/connections");
     assert.equal(connections.response.status, 200);
     assert.ok(Array.isArray(connections.data));
-    assert.equal(connections.data.every((entry) => entry.connectionName === "default"), true);
+    assert.equal(connections.data.every((entry) => !("connectionName" in entry) && !("default" in entry)), true);
     probed.add("/api/connections/{service}");
     const connectionSecret = "edge-control-plane-secret";
     const saved = await ctx.json("/api/connections/probe_cred", {

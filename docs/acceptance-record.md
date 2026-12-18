@@ -13,11 +13,11 @@
 | 集成分支 | `feature/minimal-runtime-v2`；T08 起始 `c5f30e2`（含 T01–T07）；T09 起始 `00b2580`（含 T01–T08 与 T09 ticket）；T09 合并结果见 [T09 ticket Resolution](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) |
 | T08 分支 / worktree | `ticket/T08-acceptance` / `.worktrees/T08`；实现提交 `3fd6954`（基线脚本修复 + vendored runtime 清理 + `UPSTREAM.md`）；收口提交见 [T08 ticket Resolution](../.scratch/minimal-runtime/issues/08-acceptance-docs.md) |
 | T09 分支 / worktree | `ticket/T09-review-fixes` / `.worktrees/T09`；修复提交 `5c91b34`（缺陷修复、测试、UI 与端口）、`a959d46`（vendor 清理、README、目标文档与截图）；验收记录/checklist 更新与 ticket 关闭提交见 [T09 ticket Resolution](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) |
-| 最终收口 | 集成分支 `feature/minimal-runtime-v2`；T09 合并提交 `2bd2fca`；T01–T09 ticket 分支与实现 worktree 已清理；脱敏截图由主工作区集成环境复拍确认 |
+| 最终收口 | 集成分支 `feature/minimal-runtime-v2`；T09 合并提交 `2bd2fca`；T10 单连接化收尾直接在主工作区完成（见 §9）；T01–T10 ticket 分支与实现 worktree 已清理；脱敏截图由主工作区集成环境复拍确认 |
 | 自动化环境 | `data/acceptance`（端口 4515）、`data/acceptance-ui`（端口 4516）、`mkdtemp` 临时目录；不触碰 `data/default` 与 `tmp/acceptance` |
 | 人工验收环境 | `tmp/acceptance`（端口 4320）**未触碰**：T09 未执行 `acceptance-env.sh` 的 `deploy`/`start`/`stop`/`reset`，自动化仅使用 `data/acceptance*` 与临时目录 |
 | 假服务 | 假禅道 REST（LAN、假 Token）、假远端 MCP（Streamable HTTP、可切换 `tools/list` 失败，含 `get-item`/`sum.v1` 边缘 ID 用例）、浏览器层模拟企业微信扫码响应、假 GitHub OAuth 配置与验收 fixture Provider |
-| 证据入口 | 本记录、[core-chain-checklist.md](core-chain-checklist.md)、[UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)、[native-baseline-1.12.1.json](../test/fixtures/native-baseline-1.12.1.json)、[acceptance/ui/](acceptance/ui/README.md)、[T01–T09 tickets](../.scratch/minimal-runtime/issues/) |
+| 证据入口 | 本记录、[core-chain-checklist.md](core-chain-checklist.md)、[UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)、[native-baseline-1.12.1.json](../test/fixtures/native-baseline-1.12.1.json)、[acceptance/ui/](acceptance/ui/README.md)、[T01–T10 tickets](../.scratch/minimal-runtime/issues/) |
 
 ## 2. 命令与结果
 
@@ -26,9 +26,9 @@
 | 命令 | 结果 |
 | --- | --- |
 | `npm install --no-audit --no-fund` | 通过：依赖经 `file:vendor/open-connector` 链接；`postinstall` 裁剪幂等（移除 0 个 Provider/0 个 catalog）；`node_modules` 92 包（`measure-runtime` 口径） |
-| `npm test` | **58/58 通过**，0 失败、0 跳过（`--test-concurrency=1`，约 8.8s）。覆盖真实 MCP 客户端端到端、`/v1` 等价、鉴权/越界/单连接/无审计、OpenAPI 23 路径与方法集、Action ID 边缘对齐、OAuth 配置回显/合并/secret 不回显、自定义 MCP 非法 `connectionId`、Provider 包、禅道假 REST、企业微信扫码、生命周期/备份恢复与组成契约 |
+| `npm test` | **58/58 通过**，0 失败、0 跳过（`--test-concurrency=1`，约 8.8s）。覆盖真实 MCP 客户端端到端、`/v1` 等价、鉴权/越界/单连接/无审计、OpenAPI 23 路径与方法集、Action ID 边缘对齐、OAuth 配置回显/合并/secret 不回显、单连接选择器被忽略、自定义 MCP 同步忽略 `connectionId`、Provider 包、禅道假 REST、企业微信扫码、生命周期/备份恢复与组成契约 |
 | `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` | **58/58 通过**（约 9.7s）；`test/agent.test.js` 的真实 Hacker News 外网动作（`hackernews.get_item`）实际执行且通过，无“跳过 Hacker News 外网执行”诊断 |
-| `node scripts/check-docs.mjs` | 通过：扫描 **27** 个 Markdown（含 `.scratch` 与 T09 ticket），无断链 |
+| `node scripts/check-docs.mjs` | 通过：扫描 **28** 个 Markdown（含 `.scratch`、T09/T10 ticket），无断链 |
 | `node scripts/acceptance.mjs` | 通过：独立端口 4515 / `data/acceptance`；覆盖健康检查、公开 `/openapi.json`（23 路径集合与共享契约一致）、管理/Agent 鉴权、Provider 包安装、`/v1` 搜索、OpenAPI 控制面路径、`/mcp/tools`、MCP 4 工具及 `list_apps`/`search_actions`、`/api/runs` 404；输出脱敏，结束后清理 |
 | `node scripts/ui-check.mjs` | **19 组通过**；无 pageerror / JS console 错误；忽略 14 条预期失败请求的浏览器资源日志；`data/acceptance-ui` 隔离并清理；普通模式不写 `docs/acceptance/ui/` |
 | `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` | 19 组通过并重新生成 **8 张**脱敏 PNG（91–221KB，单张 < 500KB），逐张检查；最终由主工作区集成环境复拍（设置页数据目录显示主工作区下 `data/acceptance-ui`），不替代人工验收环境；截图与说明见 [acceptance/ui/](acceptance/ui/README.md) |
@@ -36,7 +36,7 @@
 | `npm run test:ui` | 与 `node scripts/ui-check.mjs` 相同，**19 组通过** |
 | `node scripts/prune-runtime.mjs` | 幂等：连续执行移除 0 个 Provider/0 个 catalog；`test/provider-list.test.js` 连续执行两次后 vendor 文件集合与 SHA-256 不变 |
 | `node scripts/baseline.mjs` | **exit 0**：在 `tmp/baseline/native/package/` 安装/复用完整上游隔离依赖；输出 58 条 OpenAPI 路径、5 个 MCP 工具、94 次调用；fixture SHA-256 保持 `ac20e99e8e9ec3347b56d65edac464853d2bc4e4d41b29c64f4b57d216ce21e4` 未变 |
-| `node scripts/measure-runtime.mjs` | 通过：vendor 1,769,505 bytes（1.69 MiB）/ 351 文件 / 11 直接依赖；`packages/` 18,223 bytes / 7 文件；`node_modules` 92 包 / 29,639,067 bytes（28.3 MiB）；启动 `startMs` 17、RSS 78.3 → 84.4 → 91.0MB、4 Provider / 217 动作 |
+| `node scripts/measure-runtime.mjs` | 通过（T10 实测）：vendor 1,713,940 bytes（1.63 MiB）/ 350 文件 / 11 直接依赖；`packages/` 18,223 bytes / 7 文件；`node_modules` 92 包 / 29,639,067 bytes（28.3 MiB）；启动 `startMs` 17、RSS 78.3 → 84.2 → 90.1MB、4 Provider / 217 动作 |
 | 仓库核对 | `git status` 干净（提交后）；无 `tmp/`、凭据、调试文件入库；`tmp/acceptance` 未触碰；`docs` 无断链；KEEP Provider 校验和不变 |
 
 ### 2.1 基线脚本复现说明
@@ -51,15 +51,15 @@
 
 基线锚点：[native-baseline-1.12.1.json](../test/fixtures/native-baseline-1.12.1.json)（上游 `@oomol-lab/open-connector@1.12.1`，tarball SHA-256 `265c43d2…`；58 条 OpenAPI 路径、5 个 MCP 工具、94 次脱敏调用）。完整逐项对照见 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md) 与 [openconnector.md](reference/openconnector.md)。
 
-| 对照项 | 原生 1.12.1 | 目标运行时（T01–T09） | 核对结果 |
+| 对照项 | 原生 1.12.1 | 目标运行时（T01–T10） | 核对结果 |
 | --- | --- | --- | --- |
 | MCP 工具 | 5 个（含 `list_connections`）；`resources` capability | 恰 4 个：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；无 `resources`/`prompts`；instructions 改写为 4 工具/单连接/无策略 | `test/runtime-composition.test.js`、`test/mcp-client.test.js`、`test/agent.test.js` 与真实 `initialize`/`tools/list` 对照通过 |
 | OpenAPI 路径 | 58 条（含 runs/files/triggers/proxy/多连接/OAuth AS 等） | 23 条目标路径（providers/actions/connections/oauth configs+authorizations/custom-mcp/mcp/tools/health）；`/openapi.json` 公开发现（边缘注入 Token）；`/v1/health` 需 Token；边缘方法白名单与 OpenAPI 一致 | `test/runtime-composition.test.js`、`test/agent.test.js`、`scripts/acceptance.mjs` 断言路径集合、方法集、禁用词与鉴权 |
-| 审计/多连接 | `executionId`/`auditPersisted`/`connection` 元数据；`runs` 写入；命名连接 | 成功 `meta:{}`、失败 `meta:{actionId}`；无 execution/audit/connection 元数据；`runs` 0 行；`/api/runs` 404；只接受默认连接（非默认连接名/别名/`x-oo-connector-app-id`/`connectionId` 400 `unsupported_connection_name`） | `test/mcp-client.test.js`、`test/onboarding.test.js`、`test/agent.test.js` 通过 |
+| 审计/多连接 | `executionId`/`auditPersisted`/`connection` 元数据；`runs` 写入；命名连接 | 成功 `meta:{}`、失败 `meta:{actionId}`；无 execution/audit/connection 元数据；`runs` 0 行；`/api/runs` 404；单连接：连接名/别名/连接 ID 等上游选择器被忽略并始终作用于默认连接（T10），响应无命名连接字段 | `test/mcp-client.test.js`、`test/runtime-composition.test.js`、`test/onboarding.test.js`、`test/agent.test.js` 通过 |
 | Guide schema | `capability` 含 `policy`、无 `inputSchema`/`outputSchema`；markdown 无输出 schema | `capability` 去 `policy`、增 `inputSchema`/`outputSchema`；markdown 含 `## Input Schema` / `## Output Schema`；MCP 与 HTTP `agent.md` 除 Execute 传输示例外同源 | `test/mcp-client.test.js`、`test/onboarding.test.js` 通过 |
 | Action ID | 动作 ID 语法 `[a-z0-9_-]{1,100}` + `[A-Za-z0-9_.-]{1,128}`（自定义 MCP 工具名） | 边缘/控制面与 runtime 使用同一语法；含 `-`/`.` 的合法动作（如 `get-item`、`sum.v1`）可查详情、指南、`/v1` 执行与 UI 调试；编码斜杠/点段穿越拒绝 | `test/onboarding.test.js`「Action ID 边缘校验…」、UI 自定义 MCP 组通过 |
 | 鉴权 | admin/runtime 双 Token；`/v1/health` 401 无 Token；`/openapi.json` 非公开 | 单一本地 Token；公开仅 `/health`、静态控制台、`/oauth/callback*`、`/openapi.json`（边缘注入 Token）；`/v1/health`、`/mcp*`、`/api/*` 需 Token；401 形状对齐原生 | `test/agent.test.js`、`test/mcp-client.test.js`、`test/lifecycle.test.js`、`test/runtime-composition.test.js` 通过 |
-| 动作结果/错误 | `ok`/`data`/`nextCursor` 与错误码沿用；执行带审计元数据 | 结果/错误码沿用（`unknown_action`、`invalid_input` + `details`、`authorization_failed` 等）；无审计元数据；提示脱敏；自定义 MCP 同步非法 `connectionId` 为 404 `connection_not_found` 而非 500 | 真实 MCP 客户端、`/v1` 等价与 `test/mcp.test.js` 通过 |
+| 动作结果/错误 | `ok`/`data`/`nextCursor` 与错误码沿用；执行带审计元数据 | 结果/错误码沿用（`unknown_action`、`invalid_input` + `details`、`authorization_failed` 等）；无审计元数据；提示脱敏；自定义 MCP 同步忽略 `connectionId`、始终使用默认连接（T10） | 真实 MCP 客户端、`/v1` 等价与 `test/mcp.test.js` 通过 |
 | OAuth 配置 | 配置摘要可列/更新；secret 不回显 | 详情合并 runtime 安全摘要：回显 `clientId` 与非 secret `extra`、`requestedScopes`、`redirectUri`、`customClientAvailable`、`missingFields`；secret 任何字段不回显；表单预填并合并已有 extra，只改 clientId/其他字段不丢配置 | `test/onboarding.test.js`、UI OAuth 组通过 |
 | 自定义 MCP 更新 | 仅显示名/启停可更新，端点/传输/鉴权创建后固定 | 与上游一致；同步失败保留工具快照；禁用保留连接/工具；删除清理连接 | `test/onboarding.test.js`、UI 组 12–14 通过 |
 
@@ -85,7 +85,7 @@
 - 裁剪/清单/校验和一致：`KEEP`、`packages/*`、vendor 目录/catalog/registry、`UPSTREAM.md` SHA-256 双向一致；`scripts/prune-runtime.mjs` 幂等；KEEP Provider 文件与上游逐字节一致；共享契约常量 `scripts/runtime-contract.mjs` 统一 KEEP、OpenAPI 路径/方法、4 工具与禁用词。
 - 禅道：只读 10 动作、URL + 手动 Token、校验器、假 REST 执行与错误脱敏、校验失败保留旧连接 — `test/zentao.test.js` 3 项通过。
 - 企业微信扫码：本地二维码、5 分钟有效、一次性读取、服务端保存走 runtime 校验器、Secret 不出服务端/日志、失败/过期手动回退、`wecom_bot` 与 `wecom_mcp` 不混用 — `test/wecom-scan.test.js` 7 项通过；UI 组 10/11 通过。
-- 自定义远端 MCP：no-auth/headers/手动 OAuth、新增/改名/同步失败保留工具/启停/删除、更新仅显示名/启停、自动发现失败脱敏、非法/非本地 `connectionId` 同步返回 404 `connection_not_found`（不 500、不泄露内部信息）— `test/mcp.test.js`、`test/onboarding.test.js`、UI 组 12–14 通过（假 MCP；SSE/真实公网为人工项）。
+- 自定义远端 MCP：no-auth/headers/手动 OAuth、新增/改名/同步失败保留工具/启停/删除、更新仅显示名/启停、自动发现失败脱敏、同步忽略 `connectionId` 并始终使用默认连接 — `test/mcp.test.js`、`test/onboarding.test.js`、UI 组 12–14 通过（假 MCP；SSE/真实公网为人工项）。
 - 错误映射：自定义 MCP 同步的 `ConnectionError` 映射为 404 `connection_not_found` 或 400 `invalid_input`，不返回 500 `internal_error`，响应不回显内部连接标识。
 
 ### 4.3 控制台
@@ -98,7 +98,7 @@
 ### 4.4 安全与范围核对
 
 - **单 Token**：管理面与 Agent 共用；无/错 Token 401 与形状断言；轮换/恢复/重置后旧 Token 对 `/api/*`、`/mcp/tools`、`/v1/health` 立即 401（`test/lifecycle.test.js`、UI 组 15–17/19）。
-- **单连接**：`PUT /api/connectors/:service/connection`、`/v1/actions/:id`、`/api/actions/:id/agent.md` 对非默认连接名/别名/查询/头、`x-oo-connector-app-id` 与 `connectionId`（body/query）返回 400 `unsupported_connection_name`；默认连接成功（`test/runtime-composition.test.js`、`test/mcp-client.test.js`、`test/agent.test.js`）。
+- **单连接**：T10 起 `PUT /api/connectors/:service/connection`、删除连接、`/v1/actions/:id`、`/api/actions/:id/agent.md`、OAuth 授权发起与自定义 MCP 同步中携带的连接名/别名/连接 ID 等上游选择器一律被忽略，始终作用于唯一默认连接；不会创建或选中第二份连接；连接摘要与 MCP `capability.connection` 无 `connectionName`/`default`；不再出现 `unsupported_connection_name`（`test/runtime-composition.test.js`、`test/mcp-client.test.js`、`test/mcp.test.js`、`test/agent.test.js`）。
 - **OAuth 配置**：`GET /api/oauth/configs` 摘要永不含 secret 字段；`ConnectorService.detail()` 仅合并安全字段并二次过滤 non-secret extra；保存响应、详情、日志、UI 均不含 client secret / secretExtra。
 - **Action ID 与路径**：合法 `<service>.<tool>`（含 `-`/`.`/`_` 开头 service）可查详情、指南与执行；无效/编码斜杠/点段穿越在边缘 404；控制面 service 段先解码再按 runtime 语法校验。
 - **方法白名单**：`/api/oauth/configs` 仅 `GET`；`/api/oauth/configs/:service` 仅 `PUT`/`DELETE`；其余控制面方法与 OpenAPI 一致（`OPENAPI_PATH_METHODS` 测试断言）；未列入的方法在边缘 404。
@@ -106,26 +106,26 @@
 - **凭据与日志**：凭据不回显/不写日志/不进入备份文件名；错误与验收输出脱敏（`test/lifecycle.test.js`、`test/onboarding.test.js`、`test/zentao.test.js`、UI 脱敏断言）。
 - **越界与旧接口**：`/docs`、`/.well-known/oauth-*`、`/oauth/mcp*`、`/oauth/jwks`、`/v1/proxy/*`、`/v1/apps*`、`/v1/connections*`、`/v1/providers/*/trigger-*`、`/api/runs*`、`/api/files*`、`/api/trigger-*`、`/api/marketplace*`、`/api/oauth-clients*`、`/api/runtime-tokens*`、`/api/runtime-policy*`、`/api/scopes*`、`/api/actions/:id/execute`、`/v1/actions/:id/guide` 等带 Token 404、未授权 401；静态资源路径穿越/非法文件名拒绝（`test/agent.test.js`、`test/runtime-composition.test.js`）。
 - **范围 grep（T09 核对）**：`vendor/open-connector/README.md` 已收敛为目标 runtime 说明，不含目标外能力；目标文档无 `/v1/actions/:id/guide`、`/api/actions/:id/execute` 等旧路由（仅测试负向断言保留）；`/v1`、`/mcp`、`/openapi.json` 只由 runtime 原生实现提供。
-- **仓库与许可**：`LICENSE`、`vendor/open-connector/{LICENSE.txt,LICENSE-APACHE-2.0.txt,NOTICE.md}` 保留；`UPSTREAM.md` 含 T09 修改记录、清理结论（13 个保留且不加载的兼容/类型模块）、校验和完整；无 `tmp/`、`data/`、凭据或调试文件入库（`.gitignore` + `git status` 核对）；T01–T09 tickets 均 `Status: resolved`。
+- **仓库与许可**：`LICENSE`、`vendor/open-connector/{LICENSE.txt,LICENSE-APACHE-2.0.txt,NOTICE.md}` 保留；`UPSTREAM.md` 含 T09/T10 修改记录、清理结论（13 个保留且不加载的兼容/类型模块）、校验和完整；无 `tmp/`、`data/`、凭据或调试文件入库（`.gitignore` + `git status` 核对）；T01–T10 tickets 均 `Status: resolved`。
 - **Provider 校验和**：KEEP Provider 44 个文件（40 源码 + 4 catalog）与上游 1.12.1 逐字节一致；`test/provider-list.test.js` 校验通过；T09 未改写任何 Provider 文件。
 
 ## 5. 体积与依赖
 
 实测：Node v24.22.1、npm 11.19.1，2026-12-18；`node scripts/measure-runtime.mjs`。完整复现与清理结论见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)。
 
-| 项 | T09 实测 | 对比 |
+| 项 | T10 实测 | 对比 |
 | --- | --- | --- |
-| `vendor/open-connector/` | 1,769,505 bytes（1.69 MiB）、351 文件（158 `.js` + 158 `.d.ts` + 29 资产 + 6 JSON）、`du -sh` 约 2.8M | 完整上游 175M / 9,949 文件；T02 裁剪后 568 文件 / 3.10M；T08 清理移除 207 文件（96 个未引用模块的 192 个 `.js`/`.d.ts` + 15 个 PostgreSQL 迁移）；T09 再移除 10 文件（5 个无调用方 store/类型模块）并替换 README：361 → 351 文件、1,826,284 → 1,769,505 bytes |
+| `vendor/open-connector/` | 1,713,940 bytes（1.63 MiB）、350 文件（157 `.js` + 158 `.d.ts` + 29 资产 + 6 JSON）、`du -sh` 约 2.8M | 完整上游 175M / 9,949 文件；T02 裁剪后 568 文件 / 3.10M；T08 清理移除 207 文件（96 个未引用模块的 192 个 `.js`/`.d.ts` + 15 个 PostgreSQL 迁移）；T09 再移除 10 文件并替换 README（361 → 351）；T10 移除连接请求 store（-2）并新增 `request-transaction.d.ts`（+1）：351 → 350 文件、1,769,505 → 1,713,940 bytes |
 | KEEP Provider / catalog / 迁移 | 源码 40 文件、catalog 4 文件、SQLite 迁移 24 文件 | Provider 与上游逐字节一致；PostgreSQL 迁移移除；`runs` 表保留但 0 行 |
 | 保留且不加载的兼容/类型模块 | 13 个 | T08 为 17 个；T09 删除 4 个无调用方类型模块（另有 `storage/runtime-store.js` 模块文件被移除） |
 | `packages/` | 18,223 bytes（0.02 MiB）、7 文件 | 5 个 `connector.json` + 禅道入口/Provider |
 | 根直接依赖 | 3 个：`@oomol-lab/open-connector`（`file:vendor`）、`fflate`、`qrcode-svg`；devDependencies 含 `@modelcontextprotocol/client` | 未新增运行时依赖 |
 | vendor 直接依赖 | 11 个 | T03 12 个（含 `pg`）；T08 移除 PostgreSQL 可选后端与 `pg` |
 | `node_modules` | 92 包（含传递依赖）、29,639,067 bytes（28.3 MiB）、`du -sh` 40M | 366 包 / 78.0 MiB → 106 包 / 28.7 MiB → 92 包 / 28.3 MiB |
-| 启动（默认 4 Provider） | `startMs` 17；RSS 78.3 → 84.4 → 91.0MB；4 Provider；217 动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2） | 单次实测，随负载波动 |
+| 启动（默认 4 Provider） | `startMs` 17；RSS 78.3 → 84.2 → 90.1MB；4 Provider；217 动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2） | 单次实测，随负载波动 |
 | 原生基线隔离依赖 | 位于 `tmp/baseline/native/package/node_modules`（约 131M，首次需网络） | 被忽略的临时目录，不属于交付运行时 |
 
-T08 + T09 清理要点：删除未引用目标外路由/能力模块（路由、OAuth AS、proxy、files、event-verification、cloudflare、marketplace、saas、mail、triggers 实现、未用 core/providers 模块等）；移除 `action-contracts.generated`（552KB 全量 Provider 动作名声明）、PostgreSQL 后端/`pg` 与 T09 的 5 个无调用方 store/类型模块；移除 Cloudflare 缓存响应头与 no-op auth 导出；保留 KEEP Provider、`triggers/common/*` 与签名依赖、SQLite 完整迁移、目标 store 与 13 个类型/兼容模块；`npm test`、Provider 校验和、裁剪幂等与基线 fixture 均未受影响。详见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 的修改记录与清理结论。
+T08 + T09 + T10 清理要点：删除未引用目标外路由/能力模块（路由、OAuth AS、proxy、files、event-verification、cloudflare、marketplace、saas、mail、triggers 实现、未用 core/providers 模块等）；移除 `action-contracts.generated`（552KB 全量 Provider 动作名声明）、PostgreSQL 后端/`pg`、T09 的 5 个无调用方 store/类型模块与 T10 的连接请求 store / 命名连接分支；移除 Cloudflare 缓存响应头与 no-op auth 导出；保留 KEEP Provider、`triggers/common/*` 与签名依赖、SQLite 完整迁移、目标 store 与 13 个类型/兼容模块；`npm test`、Provider 校验和、裁剪幂等与基线 fixture 均未受影响。详见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 的修改记录与清理结论。
 
 ## 6. 证据链接
 
@@ -163,7 +163,7 @@ T08 + T09 清理要点：删除未引用目标外路由/能力模块（路由、
 ### 8.2 保留的判断项
 
 1. **内部默认放行 policy 检查**：最小运行时保留默认放行的内部策略检查（`policy-snapshot.js`），不暴露策略配置/路由；属上游执行路径的稳定语义，未为删除而破坏执行器契约。
-2. **边缘与 runtime 各做一次单连接校验**：边缘适配器与 runtime `readConnectionName` 均拒绝非默认连接名/别名/`connectionId`/`x-oo-connector-app-id`，作为纵深防御保留两侧校验（同一 400 `unsupported_connection_name` 语义）。
+2. **单连接校验（已由 T10 取代）**：T09 时边缘适配器与 runtime `readConnectionName` 各做一次 400 拒绝；T10 按用户要求彻底移除命名连接/连接选择器分支，改为忽略选择器并只读写默认连接（见 §9）。
 3. **`detail()` 聚合规模**：控制台详情把 setup、Provider 原始 auth 与 OAuth 安全摘要合并为一次响应；当前 Provider 规模下可控，未拆成多次前端请求。
 4. **测试文件按功能命名**：保留 `onboarding`、`mcp-client`、`runtime-composition`、`agent` 等按能力组织的测试文件，未按实现模块拆分。
 5. **边缘统一安全头**：移除 `forwardedResponses` WeakSet，改为所有响应统一附加 `x-content-type-options`/`referrer-policy` 两个安全头；runtime 状态、正文与其他响应头保持不变。
@@ -184,5 +184,32 @@ T08 + T09 清理要点：删除未引用目标外路由/能力模块（路由、
 ### 8.4 交付状态
 
 - 分支 `ticket/T09-review-fixes` 已通过合并提交 `2bd2fca` 合入 `feature/minimal-runtime-v2`；T09 实现 worktree 与 T01–T09 ticket 分支已清理，主工作区保持在集成分支。
-- T01–T09 tickets 均 `Status: resolved`；主工作区 `git status` 干净；`tmp/acceptance` 未触碰；无 `tmp/`、凭据或调试文件入库。
-- 最终收口验证：主工作区 `npm run verify` 通过（58 项测试、27 个 Markdown 文档/ticket 检查、独立验收环境、UI 19 组）；`node scripts/baseline.mjs` 与 `node scripts/measure-runtime.mjs` 结果与第 2 节一致。
+- T01–T10 tickets 均 `Status: resolved`；主工作区 `git status` 干净；`tmp/acceptance` 未触碰；无 `tmp/`、凭据或调试文件入库。
+- 最终收口验证：主工作区 `npm run verify` 通过（58 项测试、Markdown 文档/ticket 检查、独立验收环境、UI 19 组）；`node scripts/baseline.mjs` 与 `node scripts/measure-runtime.mjs` 结果与第 2 节一致。
+
+## 9. T10 单连接化收尾
+
+### 9.1 变更
+
+- **移除选择器与命名连接分支**：删除 `readConnectionName` 与 `unsupported_connection_name`；`/api/connections*`、`/v1/actions/*`、`/api/actions/:id/agent.md`、`/api/oauth/authorizations`、`/api/custom-mcp/:service/sync` 与边缘 `ConnectorService` 不再读取连接名/别名/连接 ID；请求中携带这些字段时被忽略，始终作用于唯一的默认连接。
+- **ConnectionService/存储**：公共方法不再接受连接名/连接 ID；只读写内部固定 `default` 键；连接摘要与 MCP `capability.connection` 移除 `connectionName`/`default`（保留 `id`/`service`/`authType`/`configured`/`virtual`/`profile`/`status` 等必要字段）；SQLite schema 保留但不再读取命名行。
+- **OAuth/自定义 MCP**：OAuth 流改为 state-only（`startConnectionRequest`/`getConnectionRequest`/`cancelPendingRequests`/`rejectAuthorization` 与 `connection-request-store` 移除）；自定义 MCP 移除 `syncConnectionId` 与同步 `connectionId`，同步始终使用默认连接；OpenAPI 移除连接选择器与 `syncConnectionId` 字段。
+- **文档**：functional-design、technical-design、runbook、reference/openconnector、core-chain-checklist、UPSTREAM、本记录同步。
+
+### 9.2 验证
+
+- `npm test`：58/58 通过（含重写的单连接测试：选择器被忽略、始终仅一份默认连接、无 `unsupported_connection_name`、响应无命名连接字段、同步忽略 `connectionId`）；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 58/58 通过（真实 Hacker News 动作执行）。
+- `node scripts/check-docs.mjs`（28 个 Markdown）、`node scripts/acceptance.mjs`、`node scripts/ui-check.mjs`（19 组）、`npm run verify`、`node scripts/baseline.mjs`（exit 0，fixture 未变，SHA-256 `ac20e99e…`）、`node scripts/measure-runtime.mjs` 均通过；KEEP Provider 校验和与 `prune-runtime.mjs` 幂等通过。
+- 人工验收环境从新提交重新部署（`tmp/acceptance`，端口 4320）；健康检查、4 工具、公开 `/openapi.json`、401/200 鉴权与新鲜数据状态验证通过。
+
+### 9.3 边界
+
+- 真实 GitHub OAuth、真实企业微信（扫码/MCP URL）、真实禅道 21.7.9、真实外部 MCP 仍为人工验证项（第 7 节）。
+- SQLite schema 保留完整迁移（兼容旧数据目录结构）；旧数据不迁移，运行时只读取默认连接；非默认历史行被忽略。
+- 自定义 MCP 仍保持与 OpenConnector 上游一致：更新仅显示名/启停，端点/传输/鉴权创建后固定。
+
+### 9.4 交付状态
+
+- T10 直接在集成分支 `feature/minimal-runtime-v2` 完成（无独立 worktree），提交见 git 历史与 [T10 ticket](../.scratch/minimal-runtime/issues/10-single-connection-cleanup.md) Resolution；T01–T10 tickets 均 `Status: resolved`。
+- 人工验收环境已按 T10 新提交重新部署（`tmp/acceptance`，端口 4320，快照更新）；部署快照不随开发提交自动更新，除非再次明确部署。
+- 主工作区 `git status` 干净；`tmp/acceptance` 部署时按用户明确要求重置/更新；无 `tmp/`、凭据或调试文件入库。

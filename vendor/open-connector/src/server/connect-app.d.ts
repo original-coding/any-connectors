@@ -17,7 +17,7 @@ interface ConnectAppOptions {
     providerLoader: IProviderLoader;
     providerHttpDispatch?: ProviderHttpDispatchOptions;
     /** Only the connection, connection-request, OAuth client/state and custom MCP stores are read. */
-    runtimeDatabase: Pick<RuntimeDatabase, "customMcpStore" | "connectionRequestStore" | "connectionStore" | "oauthClientConfigStore" | "oauthStateStore">;
+    runtimeDatabase: Pick<RuntimeDatabase, "customMcpStore" | "connectionStore" | "oauthClientConfigStore" | "oauthStateStore">;
     publicOrigin: string;
     secretCodec: ISecretCodec;
     adminToken?: string;

@@ -1,6 +1,6 @@
 import type { IOAuthStateStore, OAuthAuthorizationState } from "../../oauth/oauth-flow-service.ts";
 import type { ISecretCodec } from "../secrets/secret-codec-core.ts";
-import type { RequestTransaction } from "./connection-request-store.ts";
+import type { RequestTransaction } from "./request-transaction.ts";
 /** Pending OAuth state shares the same durable fence and transaction as credential retirement. */
 export declare class SqlOAuthStateStore implements IOAuthStateStore {
     private readonly transaction;

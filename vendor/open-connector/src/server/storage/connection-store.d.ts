@@ -2,7 +2,7 @@ import type { IConnectionStore, StoredConnection, StoredLocalConnection } from "
 import type { ScopeFilter } from "../../core/scope.ts";
 import type { ResolvedCredential } from "../../core/types.ts";
 import type { ISecretCodec } from "../secrets/secret-codec-core.ts";
-import type { RequestTransaction } from "./connection-request-store.ts";
+import type { RequestTransaction } from "./request-transaction.ts";
 /** Connection writes share the request transaction so replacing/deleting remote references cannot lose cleanup work. */
 export declare class SqlConnectionStore implements IConnectionStore {
     private readonly transaction;

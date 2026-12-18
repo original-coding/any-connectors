@@ -97,7 +97,6 @@ export declare function serializeRuntimeProvider(provider: RuntimeProviderDefini
 }): RuntimeProviderMetadata;
 export declare function serializeRuntimeActionService(service: string): RuntimeActionService;
 export declare function serializeRuntimeAction(action: RuntimeActionDefinition): RuntimeActionMetadata;
-export declare function serializeRuntimeConnectedApp(connection: ConnectionSummary): RuntimeConnectedApp;
 export declare function writeRuntimeSuccess<TData>(context: Context, data: TData, meta?: RuntimeResponseMeta): Response;
 export declare function writeRuntimeFailure(context: Context, input: RuntimeFailureInput): Response;
 /** Public 404 used when an action id is missing from the catalog. */
@@ -117,11 +116,6 @@ export declare function parseRuntimeActionHttpResult(value: unknown): RuntimeAct
 export declare function writeRuntimeActionHttpResult(context: Context, result: RuntimeActionHttpResult): Response;
 export declare function mapConnectionErrorStatus(error: ConnectionError): RuntimeStatus;
 /** Management view adds stored account metadata without exposing credentials. */
-export declare function serializeManagedConnection(connection: ManagedConnectionSummary): Omit<RuntimeConnectedApp, "status"> & {
-    status: ManagedConnectionSummary["status"];
-    providerAccountId: string;
-    comment: string | null;
-};
 export declare function connectionManagementFailure(error: {
     code: string;
     message: string;

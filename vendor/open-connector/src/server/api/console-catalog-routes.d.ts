@@ -8,9 +8,8 @@ interface ConsoleCatalogRoutesOptions {
     connections: ConnectionService;
     actionSearch: ActionSearchIndexProvider;
     publicOrigin: string;
-    readConnectionName?: (context: Context, body?: Record<string, unknown>) => string | undefined;
     serializeSearchResults?: (results: ActionSearchDocument[]) => Promise<unknown[]>;
 }
 /** Console catalog, providers, actions and documentation routes. */
-export declare function createConsoleCatalogRoutes({ catalog, connections, actionSearch, publicOrigin, readConnectionName, serializeSearchResults: injectedSerializeSearchResults, }: ConsoleCatalogRoutesOptions): Hono;
+export declare function createConsoleCatalogRoutes({ catalog, connections, actionSearch, publicOrigin, serializeSearchResults: injectedSerializeSearchResults, }: ConsoleCatalogRoutesOptions): Hono;
 export {};

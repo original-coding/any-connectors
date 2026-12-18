@@ -55,11 +55,7 @@ export class ConnectorService {
     const [{ installed, customMcp, names }, catalog, connections] = await Promise.all([
       this.availableServices(), this.providerCatalog(), this.connectionList(),
     ]);
-    const connectionByService = new Map();
-    for (const connection of connections) {
-      if (connection.connectionName && connection.connectionName !== "default") continue;
-      if (!connectionByService.has(connection.service)) connectionByService.set(connection.service, connection);
-    }
+    const connectionByService = new Map(connections.map((connection) => [connection.service, connection]));
     const catalogByService = new Map(catalog.map((entry) => [entry.service, entry]));
     const connectors = [];
     for (const [service, source] of names) {
@@ -147,7 +143,7 @@ export class ConnectorService {
     let setup;
     try { setup = await this.runtime.json(`/v1/providers/${encodeURIComponent(service)}/setup?locale=zh-CN`); }
     catch { setup = { auth: provider.auth || [] }; }
-    const connection = (await this.connectionList()).find((item) => item.service === service && (!item.connectionName || item.connectionName === "default"));
+    const connection = (await this.connectionList()).find((item) => item.service === service);
     // Runtime setup omits some raw auth metadata (e.g. OAuth auth.description). Merge the
     // Provider definition for onboarding guidance that the setup serializer drops.
     const rawAuthByType = new Map((provider.auth || []).map((auth) => [auth.type, auth]));
@@ -255,38 +251,8 @@ export class ConnectorService {
     return error;
   }
 
-  /**
-   * The runtime accepts only the default connection. The console adapter
-   * receives connectionName/alias/connection-id hints before it builds the
-   * runtime request, so reject them here instead of silently dropping them.
-   */
-  assertDefaultConnection(request, body) {
-    const read = (value) => (typeof value === "string" ? value.trim() || undefined : undefined);
-    const query = request ? new URL(request.url).searchParams : undefined;
-    const requested = [
-      read(body?.connectionName),
-      read(body?.alias),
-      read(query?.get("connectionName") ?? undefined),
-      read(query?.get("alias") ?? undefined),
-      read(request?.headers.get("x-oo-connector-alias") ?? undefined),
-    ].find((value) => value !== undefined);
-    if (requested !== undefined && requested !== "default") {
-      throw this.httpError(400, "unsupported_connection_name", "当前版本仅支持单连接，不接受连接名。");
-    }
-    // Connection IDs are not part of the single-connection contract either: the
-    // header and explicit `connectionId` selectors are both rejected.
-    if (read(request?.headers.get("x-oo-connector-app-id") ?? undefined) !== undefined) {
-      throw this.httpError(400, "unsupported_connection_name", "当前版本仅支持单连接，不接受连接名。");
-    }
-    const connectionId = [read(body?.connectionId), read(query?.get("connectionId") ?? undefined)].find((value) => value !== undefined);
-    if (connectionId !== undefined) {
-      throw this.httpError(400, "unsupported_connection_name", "当前版本仅支持单连接，不接受连接 ID。");
-    }
-  }
-
-  async saveConnection(service, body, request) {
+  async saveConnection(service, body) {
     if (!body || typeof body !== "object") throw this.httpError(400, "invalid_input", "请求体必须是 JSON 对象。");
-    this.assertDefaultConnection(request, body);
     if (!body.authType) throw this.httpError(400, "invalid_input", "authType 是必需的。");
     if (body.authType === "oauth2") throw this.httpError(400, "invalid_input", "OAuth 连接请通过授权流程完成。");
     try {
@@ -301,8 +267,7 @@ export class ConnectorService {
     }
   }
 
-  async deleteConnection(service, request, body) {
-    this.assertDefaultConnection(request, body);
+  async deleteConnection(service) {
     try {
       const result = await this.runtime.json(`/api/connections/${encodeURIComponent(service)}`, { method: "DELETE", body: { revoke: false } });
       this.logger.info("connection_deleted", { service });
@@ -333,8 +298,7 @@ export class ConnectorService {
     }
   }
 
-  async startOAuth(service, body = {}, request) {
-    this.assertDefaultConnection(request, body);
+  async startOAuth(service, body = {}) {
     try {
       const result = await this.runtime.json("/api/oauth/authorizations", {
         method: "POST",

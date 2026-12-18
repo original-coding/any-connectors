@@ -32,7 +32,7 @@ export declare class CustomMcpService {
      * the request's snapshot for any other reason, such as one created after it, is unknown to this request.
      */
     private deleteHidden;
-    sync(service: string, credential?: ResolvedCredential, connectionId?: string, signal?: AbortSignal): Promise<CustomMcpRecord>;
+    sync(service: string, credential?: ResolvedCredential, signal?: AbortSignal): Promise<CustomMcpRecord>;
     connectionSaved(summary: ConnectionSummary, credential: ResolvedCredential): Promise<void>;
 }
 export {};

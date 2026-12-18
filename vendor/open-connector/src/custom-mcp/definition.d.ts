@@ -46,7 +46,6 @@ export interface CustomMcpConfig {
 export interface CustomMcpRecord extends CustomMcpConfig {
     revision: string;
     actions: ActionDefinition[];
-    syncConnectionId?: string;
     syncedAt?: string;
     syncError?: string;
 }

@@ -62,7 +62,6 @@ export async function createConnectApp(options) {
         connections,
         providerLoader,
         states: options.runtimeDatabase.oauthStateStore,
-        requests: options.runtimeDatabase.connectionRequestStore,
         secretCodec: options.secretCodec,
         isCustomClientConfigAllowed,
     });

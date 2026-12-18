@@ -15,7 +15,6 @@ export interface RunActionInput {
     actionId: string;
     input: unknown;
     caller: "http" | "mcp";
-    connectionName?: string;
     policy: ActionPolicySnapshot;
     signal?: AbortSignal;
 }
