@@ -50,7 +50,7 @@
 
 ## 连接器接入标准
 
-任何 Provider/连接器的接入、改动或验收，先读并执行 [docs/connector-onboarding-standard.md](docs/connector-onboarding-standard.md)。它规定官网、本地化描述、鉴权字段、官方帮助链接、可用的扫码/OAuth 引导、一次性凭据处理、Provider 清单一致性和自动化验收；这是强制标准。
+任何 Provider/连接器的接入、改动或验收，先读并执行 [docs/connector-onboarding-standard.md](docs/connector-onboarding-standard.md)。它规定 Provider/官方客户端实际提供的官网、本地化描述、鉴权字段、官方帮助链接、可用的扫码/OAuth 引导、一次性凭据处理、Provider 清单一致性和自动化验收；没有的信息不补造。这是强制标准。
 
 ## 改动流程
 
