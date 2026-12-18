@@ -1,0 +1,83 @@
+# T03 运行时组成收敛
+
+> Status: ready-for-agent
+> Slice: 运行时核心
+> Blocked by: T02
+> Write scope: `vendor/open-connector/**`（**不得改** `src/providers/{github,hackernews,wecom_bot,wecom_mcp}/**` 与 `assets/.../apps/*.json`；改 `UPSTREAM.md` 记录修改）、新增 `test/runtime-composition.test.js`。不修改 `src/`、`public/`、`packages/`、`scripts/`（应用访问层切换由 T04 做；T03 完成时现有 `npm test` 仍须通过）。
+
+## 目标
+
+把 vendored runtime 裁剪到 [技术设计](../../../docs/technical-design.md) 第 3 节的目标组成：MCP 恰为 4 工具、单连接默认连接、单 Token、无审计执行面；多连接/策略治理/runs/触发器/市场/代理/文件/MCP resources/入站 OAuth AS 等能力及其路由、工具、OpenAPI 文档不出现。
+
+## 输入与上下文
+
+- [T01 对照清单](../baseline-comparison.md)、`test/fixtures/native-baseline-1.12.1.json`；[功能设计](../../../docs/functional-design.md) 2.1–2.3、4.1–4.2；[技术设计](../../../docs/technical-design.md) 3、4；[实施计划](../../../docs/implementation-plan.md) T3。
+- 目标 Provider 集：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`（内置）+ `customProviders`（禅道/测试假 Provider）+ 自定义远端 MCP。
+- 现有应用（T04 前）仍走 `src/app.js` 自写 MCP/AgentService，但调用 runtime 的 `/api/providers`、`/api/actions/:id`、`/api/actions/:id/agent.md`、`/v1/actions*`、`/api/connections`、`/api/oauth/*`、`/api/custom-mcp*`；这些路径与响应必须保持兼容，直到 T04 切换。
+
+## 目标契约（必须实现）
+
+### 1. MCP 4 工具（`vendor/open-connector/src/mcp.js`）
+
+- `tools/list` 恰为 4 个，顺序与名称：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；删除 `list_connections`。
+- 工具名称、title、描述、schema 以原生 5 工具为基线，按单连接/无审计/无策略收敛；不得再出现 `list_connections`、`connectionName`、`redactInputPaths`、多账号、`executionId`/`auditPersisted`/policy 相关说明。
+- `list_apps`：参数 `query`、`cursor`、`limit`（沿用原生）；结果 `{ok:true,data:[{service,displayName}],nextCursor}`。
+- `search_actions`：参数 `query`（必填）、`service`、`limit`（沿用原生）；结果 `{ok:true,data:[{id,description,available}]}`，不含 schema。
+- `get_action_guide`：参数仅 `{actionId}`；结果 `{ok:true,data:{capability,markdown}}`。
+  - `capability` 沿用原生 `operationType`/`execution`/`authTypes`/`requiredScopes`/`providerPermissions`/`connection`，**移除 `policy`**，并补充 `inputSchema`、`outputSchema`（满足功能设计的“完整输入/输出 schema”；在 T01 对照中记录为目标适配）。
+  - `markdown` 沿用原生指南结构，移除多连接/策略内容：去掉 `connectionName` 提示、`Execution Policy` 段；保留输入参数表、Required Scopes、Provider Permissions、Current Connection（默认单连接）、Notes For Agents。MCP 传输示例只出现 `execute_action` + `actionId`/`input`。
+  - 未知动作/连接错误沿用原生错误码与结构（`{ok:false,error:{code,message}}`）。
+- `execute_action`：参数仅 `{actionId, input}`；成功 `{ok:true,data}`，失败 `{ok:false,error:{code,message}}`；**不返回** `executionId`、`remoteExecutionId`、`auditPersisted`、`connection` 等审计/多连接元数据。`content`/`structuredContent`/`isError` 沿用原生语义（失败 `isError:true`）。
+- `initialize`：`serverInfo` 沿用；`instructions` 改写为 4 工具、默认单连接、无策略/审计；capabilities 只含 `tools`；不注册 MCP `resources`/`prompts`（删除自定义 MCP resource handlers 与 capability）。
+- `GET /mcp/tools`：与 `tools/list` 同 4 工具、同 name/title/description。
+
+### 2. 路由与运行时组成
+
+允许保留的 runtime 路由（以目标能力为准）：
+- 健康：`GET /health`（公开）、`GET /v1/health`（需 Token）。
+- 目录/动作：`GET /api/providers`、`GET /api/providers/:service`、`GET /api/actions`、`GET /api/actions/search`、`GET /api/actions/:actionId`、`GET /api/actions/:actionId/agent.md`；`GET /v1/providers`、`GET /v1/providers/:service/setup`、`GET /v1/actions`、`GET /v1/actions/search`、`GET /v1/actions/:actionId`、`POST /v1/actions/:actionId`。
+- 连接：`GET /api/connections`、`PUT /api/connections/:service`、`DELETE /api/connections/:service`（单连接默认连接）。
+- OAuth：`GET/PUT/DELETE /api/oauth/configs`、`GET/PUT/DELETE /api/oauth/configs/:service`、`POST /api/oauth/authorizations`、`GET /oauth/callback`。
+- 自定义 MCP：`GET/POST /api/custom-mcp`、`GET/PATCH/DELETE /api/custom-mcp/:service`、`POST /api/custom-mcp/:service/sync`。
+- MCP：`POST /mcp`、`GET/DELETE /mcp`（405）、`GET /mcp/tools`。
+- 文档：`GET /openapi.json`。
+
+必须移除（认证后返回 404；未认证走统一 401）：
+- 多连接/应用：`/v1/apps*`、`/v1/connections*`、`/v1/connection-requests*`、`/api/oauth/connection-requests*`；命名连接参数与 `x-oo-connector-app-id`/`x-oo-connector-alias` 不再被接受（见下）。
+- 策略/令牌/范围：`/api/runtime-tokens*`、`/api/runtime-policy*`、`/api/scopes*`、`/api/auth/session`、`/api/auth/logout`。
+- 审计/文件/触发器/市场/代理：`/api/runs*`、`/api/files*`、`/api/trigger-subscriptions*`、`/api/marketplace*`、`/api/oauth-clients*`、`/v1/proxy/*`、`/v1/providers/:service/trigger-permissions`、`/v1/providers/:service/triggers/*`、事件验证路由。
+- 入站 OAuth AS 与 SaaS：`/oauth/mcp*`、`/oauth/jwks`、`/.well-known/oauth-*`、`/oauth/saas/complete`、`/docs`（Scalar 文档页；只保留 `/openapi.json`）。
+- MCP resources/prompts。
+
+组成收敛要求：
+- `connector-runtime.js` / `connect-app.js`：不再初始化或启动 marketplace、SaaS、triggers、transit files、runtime tokens、入站 OAuth AS、runs 审计、idempotency、scopes/policy 存储、客户端 OAuth 管理；只构造目标能力所需对象（catalog、connections、oauthClientConfigs、oauthFlow、customMcp、actions、providerLoader、runtime database 的 connection/custom-mcp/oauth 存储、network、secret codec、本地 Token 鉴权）。允许保留默认放行的 `ActionPolicyService` 作为内部执行检查，但不暴露策略管理/策略字段。
+- **单 Token 鉴权**：`adminToken` 与 `runtimeToken` 使用同一本地 Token；简化 `server/api/auth.js` 为纯 Bearer 常量时间比较（去掉 cookie session、tenant/scoped token、OAuth AS、transit file、event verify 分支）；公开路径仅 `/health` 与 `/oauth/callback`；`/v1/*`、`/mcp*`、`/openapi.json`、`/api/*` 均需 Token。
+- **单连接**：`api/connections` 与 `v1` 执行路径只接受默认连接。`readConnectionName` 读到非 `default` 的名称（body `connectionName`/`alias`、query、`x-oo-connector-alias`）时返回 400（如 `unsupported_connection_name`）；`x-oo-connector-app-id` 与非默认连接 ID 被拒绝/忽略（不得选出第二个连接）；MCP 不暴露命名连接参数。保存连接只写默认连接；`GET /api/connections` 只暴露默认连接。
+- **无审计执行面**：`ActionRunner` 不再写 runs 审计（执行后 SQLite `runs` 表计数为 0）；`/v1/actions/:actionId` 返回 `{success,message,data,meta:{}}`（错误 `{success:false,message,data,errorCode,meta:{actionId}}`），不出现 `executionId`/`auditPersisted`/`remoteExecutionId`；去掉 `Idempotency-Key` 语义；错误状态映射与脱敏沿用原生。
+- `/v1/actions/search` 保持原生 HTTP 返回（含 action 元数据/schema），MCP `search_actions` 保持紧凑摘要（与原生一致）；`/v1/providers/:service/setup` 与 `/api/providers*` 结构保持不变。
+- **OpenAPI 裁剪**：`/openapi.json` 只列出实际暴露的路径与目标 tag/安全方案；`/mcp` 描述与 `/mcp/tools` 呈 4 工具；不出现 `list_connections`、`connectionName`、`redactInputPaths`、runs/files/triggers/proxy/scopes/tokens/OAuth AS/多连接；`/v1/actions/{actionId}` 响应 schema 与无审计 meta 一致；`/v1/health` 标注需要 Bearer。保持 schema 引用有效。
+
+### 3. 记录与测试
+
+- `vendor/open-connector/UPSTREAM.md` 追加 T03 修改记录：修改文件、原因、对应基线对照条目；Provider 文件与 catalog 校验和必须保持不变（重算确认）。
+- 新增 `test/runtime-composition.test.js`（直接启动 vendored runtime，不经过 `src/app.js`）：用假自定义 Provider（no-auth echo，带输入/输出 schema）+ 一个需凭据 Provider（可用 github 或假 Provider）+ 假远端 MCP 服务（LAN 地址，同现有 mcp 测试方式）+ zentao 假 REST（可选）覆盖：
+  - 4 工具名称/顺序、参数 schema（`get_action_guide` 仅 `actionId`；`execute_action` 仅 `actionId`/`input`）、`/mcp/tools` 与 instructions；`initialize` capabilities 无 resources。
+  - `list_apps → search_actions → get_action_guide → execute_action` 成功链路；`guide` 含 markdown + inputSchema/outputSchema 且无 `connectionName`/`Execution Policy`；`execute` 成功/未知动作/无效输入/未连接错误，结果无审计/多连接字段；`runs` 表 0 行。
+  - 所有“必须移除”路径在带 Token 请求下 404；关键允许路径可用。
+  - 单连接：PUT 非默认 `connectionName` 400；`/v1/actions/:id` 带 `connectionName`/`x-oo-connector-alias` 400；默认连接成功且只有一份。
+  - `/openapi.json` 路径集合与允许集合一致；全文无禁用词；`/mcp` 描述为 4 工具；`/v1/actions/{actionId}` 无执行审计 meta。
+  - 鉴权：无/错 Token 401（`/health`、`/oauth/callback` 例外）；错误形状与原生一致。
+  - 自定义 MCP 增/同步/执行（失败保留上次工具）；OAuth 配置保存与授权 URL（github，假 client）；Provider catalog 4 个内置 + 自定义注册；可直接验证 `github` setup 字段与动作数量。
+  - 断言 Provider 文件校验和未变。
+- 现有 `npm test` 全绿（T03 不改 `src/app.js` 自写访问层）；`node scripts/check-docs.mjs` 通过。
+- Node 用 `.tools/node24/bin/node`。
+
+## 验收
+
+- `tools/list` 恰 4 工具、`/mcp/tools` 一致、无 resources；单连接、无审计、无策略/多连接等能力在运行时可观察范围内缺失（路由 404、OpenAPI 不列、结果不含字段、无 runs 写入）。
+- 目标 HTTP/MCP 能力（目录、setup、连接、OAuth、自定义 MCP、动作搜索/指南/执行、包加载/重建）仍可用；Provider 执行路径未改写。
+- 现有测试通过 + 新增组成测试通过；UPSTREAM.md 修改记录与 Provider 校验和完整。
+
+## Resolution
+
+（完成后填写：提交号、命令、结果、相对基线的差异、偏差/未验证项。）
