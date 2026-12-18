@@ -8,18 +8,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createConnectorRuntime } from "@oomol-lab/open-connector";
 import { getConnectorBuildOptions } from "@oomol-lab/open-connector/build";
+import { KEEP_PROVIDERS } from "./runtime-contract.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const VENDOR = join(ROOT, "vendor", "open-connector");
 const NODE_MODULES = join(ROOT, "node_modules");
 const PACKAGES = join(ROOT, "packages");
-
-async function readKeep() {
-  const source = await readFile(new URL("./prune-runtime.mjs", import.meta.url), "utf8");
-  const match = /const KEEP = \[([^\]]+)\];/s.exec(source);
-  if (!match) throw new Error("scripts/prune-runtime.mjs is missing the KEEP list.");
-  return [...match[1].matchAll(/"([^"]+)"/g)].map((entry) => entry[1]);
-}
 
 async function directoryStats(directory) {
   let bytes = 0;
@@ -42,7 +36,7 @@ async function directoryStats(directory) {
   return { bytes, files, packageManifests };
 }
 
-const keep = await readKeep();
+const keep = KEEP_PROVIDERS;
 const providersArg = process.argv.find((arg) => arg.startsWith("--providers="));
 const selected = providersArg === undefined
   ? keep

@@ -9,8 +9,8 @@
 import { access, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { KEEP_PROVIDERS as KEEP } from "./runtime-contract.mjs";
 
-const KEEP = ["github", "hackernews", "wecom_bot", "wecom_mcp"];
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const installedRoot = fileURLToPath(new URL("../node_modules/@oomol-lab/open-connector/", import.meta.url));
 const vendorRoot = resolve(repoRoot, "vendor", "open-connector");

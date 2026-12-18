@@ -9,13 +9,14 @@ import { PackageManager } from "./package-manager.js";
 import { RuntimeManager } from "./runtime-manager.js";
 import { SettingsStore } from "./settings.js";
 import { WecomScanService } from "./wecom-scan-service.js";
+import { isActionId, isServiceId } from "./identifiers.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "..", "public");
 const bundledPackagesDir = join(here, "..", "packages");
 
 const UNAUTHORIZED_MESSAGE = "A valid local bearer token is required.";
-const ACTION_ID = /^[a-z0-9][a-z0-9_-]{0,99}\.[A-Za-z0-9_]+$/;
+const EDGE_SECURITY_HEADERS = { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
 
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
@@ -68,11 +69,18 @@ function decodePathSegment(value) {
   try { return decodeURIComponent(value); } catch { return undefined; }
 }
 
+/** Decode the captured path segment and accept it only when it is a valid runtime service id. */
+function isServicePath(pathname, pattern) {
+  const match = pattern.exec(pathname);
+  return match !== null && isServiceId(decodePathSegment(match[1]));
+}
+
 function isAllowedV1Path(pathname) {
   if (pathname === "/v1/health" || pathname === "/v1/providers" || pathname === "/v1/actions") return true;
   if (pathname === "/v1/actions/search") return true;
-  if (/^\/v1\/providers\/[^/]+\/setup$/.test(pathname)) return true;
-  if (/^\/v1\/actions\/[^/]+$/.test(pathname)) return true;
+  if (isServicePath(pathname, /^\/v1\/providers\/([^/]+)\/setup$/)) return true;
+  const action = /^\/v1\/actions\/([^/]+)$/.exec(pathname);
+  if (action) return isActionId(decodePathSegment(action[1]) ?? "");
   return false;
 }
 
@@ -84,15 +92,16 @@ function isAllowedV1Path(pathname) {
 function isForwardableControlPlanePath(method, pathname) {
   if (pathname === "/api/actions" || pathname === "/api/actions/search") return method === "GET";
   if (pathname === "/api/providers") return method === "GET";
-  if (/^\/api\/providers\/[^/]+$/.test(pathname)) return method === "GET";
+  if (isServicePath(pathname, /^\/api\/providers\/([^/]+)$/)) return method === "GET";
   if (pathname === "/api/connections") return method === "GET";
-  if (/^\/api\/connections\/[^/]+$/.test(pathname)) return method === "PUT" || method === "DELETE";
-  if (pathname === "/api/oauth/configs") return method === "GET" || method === "PUT" || method === "DELETE";
-  if (/^\/api\/oauth\/configs\/[^/]+$/.test(pathname)) return method === "GET" || method === "PUT" || method === "DELETE";
+  if (isServicePath(pathname, /^\/api\/connections\/([^/]+)$/)) return method === "PUT" || method === "DELETE";
+  // Runtime/OpenAPI accept only GET on the collection and PUT/DELETE on an item.
+  if (pathname === "/api/oauth/configs") return method === "GET";
+  if (isServicePath(pathname, /^\/api\/oauth\/configs\/([^/]+)$/)) return method === "PUT" || method === "DELETE";
   if (pathname === "/api/oauth/authorizations") return method === "POST";
   if (pathname === "/api/custom-mcp") return method === "GET" || method === "POST";
-  if (/^\/api\/custom-mcp\/[^/]+\/sync$/.test(pathname)) return method === "POST";
-  if (/^\/api\/custom-mcp\/[^/]+$/.test(pathname)) return method === "GET" || method === "PATCH" || method === "DELETE";
+  if (isServicePath(pathname, /^\/api\/custom-mcp\/([^/]+)\/sync$/)) return method === "POST";
+  if (isServicePath(pathname, /^\/api\/custom-mcp\/([^/]+)$/)) return method === "GET" || method === "PATCH" || method === "DELETE";
   return false;
 }
 
@@ -109,7 +118,6 @@ export class App {
       config, settings: this.settings, runtime: this.runtime, logger: this.logger, packages: this.packages,
     });
     this.wecomScan = new WecomScanService({ connectors: this.connectors, logger: this.logger });
-    this.forwardedResponses = new WeakSet();
   }
 
   async start() {
@@ -126,11 +134,13 @@ export class App {
     return Boolean(credential && constantTimeEqual(credential, this.settings.token()));
   }
 
-  /** Forward to the runtime without adding edge response headers, keeping runtime responses intact. */
+  /**
+   * Forward to the runtime unchanged apart from the two edge safety headers that
+   * every response carries (see `fetch`); runtime status, body and its own
+   * headers are preserved.
+   */
   async forward(request, options) {
-    const response = await this.runtime.forward(request, options);
-    this.forwardedResponses.add(response);
-    return response;
+    return this.runtime.forward(request, options);
   }
 
   async fetch(request) {
@@ -152,9 +162,10 @@ export class App {
         response = new Response("Internal Server Error", { status: 500 });
       }
     }
-    if (response && !this.forwardedResponses.has(response)) {
-      response.headers.set("x-content-type-options", "nosniff");
-      response.headers.set("referrer-policy", "no-referrer");
+    if (response) {
+      // Applied uniformly, forwarded runtime responses included; only these two
+      // edge headers are added so runtime headers stay otherwise intact.
+      for (const [name, value] of Object.entries(EDGE_SECURITY_HEADERS)) response.headers.set(name, value);
     }
     return response;
   }
@@ -223,7 +234,7 @@ export class App {
     const connector = /^\/api\/connectors\/([^/]+)(?:\/(.+))?$/.exec(pathname);
     if (connector) {
       const service = decodePathSegment(connector[1]);
-      if (service === undefined) return notFound();
+      if (!isServiceId(service)) return notFound();
       const rest = connector[2] || "";
       if (method === "GET" && rest === "") return json(await this.connectors.detail(service));
       if (method === "PUT" && rest === "connection") return json(await this.connectors.saveConnection(service, await this.readJson(request), request));
@@ -248,12 +259,12 @@ export class App {
     // Action detail and guide: forwarded to the runtime (guide markdown is shared with MCP get_action_guide).
     const actionGuide = /^\/api\/actions\/([^/]+)\/agent\.md$/.exec(pathname);
     if (method === "GET" && actionGuide) {
-      if (!ACTION_ID.test(decodePathSegment(actionGuide[1]) ?? "")) return notFound();
+      if (!isActionId(decodePathSegment(actionGuide[1]) ?? "")) return notFound();
       return this.forward(request);
     }
     const action = /^\/api\/actions\/([^/]+)$/.exec(pathname);
     if (method === "GET" && action) {
-      if (!ACTION_ID.test(decodePathSegment(action[1]) ?? "")) return notFound();
+      if (!isActionId(decodePathSegment(action[1]) ?? "")) return notFound();
       return this.forward(request);
     }
 
@@ -279,14 +290,18 @@ export class App {
     const pkg = /^\/api\/packages\/([^/]+)(?:\/(enable|disable))?$/.exec(pathname);
     if (pkg) {
       const service = decodePathSegment(pkg[1]);
-      if (service === undefined) return notFound();
+      if (!isServiceId(service)) return notFound();
       if (method === "POST" && pkg[2] === "enable") return json(await this.connectors.enableConnector(service));
       if (method === "POST" && pkg[2] === "disable") return json(await this.connectors.disableConnector(service));
       if (method === "DELETE" && !pkg[2]) return json(await this.connectors.uninstallPackage(service));
     }
     if (method === "POST" && pathname === "/api/mcp-services") return json(await this.connectors.addMcpService(await this.readJson(request)));
     const mcp = /^\/api\/mcp-services\/([^/]+)$/.exec(pathname);
-    if (mcp && method === "DELETE") return json(await this.connectors.deleteMcpService(decodePathSegment(mcp[1]) ?? ""));
+    if (mcp && method === "DELETE") {
+      const service = decodePathSegment(mcp[1]);
+      if (!isServiceId(service)) return notFound();
+      return json(await this.connectors.deleteMcpService(service));
+    }
     if (method === "GET" && pathname === "/api/agent/token") return json({ token: this.settings.token() });
     if (method === "POST" && pathname === "/api/agent/token/rotate") {
       const token = await this.backups.rotateToken();

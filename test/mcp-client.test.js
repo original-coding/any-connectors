@@ -12,8 +12,8 @@ import {
   mcpRaw,
   mountApp,
 } from "./helpers.js";
+import { MCP_BANNED, MCP_TOOLS } from "../scripts/runtime-contract.mjs";
 
-const MCP_BANNED = /list_connections|connectionName|redactInputPaths|executionId|auditPersisted|remoteExecutionId|Execution Policy|\bpolicy\b|multiple accounts|named connection|connection grants/i;
 const AUDIT_KEYS = ["executionId", "remoteExecutionId", "auditPersisted"];
 
 function assertNoAuditMetadata(value, label) {
@@ -71,7 +71,7 @@ test("真实 MCP 客户端端到端：恰 4 工具、发现链路、指南与执
     assert.deepEqual(Object.keys(capabilities), ["tools"]);
     assert.equal("resources" in capabilities, false);
     const instructions = client.getInstructions();
-    for (const name of ["list_apps", "search_actions", "get_action_guide", "execute_action"]) {
+    for (const name of MCP_TOOLS) {
       assert.match(instructions, new RegExp(`\\b${name}\\b`));
     }
     assert.doesNotMatch(instructions, MCP_BANNED);
@@ -79,7 +79,7 @@ test("真实 MCP 客户端端到端：恰 4 工具、发现链路、指南与执
     // tools/list：恰 4 工具，名称、title、annotations 与 schema 均与原生基线对照（移除的字段除外）。
     const listed = await client.listTools();
     const tools = listed.tools;
-    assert.deepEqual(tools.map((tool) => tool.name), ["list_apps", "search_actions", "get_action_guide", "execute_action"]);
+    assert.deepEqual(tools.map((tool) => tool.name), MCP_TOOLS);
     const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
     for (const tool of tools) {
       const native = baselineTools.get(tool.name);
@@ -416,6 +416,8 @@ test("单连接：仅默认连接可保存与执行，命名/别名/连接 ID �
     const rejectedBodies = [
       { authType: "api_key", values: { apiKey: secret }, connectionName: "other" },
       { authType: "api_key", values: { apiKey: secret }, alias: "other" },
+      { authType: "api_key", values: { apiKey: secret }, connectionId: "other" },
+      { authType: "api_key", values: { apiKey: secret }, connectionId: "default" },
     ];
     for (const body of rejectedBodies) {
       const rejected = await ctx.json(`/api/connectors/${CREDENTIAL_PROVIDER.service}/connection`, { method: "PUT", body });
@@ -426,6 +428,7 @@ test("单连接：仅默认连接可保存与执行，命名/别名/连接 ID �
     const rejectedVariants = [
       { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection?connectionName=other`, headers: {} },
       { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection?alias=other`, headers: {} },
+      { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection?connectionId=other`, headers: {} },
       { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection`, headers: { "x-oo-connector-alias": "other" } },
       { path: `/api/connectors/${CREDENTIAL_PROVIDER.service}/connection`, headers: { "x-oo-connector-app-id": "other" } },
     ];
@@ -480,6 +483,8 @@ test("单连接：仅默认连接可保存与执行，命名/别名/连接 ID �
       { body: { input: { message: "x" } }, headers: {}, path: `/v1/actions/${CREDENTIAL_PROVIDER.service}.whoami?alias=other` },
       { body: { input: { message: "x" } }, headers: { "x-oo-connector-alias": "other" }, path: `/v1/actions/${CREDENTIAL_PROVIDER.service}.whoami` },
       { body: { input: { message: "x" } }, headers: { "x-oo-connector-app-id": "other" }, path: `/v1/actions/${CREDENTIAL_PROVIDER.service}.whoami` },
+      { body: { input: { message: "x" }, connectionId: "other" }, headers: {}, path: `/v1/actions/${CREDENTIAL_PROVIDER.service}.whoami` },
+      { body: { input: { message: "x" } }, headers: {}, path: `/v1/actions/${CREDENTIAL_PROVIDER.service}.whoami?connectionId=other` },
     ];
     for (const variant of rejectedExecutions) {
       const rejected = await ctx.json(variant.path, { method: "POST", headers: variant.headers, body: variant.body });
@@ -493,6 +498,14 @@ test("单连接：仅默认连接可保存与执行，命名/别名/连接 ID �
     const probeGuideRejected = await ctx.json(`/api/actions/${CREDENTIAL_PROVIDER.service}.whoami/agent.md?connectionName=other`);
     assert.equal(probeGuideRejected.response.status, 400);
     assert.equal(probeGuideRejected.data.error.code, "unsupported_connection_name");
+    const guideHeaderRejected = await ctx.json(`/api/actions/${CREDENTIAL_PROVIDER.service}.whoami/agent.md`, {
+      headers: { "x-oo-connector-app-id": "other" },
+    });
+    assert.equal(guideHeaderRejected.response.status, 400);
+    assert.equal(guideHeaderRejected.data.error.code, "unsupported_connection_name");
+    const guideConnectionIdRejected = await ctx.json(`/api/actions/${CREDENTIAL_PROVIDER.service}.whoami/agent.md?connectionId=other`);
+    assert.equal(guideConnectionIdRejected.response.status, 400);
+    assert.equal(guideConnectionIdRejected.data.error.code, "unsupported_connection_name");
 
     // 单连接也适用于 OAuth 授权发起与连接删除。
     const oauthRejected = await ctx.json(`/api/connectors/${CREDENTIAL_PROVIDER.service}/oauth/start`, {

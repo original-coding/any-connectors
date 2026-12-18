@@ -143,7 +143,7 @@ function assertNodeSupported() {
   if (!supported) {
     throw new Error(
       `当前 Node ${process.version} 不满足 OpenConnector 1.12.1 要求（^22.23.4 || ^24.22.1 || >=26.12.1）。` +
-      "请使用仓库 .tools/node24/bin（v24.22.1）：export PATH=/home/lightning/work/any-connectors/.tools/node24/bin:$PATH。",
+      "请使用 Node 24（例如仓库 .tools/node24：export PATH=\"$PWD/.tools/node24/bin:$PATH\"，或 nvm/系统 Node）。",
     );
   }
 }
@@ -1321,7 +1321,6 @@ function assertNoLeaks(value, label, replacements, context) {
   const text = JSON.stringify(value);
   const forbidden = [
     ["仓库绝对路径", context.repoRoot],
-    ["home 路径", "/home/lightning"],
     ["Bearer 真实 Token", "Bearer baseline-"],
     ["Bearer 占位 Token", "Bearer <runtime-token>"],
     ["Bearer 占位 Token", "Bearer <admin-token>"],
@@ -1337,6 +1336,10 @@ function assertNoLeaks(value, label, replacements, context) {
     if (needle && text.includes(needle)) {
       throw new Error(`${label} 自检失败：仍包含${kind}（${needle}）。`);
     }
+  }
+  const homePathPattern = /(?:^|[\s"'(=])(?:\/(?:home|Users)\/[^/\s"']+|[A-Za-z]:\\Users\\[^\\\s"']+)/;
+  if (homePathPattern.test(text)) {
+    throw new Error(`${label} 自检失败：仍包含通用 home 路径。`);
   }
   if (/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(text)) {
     throw new Error(`${label} 自检失败：仍包含 UUID。`);

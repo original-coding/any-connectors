@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
+import { MCP_TOOLS, OPENAPI_PATHS } from "./runtime-contract.mjs";
 
 const port = 4515;
 const dataDir = join(process.cwd(), "data", "acceptance");
@@ -77,7 +78,7 @@ try {
   if (publicDoc.status !== 200) throw new Error("公开 /openapi.json 不可访问。");
   const document = await publicDoc.json();
   const openapiPaths = Object.keys(document.paths || {});
-  if (openapiPaths.length !== 23 || !openapiPaths.includes("/mcp") || JSON.stringify(document).includes("list_connections")) {
+  if (JSON.stringify([...openapiPaths].sort()) !== JSON.stringify([...OPENAPI_PATHS].sort()) || JSON.stringify(document).includes("list_connections")) {
     throw new Error("OpenAPI 裁剪结果不符合目标 23 条路径。");
   }
   for (const path of ["/api/status", "/api/providers", "/api/actions/search?query=item", "/v1/health", "/mcp/tools"]) {
@@ -118,7 +119,7 @@ try {
   }
 
   const toolsPreview = await (await call("/mcp/tools")).json();
-  const expectedTools = ["list_apps", "search_actions", "get_action_guide", "execute_action"];
+  const expectedTools = MCP_TOOLS;
   if (JSON.stringify(toolsPreview.tools?.map((tool) => tool.name)) !== JSON.stringify(expectedTools)) {
     throw new Error("/mcp/tools 工具面不符合目标 4 工具。");
   }

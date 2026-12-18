@@ -48,7 +48,7 @@ async function fakeZentao() {
 async function fakeMcp() {
   const address = lanAddress();
   if (!address) return undefined;
-  const control = { failTools: false };
+  const control = { failTools: false, extraTools: false };
   const requests = [];
   const server = createServer(async (request, response) => {
     if (request.method !== "POST") { response.writeHead(405); response.end(); return; }
@@ -89,11 +89,28 @@ async function fakeMcp() {
             annotations: { readOnlyHint: true },
             inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
           },
+          ...(control.extraTools ? [
+            {
+              name: "get-item",
+              description: "Get one item by id (hyphen tool name).",
+              annotations: { readOnlyHint: true },
+              inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
+            },
+            {
+              name: "sum.v1",
+              description: "Sum one number (dot tool name).",
+              annotations: { readOnlyHint: true },
+              inputSchema: { type: "object", properties: { a: { type: "number" } }, required: ["a"], additionalProperties: false },
+            },
+          ] : []),
         ],
       });
     }
     if (message.method === "tools/call") {
-      return send({ content: [{ type: "text", text: `echo:${message.params?.arguments?.text ?? ""}` }], isError: false });
+      const toolName = message.params?.name;
+      const args = message.params?.arguments ?? {};
+      const text = toolName === "get-item" ? `item:${args.id ?? ""}` : toolName === "sum.v1" ? `sum:${args.a ?? ""}` : `echo:${args.text ?? ""}`;
+      return send({ content: [{ type: "text", text }], isError: false });
     }
     response.writeHead(200, { "content-type": "application/json" });
     response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not found" } }));
@@ -196,12 +213,20 @@ test("接入引导：目标 Provider 的 setup 字段、官网/帮助、回调�
     assert.equal(probeOauth.clientSetup.steps.length, 2);
     assert.equal(probeOauth.clientSetup.docsUrl, "https://docs.example.test/oauth-probe/register");
     assert.match(probe.data.description, /https:\/\/docs\.example\.test\/oauth-probe\/register/);
-    assert.equal(probe.data.help.docsUrl, "https://docs.example.test/oauth-probe/start");
+    assert.equal(probe.data.help.docsUrl, "https://docs.example.test/oauth-probe/start?ref=console&lang=zh");
     assert.deepEqual(probeOauth.authorizationOptions.map((option) => option.id), ["extra"]);
     assert.match(probeOauth.description, /https:\/\/docs\.example\.test\/oauth-probe\/auth/);
     const workspaceField = probeOauth.clientFields.find((field) => field.key === "workspace");
     assert.equal(workspaceField.required, false);
-    assert.match(workspaceField.description, /https:\/\/docs\.example\.test\/oauth-probe\/workspace/);
+    assert.match(workspaceField.description, /https:\/\/docs\.example\.test\/oauth-probe\/workspace\?source=console&lang=zh/);
+    const signingSecretField = probeOauth.clientFields.find((field) => field.key === "signingSecret");
+    assert.equal(signingSecretField.secret, true);
+    assert.equal(signingSecretField.location, "secretExtra");
+    assert.equal(probe.data.oauthClient.configured, false);
+    assert.deepEqual(probe.data.oauthClient.missingFields, ["clientId", "clientSecret"]);
+    assert.equal(probe.data.oauthClient.clientId, null);
+    assert.deepEqual(probe.data.oauthClient.extra, {});
+    assert.equal(probe.data.oauthClient.customClientAvailable, false);
 
     // 未声明校验能力的 Provider：允许保存，连接标记为未验证且不回显凭据。
     const probeSave = await saveConnection(ctx.request, "unverified_probe", { authType: "api_key", values: { apiKey: "probe-secret-value" } });
@@ -231,6 +256,10 @@ test("接入引导：目标 Provider 的 setup 字段、官网/帮助、回调�
     assert.equal(afterConfig.data.oauthClient.configured, true);
     assert.deepEqual(afterConfig.data.oauthClient.missingFields, []);
     assert.equal(afterConfig.data.oauthClient.expectedRedirectUri, `${origin}/oauth/callback`);
+    assert.equal(afterConfig.data.oauthClient.clientId, "onboarding-client");
+    assert.equal(afterConfig.data.oauthClient.redirectUri, null);
+    assert.deepEqual(afterConfig.data.oauthClient.extra, {});
+    assert.equal(JSON.stringify(afterConfig.data).includes("onboarding-secret"), false);
 
     const authorization = await ctx.json("/api/oauth/authorizations", { method: "POST", body: { service: "github" } });
     assert.equal(authorization.response.status, 200, JSON.stringify(authorization.data));
@@ -255,13 +284,44 @@ test("接入引导：目标 Provider 的 setup 字段、官网/帮助、回调�
     assert.equal(nonOAuth.response.status, 400);
     assert.equal(nonOAuth.data.error.code, "unsupported_auth_type");
 
-    // 自定义 OAuth Provider：保存配置后授权 URL 使用 Provider 定义的端点。
+    // 自定义 OAuth Provider：保存配置后详情回显 clientId 与非 secret extra，secret 不回显。
     const probeConfig = await ctx.json("/api/oauth/configs/oauth_probe", {
-      method: "PUT", body: { clientId: "probe-client", clientSecret: "probe-secret", extra: { workspace: "ws-1" } },
+      method: "PUT",
+      body: {
+        clientId: "probe-client",
+        clientSecret: "probe-secret",
+        extra: { workspace: "ws-1" },
+        secretExtra: { signingSecret: "probe-signing-secret" },
+      },
     });
     assert.equal(probeConfig.response.status, 200, JSON.stringify(probeConfig.data));
     assert.equal(probeConfig.data.extra.workspace, "ws-1");
+    assert.equal(probeConfig.data.extra.signingSecret, undefined);
     assert.equal(JSON.stringify(probeConfig.data).includes("probe-secret"), false);
+    assert.equal(JSON.stringify(probeConfig.data).includes("probe-signing-secret"), false);
+    let probeDetail = await ctx.json("/api/connectors/oauth_probe");
+    assert.equal(probeDetail.data.oauthClient.configured, true);
+    assert.equal(probeDetail.data.oauthClient.clientId, "probe-client");
+    assert.deepEqual(probeDetail.data.oauthClient.extra, { workspace: "ws-1" });
+    assert.deepEqual(probeDetail.data.oauthClient.missingFields, []);
+    assert.equal(probeDetail.data.oauthClient.expectedRedirectUri, `${origin}/oauth/callback`);
+    assert.equal(probeDetail.data.oauthClient.customClientAvailable, false);
+    assert.equal(probeDetail.data.oauthClient.requestedScopes, null);
+    assert.equal(JSON.stringify(probeDetail.data).includes("probe-secret"), false);
+    assert.equal(JSON.stringify(probeDetail.data).includes("probe-signing-secret"), false);
+
+    // 仅改 clientId/其他字段并合并已有 extra：workspace 保留、旧 secret 不泄露、新 clientId 生效。
+    const probeUpdated = await ctx.json("/api/oauth/configs/oauth_probe", {
+      method: "PUT",
+      body: { clientId: "probe-client-2", clientSecret: "probe-secret-2", extra: { workspace: "ws-2" } },
+    });
+    assert.equal(probeUpdated.response.status, 200, JSON.stringify(probeUpdated.data));
+    probeDetail = await ctx.json("/api/connectors/oauth_probe");
+    assert.equal(probeDetail.data.oauthClient.clientId, "probe-client-2");
+    assert.deepEqual(probeDetail.data.oauthClient.extra, { workspace: "ws-2" });
+    assert.equal(JSON.stringify(probeDetail.data).includes("probe-secret"), false);
+    assert.equal(JSON.stringify(probeDetail.data).includes("probe-secret-2"), false);
+
     const probeAuthorization = await ctx.json("/api/oauth/authorizations", {
       method: "POST", body: { service: "oauth_probe", authorizationOptionIds: ["extra"] },
     });
@@ -269,7 +329,7 @@ test("接入引导：目标 Provider 的 setup 字段、官网/帮助、回调�
     const probeUrl = new URL(probeAuthorization.data.authorizationUrl);
     assert.equal(probeUrl.origin, "https://auth.example.test");
     assert.equal(probeUrl.pathname, "/authorize");
-    assert.equal(probeUrl.searchParams.get("client_id"), "probe-client");
+    assert.equal(probeUrl.searchParams.get("client_id"), "probe-client-2");
     assert.equal(probeUrl.searchParams.get("redirect_uri"), `${origin}/oauth/callback`);
     assert.match(probeUrl.searchParams.get("scope"), /\bextra\b/);
   } finally {
@@ -461,6 +521,68 @@ test("自定义远端 MCP：headers 连接、同步失败保留工具、改名�
     const logsText = JSON.stringify((await ctx.json("/api/logs")).data);
     assert.equal(logsText.includes(headerSecret), false);
     assert.equal(logsText.includes(FAKE_UPSTREAM_BODY), false);
+  } finally {
+    await ctx.cleanup();
+    await fake.close();
+  }
+});
+
+test("Action ID 边缘校验与 runtime 对齐：含 -/./_ 的合法动作可查详情、指南与执行", async (t) => {
+  const fake = await fakeMcp();
+  if (!fake) { t.skip("没有可用于假 MCP 的非回环 IPv4 地址。"); return; }
+  fake.control.extraTools = true;
+  const ctx = await makeApp();
+  try {
+    const created = await ctx.json("/api/mcp-services", {
+      method: "POST",
+      body: { displayName: "Edge ID MCP", service: "_edge-mcp", endpoint: fake.endpoint, auth: { type: "none" } },
+    });
+    assert.equal(created.response.status, 200, JSON.stringify(created.data));
+    assert.equal(created.data.service, "_edge-mcp");
+    assert.deepEqual(created.data.actions.map((action) => action.name).sort(), ["echo", "get-item", "lookup", "sum.v1"]);
+
+    // 服务名以下划线/连字符开头且含连字符时，详情、setup 与动作路由与 runtime 语法一致。
+    const detail = await ctx.json("/api/connectors/_edge-mcp");
+    assert.equal(detail.response.status, 200, JSON.stringify(detail.data));
+    assert.equal(detail.data.service, "_edge-mcp");
+    assert.equal((await ctx.json("/v1/providers/_edge-mcp/setup")).response.status, 200);
+
+    const cases = [
+      { id: "_edge-mcp.get-item", input: { id: "42" }, output: "item:42" },
+      { id: "_edge-mcp.sum.v1", input: { a: 2 }, output: "sum:2" },
+    ];
+    for (const item of cases) {
+      const action = await ctx.json(`/api/actions/${item.id}`);
+      assert.equal(action.response.status, 200, `${item.id} 详情应可达：${JSON.stringify(action.data)}`);
+      assert.equal(action.data.id, item.id);
+      const guide = await ctx.json(`/api/actions/${item.id}/agent.md`);
+      assert.equal(guide.response.status, 200, `${item.id} 指南应可达`);
+      assert.match(String(guide.data), /## Input Schema/);
+      assert.match(String(guide.data), /## Output Schema/);
+      assert.match(String(guide.data), new RegExp(item.id.replace(".", "\\.")));
+      const executed = await ctx.json(`/v1/actions/${item.id}`, { method: "POST", body: { input: item.input } });
+      assert.equal(executed.response.status, 200, `${item.id} 执行应可达：${JSON.stringify(executed.data)}`);
+      assert.deepEqual(executed.data.meta, {});
+      assert.match(JSON.stringify(executed.data.data), new RegExp(item.output));
+    }
+
+    // 非法/穿越/编码段仍被边缘拒绝，不进入 runtime。
+    for (const path of [
+      "/api/actions/_edge-mcp%2Fget-item",
+      "/api/actions/_edge-mcp.get-item%2F..",
+      "/api/actions/..%2Fpackage.json",
+      "/api/actions/_edge-mcp.get-item/agent.md%2F..",
+      "/api/actions/Edge.get-item",
+      "/api/actions/_edge-mcp.",
+      "/v1/actions/_edge-mcp%2Fget-item",
+      "/v1/actions/_edge-mcp.get-item%2F..",
+      "/v1/actions/Edge.get-item",
+      "/v1/actions/_edge-mcp.",
+    ]) {
+      const response = await ctx.request(path, { method: path.startsWith("/v1/") ? "POST" : "GET", body: path.startsWith("/v1/") ? { input: {} } : undefined });
+      assert.equal(response.status, 404, `${path} 应被边缘拒绝为 404`);
+    }
+    assert.equal((await ctx.json("/api/actions/_edge-mcp.get-item/agent.md")).response.status, 200);
   } finally {
     await ctx.cleanup();
     await fake.close();

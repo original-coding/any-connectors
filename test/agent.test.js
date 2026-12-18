@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { installBundled, installTestProvider, lanAddress, makeApp, mcpRaw, TOKEN } from "./helpers.js";
+import { MCP_TOOLS, OPENAPI_PATH_METHODS, OPENAPI_PATHS } from "../scripts/runtime-contract.mjs";
 
 const UNAUTHORIZED_MESSAGE = "A valid local bearer token is required.";
 const MCP_ACCEPT = "application/json, text/event-stream";
@@ -10,31 +11,7 @@ function mcpRpc(method, params, id = 1, extra = {}) {
   return { jsonrpc: "2.0", id, method, ...(params === undefined ? {} : { params }), ...extra };
 }
 
-const ALLOWED_OPENAPI_PATHS = [
-  "/health",
-  "/v1/health",
-  "/v1/providers",
-  "/v1/providers/{service}/setup",
-  "/v1/actions",
-  "/v1/actions/search",
-  "/v1/actions/{actionId}",
-  "/api/providers",
-  "/api/providers/{service}",
-  "/api/actions",
-  "/api/actions/search",
-  "/api/actions/{actionId}",
-  "/api/actions/{actionId}/agent.md",
-  "/api/connections",
-  "/api/connections/{service}",
-  "/api/oauth/configs",
-  "/api/oauth/configs/{service}",
-  "/api/oauth/authorizations",
-  "/api/custom-mcp",
-  "/api/custom-mcp/{service}",
-  "/api/custom-mcp/{service}/sync",
-  "/mcp",
-  "/mcp/tools",
-];
+const ALLOWED_OPENAPI_PATHS = OPENAPI_PATHS;
 
 // 越界能力与旧自写访问层：带 Token 必须 404（边缘拒绝），未授权时 401。
 const OUT_OF_BOUNDS = [
@@ -306,7 +283,7 @@ test("MCP 原始传输转发：方法、Accept/Content-Type 与解析错误由 r
 
     const listed = await mcpRaw(ctx, "tools/list", {});
     assert.equal(listed.status, 200);
-    assert.deepEqual(listed.body.result.tools.map((tool) => tool.name), ["list_apps", "search_actions", "get_action_guide", "execute_action"]);
+    assert.deepEqual(listed.body.result.tools.map((tool) => tool.name), MCP_TOOLS);
     assert.equal(JSON.stringify(listed.body).includes("list_connections"), false);
 
     const getMcp = await ctx.json("/mcp", { method: "GET" });
@@ -365,6 +342,12 @@ test("OpenAPI：公开发现文档恰为 23 条目标路径，/mcp 描述 4 工�
 
     const document = authorized.data;
     assert.deepEqual(Object.keys(document.paths).sort(), [...ALLOWED_OPENAPI_PATHS].sort());
+    for (const [path, expectedMethods] of Object.entries(OPENAPI_PATH_METHODS)) {
+      const actual = Object.keys(document.paths[path] || {})
+        .filter((key) => ["get", "post", "put", "patch", "delete"].includes(key))
+        .sort();
+      assert.deepEqual(actual, [...expectedMethods].sort(), `${path} 的 OpenAPI 方法应与边缘白名单一致`);
+    }
     assert.ok(document.components?.securitySchemes?.bearerAuth, "OpenAPI 应声明 bearerAuth 安全方案");
     assert.deepEqual(document.security, [{ bearerAuth: [] }]);
     assert.deepEqual(document.paths["/health"].get.security, []);
@@ -378,7 +361,7 @@ test("OpenAPI：公开发现文档恰为 23 条目标路径，/mcp 描述 4 工�
     assert.deepEqual((document.tags ?? []).map((tag) => tag.name).sort(), ["Catalog", "Connections", "MCP", "OAuth", "System"]);
 
     const mcpPost = document.paths["/mcp"].post;
-    for (const name of ["list_apps", "search_actions", "get_action_guide", "execute_action"]) {
+    for (const name of MCP_TOOLS) {
       assert.match(mcpPost.description ?? "", new RegExp(`\\b${name}\\b`));
     }
     assert.doesNotMatch(JSON.stringify(document.paths["/mcp"]), /list_connections/);
@@ -797,6 +780,20 @@ test("OpenAPI 列出的控制面路径经边缘可达，禁用路径与适配器
     assert.equal((await ctx.json("/api/connections", { method: "POST", body: {} })).response.status, 404);
     assert.equal((await ctx.json("/api/oauth/authorizations")).response.status, 404);
     assert.equal((await ctx.json("/api/custom-mcp/unknown/sync")).response.status, 404);
+    // 边缘方法白名单与 OpenAPI 一致：OAuth configs 仅 GET，item 仅 PUT/DELETE。
+    for (const [method, path] of [
+      ["POST", "/api/oauth/configs"],
+      ["DELETE", "/api/oauth/configs"],
+      ["GET", "/api/oauth/configs/github"],
+      ["PATCH", "/api/oauth/configs/github"],
+      ["PUT", "/api/oauth/authorizations"],
+      ["PATCH", "/api/connections"],
+      ["PATCH", "/api/providers"],
+      ["POST", "/api/actions"],
+    ]) {
+      const rejected = await ctx.request(path, { method, body: method === "GET" ? undefined : {} });
+      assert.equal(rejected.status, 404, `${method} ${path} 不应被边缘白名单放行`);
+    }
 
     // OpenAPI 23 条路径均已实际探测且均不为 404（无 LAN 时跳过自定义 MCP 参数化路径）。
     const expectedProbed = ALLOWED_OPENAPI_PATHS.filter((path) => fake

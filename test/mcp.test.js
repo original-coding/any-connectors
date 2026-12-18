@@ -82,6 +82,20 @@ test("通用远端 MCP：无认证服务可发现工具并执行", async (t) => 
     assert.equal(JSON.stringify(run.data).includes("executionId"), false);
     assert.equal(JSON.stringify(run.data).includes("auditPersisted"), false);
     assert.equal(JSON.stringify(run.data).includes("connectionName"), false);
+
+    // 非法或非本地 connectionId：映射为 404 connection_not_found，而不是 500 internal_error。
+    for (const connectionId of ["ghost-id", "hackernews:default"]) {
+      const rejected = await ctx.json("/api/custom-mcp/team_inventory/sync", {
+        method: "POST", body: { connectionId },
+      });
+      assert.equal(rejected.response.status, 404, `${connectionId}: ${JSON.stringify(rejected.data)}`);
+      assert.equal(rejected.data.error.code, "connection_not_found");
+      assert.equal(JSON.stringify(rejected.data).includes("internal_error"), false);
+      assert.equal(JSON.stringify(rejected.data).includes(connectionId), false, "错误不应回显内部连接标识");
+      assert.equal(JSON.stringify(rejected.data).includes("ghost"), false);
+    }
+    const afterRejected = await ctx.json("/api/connectors/team_inventory");
+    assert.equal(afterRejected.data.actions.some((action) => action.name === "echo"), true, "被拒绝的同步不应清空工具快照");
     assert.equal((await ctx.json("/api/runs")).response.status, 404);
     const database = new DatabaseSync(`${ctx.dataDir}/runtime/connect.sqlite`, { readOnly: true });
     try {

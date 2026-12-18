@@ -9,7 +9,6 @@ const state = {
   detailService: undefined,
   detail: undefined,
   packages: undefined,
-  tokenValue: "",
   tokenVisible: false,
   logs: [],
   connectors: [],
@@ -42,14 +41,24 @@ const URL_PATTERN = /https?:\/\/[^\s<]+/g;
 const TRAILING_PUNCTUATION = /[.,;!?)\]}，。；：！？、】）》]+$/;
 
 function linkify(value) {
-  const safe = esc(value);
-  return safe.replace(URL_PATTERN, (match) => {
-    const trailing = TRAILING_PUNCTUATION.exec(match)?.[0] || "";
-    const raw = trailing ? match.slice(0, -trailing.length) : match;
+  // Match raw URLs first, then escape text and href separately so `&` in query
+  // strings is escaped exactly once (never `&amp;amp;`).
+  const text = String(value ?? "");
+  let output = "";
+  let lastIndex = 0;
+  for (const match of text.matchAll(URL_PATTERN)) {
+    const rawMatch = match[0];
+    const index = match.index ?? 0;
+    output += esc(text.slice(lastIndex, index));
+    const trailing = TRAILING_PUNCTUATION.exec(rawMatch)?.[0] || "";
+    const raw = trailing ? rawMatch.slice(0, -trailing.length) : rawMatch;
     const href = safeHttpUrl(raw);
-    if (!href) return match;
-    return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${raw}</a>${trailing}`;
-  });
+    output += href
+      ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(raw)}</a>${esc(trailing)}`
+      : esc(rawMatch);
+    lastIndex = index + rawMatch.length;
+  }
+  return output + esc(text.slice(lastIndex));
 }
 
 function externalLink(url, label, attrs = "") {
@@ -99,7 +108,6 @@ function showApp() {
 
 function logout() {
   state.token = "";
-  state.tokenValue = "";
   state.tokenVisible = false;
   state.agentTools = undefined;
   localStorage.removeItem(TOKEN_KEY);
@@ -107,7 +115,7 @@ function logout() {
   showLogin();
 }
 
-async function api(path, { method = "GET", body, formData, raw = false } = {}) {
+async function request(path, { method = "GET", body, formData, raw = false, text = false } = {}) {
   const headers = { Authorization: `Bearer ${state.token}` };
   let payload;
   if (formData) payload = formData;
@@ -124,6 +132,19 @@ async function api(path, { method = "GET", body, formData, raw = false } = {}) {
     }
     return response;
   }
+  if (text) {
+    const value = await response.text();
+    if (!response.ok) {
+      let detail;
+      try { detail = JSON.parse(value); } catch { detail = undefined; }
+      throw Object.assign(new Error(detail?.error?.message || detail?.message || `请求失败 (${response.status})。`), {
+        code: detail?.error?.code || detail?.errorCode,
+        status: response.status,
+        details: detail?.data !== undefined ? detail.data : detail?.error?.details,
+      });
+    }
+    return value;
+  }
   let data;
   try { data = await response.json(); } catch { data = undefined; }
   if (!response.ok) {
@@ -138,22 +159,12 @@ async function api(path, { method = "GET", body, formData, raw = false } = {}) {
   return data;
 }
 
-async function apiText(path) {
-  const response = await fetch(path, { headers: { Authorization: `Bearer ${state.token}` } });
-  if (response.status === 401) {
-    logout();
-    throw new Error("认证失败，请重新输入 Token。");
-  }
-  const text = await response.text();
-  if (!response.ok) {
-    let detail;
-    try { detail = JSON.parse(text); } catch { detail = undefined; }
-    throw Object.assign(new Error(detail?.error?.message || (detail?.message || `请求失败 (${response.status})。`)), {
-      code: detail?.error?.code || detail?.errorCode,
-      status: response.status,
-    });
-  }
-  return text;
+function api(path, options = {}) {
+  return request(path, options);
+}
+
+function apiText(path) {
+  return request(path, { text: true });
 }
 
 function openModal(html, { wide = false } = {}) {
@@ -675,6 +686,7 @@ function bindCredentialForm(detail, auth) {
 function oauthFormHtml(detail, auth) {
   const client = detail.oauthClient || {};
   const fields = auth.clientFields || [];
+  const clientExtra = client.extra && typeof client.extra === "object" && !Array.isArray(client.extra) ? client.extra : {};
   const redirect = client.expectedRedirectUri || client.redirectUri || `${location.origin}/oauth/callback`;
   const missing = client.missingFields || [];
   const missingLabels = missing.map((key) => {
@@ -703,9 +715,14 @@ function oauthFormHtml(detail, auth) {
     ${missing.length ? `<div id="oauth-missing" class="alert warn">缺少 OAuth 客户端配置：${esc(missingLabels.join("、") || missing.join("、"))}。请填写并保存后再发起授权。</div>` : ""}
     <div class="form-grid mt">
       ${fields.map((field) => {
+        const location = field.location ?? "extra";
         const configuredSecret = client.configured && field.secret;
+        // Prefill clientId and non-secret extra fields; secrets are never echoed.
+        const prefill = field.key === "clientId"
+          ? (client.clientId || "")
+          : (!field.secret && location === "extra" ? (clientExtra[field.key] ?? "") : "");
         return `<div class="field"><label for="oauth-${esc(field.key)}">${esc(field.label)}${field.required ? " *" : ` <span class="small-text">（可选）</span>`}</label>
-        <input id="oauth-${esc(field.key)}" class="input" data-oauth="${esc(field.key)}" type="${field.secret ? "password" : "text"}" placeholder="${esc(field.placeholder || (configuredSecret ? "留空表示保留已保存的密钥" : ""))}" value="${field.key === "clientId" && client.clientId ? esc(client.clientId) : ""}" autocomplete="off">
+        <input id="oauth-${esc(field.key)}" class="input" data-oauth="${esc(field.key)}" type="${field.secret ? "password" : "text"}" placeholder="${esc(field.placeholder || (configuredSecret ? "留空表示保留已保存的密钥" : ""))}" value="${esc(prefill)}" autocomplete="off">
         ${field.description ? `<p class="help">${linkify(field.description)}</p>` : ""}</div>`;
       }).join("")}
     </div>
@@ -737,14 +754,25 @@ function bindOAuthForm(detail, auth) {
   $("#save-oauth-config")?.addEventListener("click", async (event) => {
     const button = event.currentTarget;
     const body = {};
-    for (const field of fields) {
-      const value = $(`[data-oauth="${field.key}"]`)?.value.trim();
-      if (!value) continue;
-      if (field.key === "clientId") body.clientId = value;
-      else if (field.key === "clientSecret") body.clientSecret = value;
-      else if (field.secret) (body.secretExtra ||= {})[field.key] = value;
-      else (body.extra ||= {})[field.key] = value;
+    // The runtime replaces `extra` as a whole: start from saved non-secret extras so
+    // fields not edited (or hidden) survive, then overlay the prefilled form values.
+    const extra = {};
+    for (const [key, value] of Object.entries(client.extra || {})) {
+      const field = fields.find((item) => item.key === key);
+      if (field && !field.secret && (field.location ?? "extra") === "extra" && typeof value === "string") extra[key] = value;
     }
+    for (const field of fields) {
+      const value = $(`[data-oauth="${field.key}"]`)?.value.trim() ?? "";
+      if (field.key === "clientId") { if (value) body.clientId = value; continue; }
+      if (field.key === "clientSecret") { if (value) body.clientSecret = value; continue; }
+      const location = field.location ?? "extra";
+      if (location === "secretExtra") {
+        // Only non-empty secrets are submitted; omitted values keep saved secrets for the same clientId.
+        if (value) (body.secretExtra ||= {})[field.key] = value;
+      } else if (value) extra[field.key] = value;
+      else delete extra[field.key];
+    }
+    if (Object.keys(extra).length) body.extra = extra;
     if (!body.clientId && client.clientId) body.clientId = client.clientId;
     if (!body.clientId) { showError(errorNode(), "请填写 clientId 后再保存 OAuth 客户端配置。"); return; }
     setBusy(button, true, "保存中…");
@@ -1301,7 +1329,6 @@ async function renderAgent() {
     toolsError = error;
   }
   const token = tokenData.token;
-  state.tokenValue = token;
   const origin = String(status.publicOrigin || location.origin).replace(/\/$/, "");
   state.agentOrigin = origin;
   const tools = Array.isArray(toolsData?.tools) ? toolsData.tools : [];
@@ -1355,7 +1382,7 @@ async function rotateRuntimeToken(rerender) {
   if (!ok) return;
   try {
     const result = await api("/api/agent/token/rotate", { method: "POST", body: {} });
-    state.token = result.token; state.tokenValue = result.token; localStorage.setItem(TOKEN_KEY, result.token);
+    state.token = result.token; localStorage.setItem(TOKEN_KEY, result.token);
     toast("运行时 Token 已轮换；旧 Token 已失效。", "ok");
     await rerender();
   } catch (error) { toast(error.message, "error"); }
@@ -1371,11 +1398,12 @@ function maskedToken(token) {
 }
 
 async function renderSettings() {
-  const [settings, logs, tokenData] = await Promise.all([api("/api/settings"), api("/api/logs?limit=300"), api("/api/agent/token")]);
-  if (!settings || typeof settings !== "object" || !tokenData || typeof tokenData.token !== "string") throw new Error("设置数据格式异常，请重试。");
+  // Render the settings page from the current session token without requesting the
+  // full token; the copy action fetches it on demand.
+  const [settings, logs] = await Promise.all([api("/api/settings"), api("/api/logs?limit=300")]);
+  if (!settings || typeof settings !== "object") throw new Error("设置数据格式异常，请重试。");
   state.logs = Array.isArray(logs?.entries) ? logs.entries : [];
-  state.tokenValue = tokenData.token;
-  const token = tokenData.token;
+  const token = state.token;
   $("#view").innerHTML = `
     ${pageHead("设置", "数据目录、Token、备份恢复、重置与最小运行日志。")}
     <div class="panel">
@@ -1392,7 +1420,7 @@ async function renderSettings() {
       <h3>运行时 Token</h3>
       <p class="panel-sub">单一本地 Token，同时保护控制面与 Agent 入口。此处只显示遮蔽值；完整 Token 与 MCP 配置片段在 <a href="#/agent" id="settings-agent-link">Agent 接入页</a> 查看。轮换后旧 Token 立即失效。</p>
       <div class="token-row"><input id="settings-token-masked" class="input" type="text" value="${esc(maskedToken(token))}" readonly autocomplete="off" aria-label="运行时 Token（已遮蔽）"><button class="button small" id="copy-settings-token" type="button">复制 Token</button><button class="button small danger" id="rotate-settings-token" type="button">轮换</button></div>
-      <p class="hint">复制会直接写入剪贴板，页面中不会展开完整 Token；请只在可信的本机环境使用。</p>
+      <p class="hint">复制时会按需读取完整 Token 并写入剪贴板，页面中不会展示；请只在可信的本机环境使用。</p>
     </div>
     <div class="panel">
       <h3>备份与恢复</h3>
@@ -1417,7 +1445,7 @@ async function renderSettings() {
     setBusy(button, true, "复制中…");
     try {
       const data = await api("/api/agent/token");
-      state.tokenValue = data.token;
+      if (!data || typeof data.token !== "string") throw new Error("Token 格式异常，请重试。");
       await copyText(data.token, "Token 已复制。");
     } catch (error) {
       toast(error.message || "复制 Token 失败。", "error");
@@ -1460,7 +1488,7 @@ async function restoreBackup(file) {
   try {
     const result = await api("/api/restore", { method: "POST", formData: form });
     toast("恢复成功。", "ok");
-    if (result.token) { state.token = result.token; state.tokenValue = result.token; localStorage.setItem(TOKEN_KEY, result.token); }
+    if (result.token) { state.token = result.token; localStorage.setItem(TOKEN_KEY, result.token); }
     state.connectors = [];
     state.query = "";
     state.filter = "all";
@@ -1476,7 +1504,7 @@ async function resetLocal() {
   if (!ok) return;
   try {
     const result = await api("/api/reset", { method: "POST", body: { confirm: "RESET" } });
-    state.token = result.token; state.tokenValue = result.token; localStorage.setItem(TOKEN_KEY, result.token);
+    state.token = result.token; localStorage.setItem(TOKEN_KEY, result.token);
     state.connectors = [];
     state.query = "";
     state.filter = "all";
