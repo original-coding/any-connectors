@@ -13,6 +13,7 @@
 | 集成分支 | `feature/minimal-runtime-v2`；T08 起始 `c5f30e2`（含 T01–T07）；T09 起始 `00b2580`（含 T01–T08 与 T09 ticket）；T09 合并结果见 [T09 ticket Resolution](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) |
 | T08 分支 / worktree | `ticket/T08-acceptance` / `.worktrees/T08`；实现提交 `3fd6954`（基线脚本修复 + vendored runtime 清理 + `UPSTREAM.md`）；收口提交见 [T08 ticket Resolution](../.scratch/minimal-runtime/issues/08-acceptance-docs.md) |
 | T09 分支 / worktree | `ticket/T09-review-fixes` / `.worktrees/T09`；修复提交 `5c91b34`（缺陷修复、测试、UI 与端口）、`a959d46`（vendor 清理、README、目标文档与截图）；验收记录/checklist 更新与 ticket 关闭提交见 [T09 ticket Resolution](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) |
+| 最终收口 | 集成分支 `feature/minimal-runtime-v2`；T09 合并提交 `2bd2fca`；T01–T09 ticket 分支与实现 worktree 已清理；脱敏截图由主工作区集成环境复拍确认 |
 | 自动化环境 | `data/acceptance`（端口 4515）、`data/acceptance-ui`（端口 4516）、`mkdtemp` 临时目录；不触碰 `data/default` 与 `tmp/acceptance` |
 | 人工验收环境 | `tmp/acceptance`（端口 4320）**未触碰**：T09 未执行 `acceptance-env.sh` 的 `deploy`/`start`/`stop`/`reset`，自动化仅使用 `data/acceptance*` 与临时目录 |
 | 假服务 | 假禅道 REST（LAN、假 Token）、假远端 MCP（Streamable HTTP、可切换 `tools/list` 失败，含 `get-item`/`sum.v1` 边缘 ID 用例）、浏览器层模拟企业微信扫码响应、假 GitHub OAuth 配置与验收 fixture Provider |
@@ -20,7 +21,7 @@
 
 ## 2. 命令与结果
 
-所有命令在 `.worktrees/T09` 根执行，Node v24.22.1；结果均为 T09 复核修复后实际运行（未伪造）。
+所有命令在 `.worktrees/T09` 根执行，Node v24.22.1；结果均为 T09 复核修复后实际运行（未伪造）。最终收口时在主工作区 `feature/minimal-runtime-v2`（合并提交 `2bd2fca`）复跑 `npm run verify`（58 项测试 + 文档检查 + 独立验收 + UI 19 组）并通过，同时从主工作区复拍 8 张脱敏截图。
 
 | 命令 | 结果 |
 | --- | --- |
@@ -30,7 +31,7 @@
 | `node scripts/check-docs.mjs` | 通过：扫描 **27** 个 Markdown（含 `.scratch` 与 T09 ticket），无断链 |
 | `node scripts/acceptance.mjs` | 通过：独立端口 4515 / `data/acceptance`；覆盖健康检查、公开 `/openapi.json`（23 路径集合与共享契约一致）、管理/Agent 鉴权、Provider 包安装、`/v1` 搜索、OpenAPI 控制面路径、`/mcp/tools`、MCP 4 工具及 `list_apps`/`search_actions`、`/api/runs` 404；输出脱敏，结束后清理 |
 | `node scripts/ui-check.mjs` | **19 组通过**；无 pageerror / JS console 错误；忽略 14 条预期失败请求的浏览器资源日志；`data/acceptance-ui` 隔离并清理；普通模式不写 `docs/acceptance/ui/` |
-| `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` | 19 组通过并重新生成 **8 张**脱敏 PNG（91–222KB，单张 < 500KB），逐张检查；截图来自 `.worktrees/T09` 隔离自动化环境（设置页数据目录显示 worktree 下的 `data/acceptance-ui`），不替代人工验收环境；截图与说明见 [acceptance/ui/](acceptance/ui/README.md) |
+| `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` | 19 组通过并重新生成 **8 张**脱敏 PNG（91–221KB，单张 < 500KB），逐张检查；最终由主工作区集成环境复拍（设置页数据目录显示主工作区下 `data/acceptance-ui`），不替代人工验收环境；截图与说明见 [acceptance/ui/](acceptance/ui/README.md) |
 | `npm run verify` | 通过：58 项测试 + 文档/ticket 链接检查 + 独立验收环境 `data/acceptance` + UI 19 组无头检查全链路 |
 | `npm run test:ui` | 与 `node scripts/ui-check.mjs` 相同，**19 组通过** |
 | `node scripts/prune-runtime.mjs` | 幂等：连续执行移除 0 个 Provider/0 个 catalog；`test/provider-list.test.js` 连续执行两次后 vendor 文件集合与 SHA-256 不变 |
@@ -170,7 +171,7 @@ T08 + T09 清理要点：删除未引用目标外路由/能力模块（路由、
 7. **SQLite 迁移与 `runs` 表保留**：完整迁移与 schema 保留（`runs` 0 行），不删除历史表；最小运行时只构造目标五个 store。
 8. **自定义 MCP 更新范围**：保持与 OpenConnector 上游一致，更新仅显示名/启停；端点、传输与鉴权创建后固定。
 9. **设置页 Token 复制按需读取**：设置页渲染不请求完整 Token；复制按钮按需请求一次写入剪贴板、不展开/不缓存完整 Token；完整 Token 仅 Agent 页与配置片段按需展示。
-10. **截图隔离环境**：脱敏截图由 `.worktrees/T09` 隔离自动化环境生成（设置页数据目录显示 worktree 下 `data/acceptance-ui`）；lead 收尾时可从主工作区复拍确认，不替代人工验收环境。
+10. **截图隔离环境**：脱敏截图最终由主工作区集成环境生成（`data/acceptance-ui`，设置页数据目录显示主工作区路径）；T09 隔离环境版本已由 lead 复拍确认，不替代人工验收环境。
 
 ### 8.3 已知偏差/边界（未验证项）
 
@@ -182,5 +183,6 @@ T08 + T09 清理要点：删除未引用目标外路由/能力模块（路由、
 
 ### 8.4 交付状态
 
-- 分支 `ticket/T09-review-fixes` / `.worktrees/T09`；集成分支 `feature/minimal-runtime-v2` 在 T09 期间仍为 `00b2580`（无新提交），`git merge feature/minimal-runtime-v2 --no-edit` 报告 `Already up to date`；未 push。
-- T01–T09 tickets 均 `Status: resolved`；`git status` 干净；`tmp/acceptance` 未触碰；无 `tmp/`、凭据或调试文件入库。
+- 分支 `ticket/T09-review-fixes` 已通过合并提交 `2bd2fca` 合入 `feature/minimal-runtime-v2`；T09 实现 worktree 与 T01–T09 ticket 分支已清理，主工作区保持在集成分支。
+- T01–T09 tickets 均 `Status: resolved`；主工作区 `git status` 干净；`tmp/acceptance` 未触碰；无 `tmp/`、凭据或调试文件入库。
+- 最终收口验证：主工作区 `npm run verify` 通过（58 项测试、27 个 Markdown 文档/ticket 检查、独立验收环境、UI 19 组）；`node scripts/baseline.mjs` 与 `node scripts/measure-runtime.mjs` 结果与第 2 节一致。

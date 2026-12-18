@@ -8,16 +8,16 @@
 
 | 项 | 值 |
 | --- | --- |
-| 仓库 / 集成分支 | `feature/minimal-runtime-v2`（T08 起始 `c5f30e2`，含 T01–T07；T09 起始 `00b2580`，含 T01–T08 与 T09 ticket；合并后以最新提交为准） |
-| T05/T07 证据来源 | `.worktrees/T05`（`ticket/T05-onboarding`）、`.worktrees/T07`（`ticket/T07-console`）；均已通过 ticket 合并进集成分支 |
-| T08 收口 | `.worktrees/T08` / `ticket/T08-acceptance`；结果见 [验收记录](acceptance-record.md) 与本清单第 6 节 |
-| T09 复核修复 | `.worktrees/T09` / `ticket/T09-review-fixes`；缺陷修复/测试 `5c91b34`、vendor 清理/README/文档与截图 `a959d46`；结果见 [验收记录](acceptance-record.md) §8 与 [T09 ticket](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) |
+| 仓库 / 集成分支 | `feature/minimal-runtime-v2`（T08 起始 `c5f30e2`；T09 起始 `00b2580`；最终合并提交 `2bd2fca`，含 T01–T09） |
+| T05/T07 证据 | `ticket/T05-onboarding`、`ticket/T07-console`（已合并进集成分支；实现 worktree 已清理） |
+| T08 收口 | `ticket/T08-acceptance`（已合并；结果见 [验收记录](acceptance-record.md) 与本清单第 6 节） |
+| T09 复核修复 | `ticket/T09-review-fixes`（缺陷修复/测试 `5c91b34`、vendor 清理/README/文档与截图 `a959d46`，合并提交 `2bd2fca`）；结果见 [验收记录](acceptance-record.md) §8 与 [T09 ticket](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) |
 | Node | v24.22.1（仓库 `.tools/node24/bin`，或 nvm/系统 Node 24） |
 | 自动化数据目录 / 端口 | `data/acceptance`（4515）、`data/acceptance-ui`（4516）；不触碰 `tmp/acceptance` 人工验收环境 |
 | 假服务 | 假禅道 REST（LAN，假 Token）、假远端 MCP（Streamable HTTP，LAN，可切换 `tools/list` 失败）、浏览器层模拟企业微信扫码响应 |
 | 测试 | `test/onboarding.test.js`（新增 6 项）、`test/mcp-client.test.js`、`test/agent.test.js`、`test/mcp.test.js`、`test/wecom-scan.test.js`、`test/zentao.test.js`、`test/package.test.js`、`test/provider-list.test.js`、`test/lifecycle.test.js`、`test/runtime-composition.test.js` |
 | UI 检查 | [scripts/ui-check.mjs](../scripts/ui-check.mjs)：**19 组**无头检查（T05 17 组 + T07 导航/hash/错误重试组与重置组，并在原组内补充断言）；T09 在原组内补充含 `&` 链接、OAuth 预填/合并、自定义 MCP `get-item`/`sum.v1` 调试、设置页 Token 按需复制断言；Chrome/Playwright 缺失时明确跳过；失败请求的浏览器资源日志单独计数，页面脚本错误与控制台 JS 错误必须为 0；T09 复跑通过 |
-| 脱敏截图存档 | [docs/acceptance/ui/](acceptance/ui/README.md)：8 张 PNG + 说明；由 `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` 显式生成，普通 `verify` 不覆盖；T09 已重新生成并逐张检查（91–222KB） |
+| 脱敏截图存档 | [docs/acceptance/ui/](acceptance/ui/README.md)：8 张 PNG + 说明；由 `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` 显式生成，普通 `verify` 不覆盖；最终由主工作区集成环境复拍并逐张检查（91–221KB） |
 | 真实环境 | 真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9 见第 4 节；本次自动化未执行 |
 
 门禁结果（T05 收尾时执行，详见 [ticket Resolution](../.scratch/minimal-runtime/issues/05-onboarding-usability.md)）：
@@ -247,7 +247,7 @@
 | [07-agent-access.png](acceptance/ui/07-agent-access.png) | Agent 接入页（端点、Token、配置片段、4 工具） | Token 输入密码+占位点；配置片段 Token → `<RUNTIME_TOKEN>` |
 | [08-settings.png](acceptance/ui/08-settings.png) | 设置页（版本/数据目录/公开地址、遮蔽 Token、按需复制提示、备份恢复、重置、日志） | 仅遮蔽 Token；日志为脱敏元数据，无凭据/正文；T09 重拍 |
 
-脱敏机制与人工复核见 [docs/acceptance/ui/README.md](acceptance/ui/README.md)：截图前清空 toast、替换假服务地址、扫描全部已生成 Token/假凭据（命中即中止）、单张 > 500KB 中止；T09 重新生成后 8 张为 91–222KB，已逐张人工查看；截图来自 `.worktrees/T09` 隔离自动化环境（设置页数据目录显示 worktree 下的 `data/acceptance-ui`），不替代人工验收环境。
+脱敏机制与人工复核见 [docs/acceptance/ui/README.md](acceptance/ui/README.md)：截图前清空 toast、替换假服务地址、扫描全部已生成 Token/假凭据（命中即中止）、单张 > 500KB 中止；最终 8 张为 91–221KB，已逐张人工查看；截图由主工作区集成环境复拍（设置页数据目录显示主工作区下 `data/acceptance-ui`），不替代人工验收环境。
 
 ### 5.4 T07 偏差与边界
 

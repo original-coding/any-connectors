@@ -42,6 +42,6 @@ UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs
 ## 说明与边界
 
 - 自动化环境安装了测试 fixture `test/fixtures/oauth_probe`（用于验证 OAuth 表单模板）；连接器列表截图前已卸载，设置页最小日志中仍可能看到其 Provider 名称，属于自动化验收环境事实，不是产品内置 Provider。
-- 截图中的 `http://127.0.0.1:4516`、`data/acceptance-ui` 路径与假服务地址仅代表验收环境；真实人工验收环境使用独立部署与数据目录。T09 截图由 `.worktrees/T09` 隔离自动化环境生成，设置页“数据目录”显示该 worktree 下的 `data/acceptance-ui`；lead 收尾时可从主工作区复拍确认。
+- 截图中的 `http://127.0.0.1:4516`、`data/acceptance-ui` 路径与假服务地址仅代表验收环境；真实人工验收环境使用独立部署与数据目录。最终截图由主工作区集成环境复拍，设置页“数据目录”显示主工作区下的 `data/acceptance-ui`。
 - 本目录只保存脱敏后的界面截图与说明，不保存 Token、凭据、备份文件、请求/响应正文或运行数据。
 - 截图已用图片查看工具逐张人工检查；如 UI 或文案变更，请按上述命令重新生成并复核。
