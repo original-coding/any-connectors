@@ -200,11 +200,13 @@ start_target() {
     echo $! >"$TARGET/server.pid"
   )
   for _ in $(seq 1 100); do
-    if curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
+    if health_ok; then
       note "人工验收环境已启动: http://127.0.0.1:$PORT/"
       return 0
     fi
-    if ! is_running; then break; fi
+    local started_pid
+    started_pid="$(cat "$TARGET/server.pid" 2>/dev/null || true)"
+    if ! [[ "$started_pid" =~ ^[0-9]+$ ]] || ! kill -0 "$started_pid" 2>/dev/null; then break; fi
     sleep 0.2
   done
   note "启动失败；最近日志："
