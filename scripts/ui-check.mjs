@@ -447,6 +447,7 @@ try {
   await waitText("把控制台显示的回调地址登记到应用中。");
   await waitText("OAuth Probe 用于验证 OAuth 引导展示");
   await page.waitForSelector('#auth-fields a[href="https://docs.example.test/oauth-probe/auth"]');
+  await page.waitForSelector('#auth-fields a[href="https://docs.example.test/oauth-probe/workspace"]');
   await waitText(`${origin}/oauth/callback`);
   await waitText("缺少 OAuth 客户端配置");
   await page.waitForSelector('[data-auth-option="extra"]');
@@ -463,6 +464,7 @@ try {
   await page.waitForFunction(() => document.querySelector("#oauth-error")?.textContent?.includes("clientId"), undefined, { timeout: 5_000 });
   await page.fill("#oauth-clientId", "probe-client");
   await page.fill("#oauth-clientSecret", "probe-secret");
+  await page.fill("#oauth-workspace", "ui-workspace");
   await page.click("#save-oauth-config");
   await waitToast("OAuth 客户端配置已保存");
   await page.waitForFunction(() => document.querySelector("#oauth-status")?.textContent?.includes("已配置"), undefined, { timeout: 10_000 });

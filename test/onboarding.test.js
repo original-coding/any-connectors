@@ -199,6 +199,9 @@ test("接入引导：目标 Provider 的 setup 字段、官网/帮助、回调�
     assert.equal(probe.data.help.docsUrl, "https://docs.example.test/oauth-probe/start");
     assert.deepEqual(probeOauth.authorizationOptions.map((option) => option.id), ["extra"]);
     assert.match(probeOauth.description, /https:\/\/docs\.example\.test\/oauth-probe\/auth/);
+    const workspaceField = probeOauth.clientFields.find((field) => field.key === "workspace");
+    assert.equal(workspaceField.required, false);
+    assert.match(workspaceField.description, /https:\/\/docs\.example\.test\/oauth-probe\/workspace/);
 
     // 未声明校验能力的 Provider：允许保存，连接标记为未验证且不回显凭据。
     const probeSave = await saveConnection(ctx.request, "unverified_probe", { authType: "api_key", values: { apiKey: "probe-secret-value" } });
@@ -254,9 +257,11 @@ test("接入引导：目标 Provider 的 setup 字段、官网/帮助、回调�
 
     // 自定义 OAuth Provider：保存配置后授权 URL 使用 Provider 定义的端点。
     const probeConfig = await ctx.json("/api/oauth/configs/oauth_probe", {
-      method: "PUT", body: { clientId: "probe-client", clientSecret: "probe-secret" },
+      method: "PUT", body: { clientId: "probe-client", clientSecret: "probe-secret", extra: { workspace: "ws-1" } },
     });
     assert.equal(probeConfig.response.status, 200, JSON.stringify(probeConfig.data));
+    assert.equal(probeConfig.data.extra.workspace, "ws-1");
+    assert.equal(JSON.stringify(probeConfig.data).includes("probe-secret"), false);
     const probeAuthorization = await ctx.json("/api/oauth/authorizations", {
       method: "POST", body: { service: "oauth_probe", authorizationOptionIds: ["extra"] },
     });

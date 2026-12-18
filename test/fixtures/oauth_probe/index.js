@@ -38,6 +38,13 @@ export const provider = {
       ],
       tokenEndpointAuthMethod: "client_secret_post",
       description: "OAuth Probe 授权说明见 https://docs.example.test/oauth-probe/auth 。",
+      clientConfigFields: [{
+        key: "workspace",
+        label: "工作区 ID",
+        inputType: "text",
+        required: false,
+        description: "可选的工作区标识，获取方式见 https://docs.example.test/oauth-probe/workspace 。",
+      }],
       clientSetup: {
         docsUrl: "https://docs.example.test/oauth-probe/register",
         steps: [
