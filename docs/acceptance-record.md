@@ -264,3 +264,21 @@ T08–T12 清理要点：删除未引用目标外路由/能力模块（路由、
 
 - 真实 GitHub OAuth、真实企业微信（扫码/MCP URL）、真实禅道 21.7.9、真实外部 MCP 仍为人工验证项（第 7 节）；OAuth 回调自动化使用假 provider 的 `exchangeCode` 钩子，不访问真实授权服务器。
 - 旧版本数据目录/备份不兼容当前 schema（升级需重置数据目录并重新接入；凭据不迁移）。
+
+### 11.4 真实 MCP 客户端现场验证（人工验收环境）
+
+在人工验收环境上做了一次独立的真实 MCP 客户端验证（不依赖自动化测试夹具）：
+
+- **环境**：`tmp/acceptance`（端口 4320，快照 `feature/minimal-runtime-v2@03228a4b`，当前 5 表 schema，初始 0 连接器）。
+- **客户端**：`@modelcontextprotocol/client` 的 `Client` + `StreamableHTTPClientTransport`，经 `http://127.0.0.1:4320/mcp` 携带本地 Bearer Token 连接（Token 不落盘、不写入记录）。
+- **Provider**：通过控制面安装仓库内置真实 Provider `hackernews`（no-auth，未修改上游代码）；验证后已卸载，环境恢复 0 连接器。
+- **流程与结果**：
+  1. `initialize`：协商 `2025-11-25`，`serverInfo {oomol-connect, 0.1.0}`，capabilities 仅 `tools`；instructions 提及 4 工具。
+  2. `tools/list`：恰 4 工具；参数分别为 `list_apps(cursor,limit,query)`、`search_actions(query,service,limit)`、`get_action_guide(actionId)`、`execute_action(actionId,input)`，无连接/审计参数。
+  3. `list_apps`：返回 `hackernews`；`search_actions(query="item")`：返回紧凑摘要（无 schema），`hackernews.get_item` 可用。
+  4. `get_action_guide(hackernews.get_item)`：含 `## Input Schema`/`## Output Schema` 与完整 `capability`（`inputSchema`/`outputSchema` 为 object），`connection` 无 `connectionName`/`default`。
+  5. `execute_action(hackernews.get_item, {id:8863})`：真实调用 Hacker News 外网 API，返回 item 8863（标题 `My YC app: Dropbox - Throw away your USB drive`）；结果无 `executionId`/`auditPersisted`/`connection`，不含 Token。
+  6. 错误语义：未知动作 → `isError:true` + `unknown_action`；缺少必填输入 → `isError:true` + `invalid_input` + schema details。
+  7. `/v1` 等价：`/v1/providers` provider 集合一致；`/v1/actions/search` 命中相同动作（HTTP 含 schema）；`/api/actions/hackernews.get_item/agent.md` 同源含 schema、无选择器/策略措辞；`POST /v1/actions/hackernews.get_item` 返回同一 item，`meta:{}`；`/api/runs` 404。
+  8. 清理：`DELETE /api/packages/hackernews` 成功，`/api/connectors` 恢复 0，`/health` 正常。
+- **结论**：真实 MCP 客户端经部署后的边缘/运行时链路完成 发现 → 搜索 → 指南 → 真实执行 全流程，结果与 `/v1`、原生对照一致；该验证只覆盖真实 Hacker News 外网动作，真实 GitHub OAuth、真实企业微信、真实禅道 21.7.9 仍为人工验证项。
