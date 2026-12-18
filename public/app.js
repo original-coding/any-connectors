@@ -387,7 +387,7 @@ function wecomScanHtml(detail) {
   if (detail.service !== "wecom_bot") return "";
   return `<div class="alert warn">
     <strong>扫码连接企业微信机器人</strong>
-    <p class="hint" style="margin:5px 0 10px">用企业微信扫描二维码，自动创建并绑定一个 API 模式智能机器人。二维码由企业微信生成，扫码结果只在服务端读取一次，Secret 不会返回浏览器；也可以切换到「自定义」手动填写 Bot ID 和 Secret。</p>
+    <p class="hint" style="margin:5px 0 10px">用企业微信扫描二维码，自动创建并绑定一个 API 模式智能机器人，扫码成功后保存为自定义凭据（Bot ID + Secret）。二维码由企业微信生成，扫码结果只在服务端读取一次，Secret 不会返回浏览器；也可以切换到「自定义」手动填写。</p>
     <button class="button primary" id="start-wecom-scan" type="button">生成二维码</button>
   </div>`;
 }

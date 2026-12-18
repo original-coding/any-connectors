@@ -86,6 +86,7 @@ test("安装未修改的 OpenConnector GitHub 复杂 Provider 后动作目录与
     await installBundled(ctx.app, ctx.request, "github");
     const detail = await ctx.json("/api/connectors/github");
     assert.equal(detail.response.status, 200);
+    assert.equal(detail.data.homepageUrl, "https://github.com");
     assert.ok(detail.data.actions.length > 100);
     assert.equal(detail.data.actions.some((action) => action.name === "get_current_user"), true);
     assert.equal(detail.data.authTypes.includes("oauth2"), true);

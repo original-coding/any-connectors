@@ -71,6 +71,7 @@ test("禅道 Provider 包：只读动作集合、假 REST、凭据不回显", as
     assert.equal(detail.data.actions.every((action) => action.operationType === "read"), true);
     assert.equal(detail.data.authMethods[0].fields.find((field) => field.key === "token").secret, true);
     assert.equal(detail.data.credentialValidation, true);
+    assert.equal(detail.data.homepageUrl, "https://www.zentao.net");
 
     const saved = await saveConnection(ctx.request, "zentao", {
       authType: "custom_credential",

@@ -46,7 +46,14 @@ Any Connectors 是本地单用户连接器网关：用户把外部系统的 Prov
   `projects_list`、`project_get`、`project_executions_list`、`execution_tasks_list`、`task_get`、`users_list`、`project_team_workhour`、`execution_get`、`task_detail`、`task_effort_list`。
 - 真实禅道 21.7.9 验证通过前，相关验收标记为未验证。
 
-### 4.3 Provider 包
+### 4.3 连接器接入引导基线
+
+- 连接器接入是基础体验，不因“最小版本”直接删减：官方/本地化名称、描述、官网、鉴权方式、字段说明、官方文档/帮助链接、可用的扫码/OAuth/授权入口、连接测试和动作发现都要保留。
+- 官方 Provider 已有、或官方客户端已提供且能通过控制面薄包装实现的扫码/授权流程应尽量保留；只有技术上不可行时才降级，并保留手动回退、记录原因。不得以“不支持”替代可行接入。
+- 扫码等授权获取不得启动本地 CLI/MCP 子进程；控制面直接调用远端服务，一次性读取凭据并保存，Secret 不返回浏览器、不写日志。
+- 测试覆盖官网/帮助/字段链接、可选 Provider 包和扫码入口；支持清单变化时同步 packages、裁剪列表和测试。
+
+### 4.4 Provider 包
 
 - 资源包人工分发；不做在线获取或自动更新。
 - 包内使用 OpenConnector 兼容 Provider 模块，保留其 Provider-facing API 与执行器语义。

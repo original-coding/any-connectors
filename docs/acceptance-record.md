@@ -23,7 +23,7 @@
 - 显式设为非真值（如 `false`）可关闭内网访问；`OOMOL_CONNECT_EGRESS_TRUSTED_HOSTS` 沿用 OpenConnector 的可信主机语义。
 - 回环/链路本地/云元数据始终阻止；禅道内网连接使用内网地址或主机名，不能是 `127.0.0.1`。
 - 企业微信内置 `wecom_mcp` 的校验器是 OpenConnector 上游实现，自身不传递内网许可；它仍只接受公网 MCP URL。内网/本地测试使用自定义 MCP 服务。`wecom_bot` 支持本地扫码创建智能机器人；二维码协议与官方 `wecom-cli` 同源，扫码结果只读取一次并由服务端保存，Secret 不返回浏览器。
-- 测试覆盖默认允许与显式关闭两种策略；修正后重新执行 `npm test`（25 例）、`npm run verify`、`npm run test:ui`，均通过。
+- 测试覆盖默认允许与显式关闭两种策略；修正后重新执行 `npm test`（26 例）、`npm run verify`、`npm run test:ui`，均通过。
 
 ## 验收环境分离
 
@@ -48,8 +48,8 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` | **通过**：25 个用例，0 失败；包含未修改 Hacker News 的外网动作执行。 |
-| `npm test` | **通过**：25 个用例，0 失败；Hacker News 外网执行按环境变量跳过，禅道/远端 MCP 使用假 HTTP 服务。 |
+| `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` | **通过**：26 个用例，0 失败；包含未修改 Hacker News 的外网动作执行。 |
+| `npm test` | **通过**：26 个用例，0 失败；Hacker News 外网执行按环境变量跳过，禅道/远端 MCP 使用假 HTTP 服务。 |
 | `npm run verify`（设置 `ANY_CONNECTORS_NETWORK_TESTS=1`） | **通过**：自动化测试 + 文档检查（25 个 Markdown 文件）+ 独立验收环境。 |
 | `npm run test:ui` | **通过**：登录、安装/禁用/启用包、凭据连接保存/删除、“已校验”标记、GitHub OAuth 配置/授权入口、企业微信官网/帮助链接与扫码入口、动作调试真实执行、Token 轮换、备份恢复。 |
 | `npm run check` | **通过**：Markdown 相对链接与 9 个 ticket 状态检查。 |

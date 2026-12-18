@@ -104,6 +104,7 @@ OpenAPI /openapi.json ───┘        │
 - 连接器页：卡片/搜索/状态计数筛选、Provider 详情、单连接表单、启用/禁用、OAuth 入口、动作列表与真实执行调试、最小日志、包安装/卸载/更新。
 - Agent 接入页：MCP/HTTP/OpenAPI 地址、Token 显示/复制/轮换、MCP 配置片段。
 - 设置页：数据目录、备份/恢复、重置、日志、关于。
+- Provider 接入引导：详情页显示官网、Provider 描述、认证方式、字段说明中的可点击官方链接、`connector.json` 的 `help` 入口、可用时的扫码/OAuth 入口；连接成功后显示校验/未验证状态。
 - 不展示策略、市场、审计/runs、多连接、触发器、CLI/SDK 或完整 OpenConnector 页面。
 
 ## 4. 安全边界
@@ -130,6 +131,7 @@ OpenAPI /openapi.json ───┘        │
 - `test/lifecycle.test.js`：Token 轮换、备份/恢复/校验、损坏 settings 拒绝、重置、日志/文件名脱敏。
 - `test/package.test.js`：Provider 包自带 `node_modules` 在安装、备份、恢复后仍可用。
 - `test/wecom-scan.test.js`：企业微信机器人扫码二维码生成、服务端轮询、一次性读取、Secret 不出服务端、失败回退、过期会话与 API 路由。
+- `test/provider-list.test.js`：内置 Provider 包与默认裁剪列表一致，且对应目录/代码存在。
 - `scripts/ui-check.mjs`：无头 Chrome 登录、安装/禁用/启用包、凭据连接保存/删除、“已校验”标记、GitHub OAuth 配置/授权入口、企业微信官网/帮助链接、企业微信机器人扫码入口、动作调试真实执行、Token 轮换、备份恢复（可选，需本机 Chrome/playwright-core）。
 - 真实禅道、真实企业微信（含机器人扫码）、真实 GitHub OAuth 授权属于人工/外部环境验证，不以假服务结果替代。
 

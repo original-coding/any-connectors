@@ -285,6 +285,7 @@ export const provider = {
     service,
     displayName: "禅道",
     description: "禅道 21.7.9 只读 REST Provider（URL + 手动 Token）。",
+    homepageUrl: "https://www.zentao.net",
     categories: ["项目管理"],
     authTypes: ["custom_credential"],
     auth: [{

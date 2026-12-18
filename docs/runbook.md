@@ -142,7 +142,7 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 该环境 Token
 ### 7.2 自动化测试与隔离验收
 
 ```sh
-npm test                                  # 离线自动化测试（共 25 个用例）
+npm test                                  # 离线自动化测试（共 26 个用例）
 ANY_CONNECTORS_NETWORK_TESTS=1 npm test   # 额外执行未修改 Hacker News 外网动作
 npm run check                             # Markdown 相对链接 + ticket 状态
 npm run verify                            # 测试 + 文档检查 + 独立验收环境
