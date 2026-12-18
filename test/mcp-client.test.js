@@ -26,7 +26,8 @@ function assertNoAuditMetadata(value, label) {
 function runsCount(dataDir) {
   const database = new DatabaseSync(`${dataDir}/runtime/connect.sqlite`, { readOnly: true });
   try {
-    return database.prepare("select count(*) as count from runs").get().count;
+    const hasRuns = database.prepare("select 1 from sqlite_master where type = 'table' and name = 'runs'").get();
+    return hasRuns ? database.prepare("select count(*) as count from runs").get().count : 0;
   } finally {
     database.close();
   }

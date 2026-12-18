@@ -1,7 +1,7 @@
 import type { CatalogLocale } from "../../catalog-localization/localization.ts";
 import type { RuntimeActionDefinition, RuntimeProviderDefinition } from "../../catalog-store.ts";
 import type { ConnectionError } from "../../connection-error.ts";
-import type { ConnectionSummary, ManagedConnectionSummary } from "../../connection-service.ts";
+import type { ConnectionSummary } from "../../connection-service.ts";
 import type { ExecutionFailureKind } from "../../core/execution-error.ts";
 import type { ProviderAuthSetup } from "../../core/provider-setup.ts";
 import type { ExecutionResult, ProviderScenario } from "../../core/types.ts";
@@ -54,22 +54,6 @@ export interface RuntimeActionMetadata {
     followUpActions: RuntimeActionFollowUp[];
     asyncLifecycle: RuntimeActionDefinition["asyncLifecycle"] | null;
     execution: RuntimeActionDefinition["execution"];
-}
-export interface RuntimeConnectedApp {
-    id: string;
-    providerAccountId: string;
-    service: string;
-    status: "active" | "disconnected";
-    alias: string;
-    authType: string;
-    displayName: string;
-    accountLabel: string;
-    isDefault: boolean;
-    scopes: string[];
-    marketplace?: ConnectionSummary["marketplace"];
-    notion?: ConnectionSummary["notion"];
-    /** Isolation scope of the connection; absent when unscoped. */
-    scope?: string;
 }
 export interface RuntimeFailureInput {
     status: RuntimeStatus;

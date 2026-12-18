@@ -100,7 +100,8 @@ test("通用远端 MCP：无认证服务可发现工具并执行", async (t) => 
     assert.equal((await ctx.json("/api/runs")).response.status, 404);
     const database = new DatabaseSync(`${ctx.dataDir}/runtime/connect.sqlite`, { readOnly: true });
     try {
-      assert.equal(database.prepare("select count(*) as count from runs").get().count, 0);
+      assert.equal(database.prepare("select 1 from sqlite_master where type = 'table' and name = 'runs'").get(), undefined, "最小 schema 不含 runs 审计表");
+      assert.deepEqual(database.prepare("select name from sqlite_master where type = 'table' order by name").all().map((row) => row.name), ["connection_retirements", "connections", "custom_mcp", "oauth_client_configs", "oauth_states"]);
     } finally { database.close(); }
   } finally { await ctx.cleanup(); await fake.close(); }
 });

@@ -8,8 +8,8 @@ import { ProviderDispatchRequestError, toProviderExecutionError, withProviderHtt
 /**
  * Shared execution boundary for HTTP and MCP callers.
  *
- * The minimal runtime keeps no run history: executions are not persisted to
- * the `runs` table and results carry no execution or audit identifiers.
+ * The minimal runtime keeps no run history: executions are never persisted and
+ * results carry no execution or audit identifiers.
  */
 export class ActionRunner {
     options;

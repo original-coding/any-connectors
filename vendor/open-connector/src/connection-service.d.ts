@@ -4,11 +4,7 @@ import type { ProviderHttpDispatchOptions } from "./core/provider-http-dispatch.
 import type { AuthType, CredentialProfile, ResolvedCredential, RuntimeLogger } from "./core/types.ts";
 import type { IOAuthCredentialRefresher, OAuthRevocationOutcome } from "./oauth/oauth-credential-refresh-service.ts";
 import type { IProviderLoader } from "./providers/provider-loader.ts";
-/** Internal storage key for the only connection a provider can have. */
-export declare const defaultConnectionName = "default";
-/**
- * Connection summary returned to the local console and agent guide.
- */
+/** Connection summary returned to the local console and agent guide. */
 export interface ConnectionSummary {
     id: string;
     service: string;
@@ -74,37 +70,31 @@ export declare class ConnectionService {
     private readonly logger?;
     private readonly onConnected?;
     constructor(input: ConnectionServiceOptions);
-    /** List every provider's single default connection (or virtual no-auth entry). */
     listConnections(services?: ReadonlySet<string>): Promise<ConnectionSummary[]>;
     private summarizeProviderConnection;
     listAuthenticatedServices(services: string[]): Promise<string[]>;
     getConnectionSummary(service: string): Promise<ConnectionSummary | undefined>;
     resolveConnection(service: string): Promise<ResolvedConnection>;
     getCredential(service: string): Promise<ResolvedCredential | undefined>;
-    /** Return a per-request credential scope for the single default connection. */
     forConnection(): Pick<ConnectionService, "getCredential">;
     connectWithoutAuth(service: string): Promise<ConnectionSummary>;
     connectWithApiKey(service: string, input: ConnectWithCredentialInput): Promise<ConnectionSummary>;
     connectWithCustomCredential(service: string, input: ConnectWithCredentialInput): Promise<ConnectionSummary>;
     setOAuthCredential(service: string, credential: OAuthCredential, signal?: AbortSignal, retirementGeneration?: string): Promise<ConnectionSummary>;
-    /** Capture the durable disconnect fence before sending the user to the provider. */
     getRetirementGeneration(service: string): Promise<string>;
     prepareOAuthCredential(service: string, credential: OAuthCredential, signal?: AbortSignal): Promise<OAuthCredential>;
     private selectStoredConnection;
     getStoredConnection(id: string): Promise<StoredConnection>;
     private saveCredential;
-    /** Notify integrations only after a local connection has been durably saved. */
     connectionSaved(connectionId: string): Promise<void>;
     disconnect(service: string, options?: DisconnectOptions): Promise<(ConnectionSummary & {
         revoked: OAuthRevocationOutcome;
     }) | DisconnectedConnectionSummary>;
-    /** End a grant that was issued but never stored, such as one whose connection could not be saved. */
     revokeUnstoredCredential(service: string, credential: OAuthCredential): Promise<void>;
     private revokeDeletedCredential;
     private createConfiguredConnectionSummary;
     private createStoredConnectionSummary;
     private createNoAuthConnectionSummary;
-    /** Rejects provider setup when none of its catalog actions can execute in this runtime. */
     assertProviderAvailable(service: string): void;
     private getProvider;
     private getAvailableProvider;

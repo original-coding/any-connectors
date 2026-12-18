@@ -1,22 +1,20 @@
-import type { IConnectionStore, StoredConnection, StoredLocalConnection } from "../../connection-store.ts";
-import type { ScopeFilter } from "../../core/scope.ts";
-import type { ResolvedCredential } from "../../core/types.ts";
 import type { ISecretCodec } from "../secrets/secret-codec-core.ts";
+import type { IConnectionStore, StoredConnection } from "../../connection-store.ts";
 import type { RequestTransaction } from "./request-transaction.ts";
-/** Connection writes share the request transaction so replacing/deleting remote references cannot lose cleanup work. */
+/** Single-connection SQLite store; `connections` is keyed by service. */
 export declare class SqlConnectionStore implements IConnectionStore {
     private readonly transaction;
     private readonly codec;
     constructor(transaction: RequestTransaction, codec: ISecretCodec);
     private read;
-    get(service: string, connectionName: string, within?: ScopeFilter): Promise<StoredConnection | undefined>;
-    getById(id: string, within?: ScopeFilter): Promise<StoredConnection | undefined>;
-    list(within?: ScopeFilter): Promise<StoredConnection[]>;
+    get(service: string): Promise<StoredConnection | undefined>;
+    getById(id: string): Promise<StoredConnection | undefined>;
+    list(): Promise<StoredConnection[]>;
     private selectOne;
-    getRetirementGeneration(service: string, connectionName: string): Promise<string>;
-    set(service: string, connectionName: string, credential: ResolvedCredential, scope?: string): Promise<StoredLocalConnection>;
-    setIfCurrentGeneration(service: string, connectionName: string, credential: ResolvedCredential, retirementGeneration: string, scope?: string): Promise<StoredLocalConnection | undefined>;
+    getRetirementGeneration(service: string): Promise<string>;
+    set(service: string, credential: StoredConnection["credential"]): Promise<StoredConnection>;
+    setIfCurrentGeneration(service: string, credential: StoredConnection["credential"], retirementGeneration: string): Promise<StoredConnection | undefined>;
     private writeCredential;
-    updateCredential(input: StoredLocalConnection, refresh?: boolean): Promise<boolean>;
-    delete(service: string, connectionName: string, target?: Pick<StoredConnection, "id" | "revision">): Promise<void>;
+    updateCredential(input: StoredConnection, refresh?: boolean): Promise<boolean>;
+    delete(service: string, target?: Pick<StoredConnection, "id" | "revision">): Promise<void>;
 }

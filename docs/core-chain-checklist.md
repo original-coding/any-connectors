@@ -13,6 +13,7 @@
 | T08 收口 | `ticket/T08-acceptance`（已合并；结果见 [验收记录](acceptance-record.md) 与本清单第 6 节） |
 | T09 复核修复 | `ticket/T09-review-fixes`（缺陷修复/测试 `5c91b34`、vendor 清理/README/文档与截图 `a959d46`，合并提交 `2bd2fca`）；结果见 [验收记录](acceptance-record.md) §8 与 [T09 ticket](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) |
 | T10 单连接化收尾 | 直接在集成分支完成（移除选择器/命名连接/OAuth 连接请求/自定义 MCP `syncConnectionId`）；结果见 [验收记录](acceptance-record.md) §9 与 [T10 ticket](../.scratch/minimal-runtime/issues/10-single-connection-cleanup.md) |
+| T11 存储与 schema 清理 | 直接在集成分支完成（移除上游迁移/旧 schema/多连接存储列，改为最小 `schema.sql` 5 表）；结果见 [验收记录](acceptance-record.md) §10 与 [T11 ticket](../.scratch/minimal-runtime/issues/11-schema-cleanup.md) |
 | Node | v24.22.1（仓库 `.tools/node24/bin`，或 nvm/系统 Node 24） |
 | 自动化数据目录 / 端口 | `data/acceptance`（4515）、`data/acceptance-ui`（4516）；不触碰 `tmp/acceptance` 人工验收环境 |
 | 假服务 | 假禅道 REST（LAN，假 Token）、假远端 MCP（Streamable HTTP，LAN，可切换 `tools/list` 失败）、浏览器层模拟企业微信扫码响应 |
@@ -278,8 +279,14 @@
 ### T10 单连接化收尾
 
 - **背景与决策**：每个连接器只有一份可用连接、不考虑多连接；移除上游多连接选择器（`connectionName`/`alias`/`connectionId`/`x-oo-connector-alias`/`x-oo-connector-app-id`）的读取与 400 拒绝，改为忽略并始终使用默认连接。
-- **实现**：删除 `readConnectionName` 与 `unsupported_connection_name` 错误；`ConnectionService` 公共方法不再接受连接名/连接 ID，只读写内部固定 `default` 键；连接摘要与 MCP `capability.connection` 移除 `connectionName`/`default`；OAuth 流删除连接请求与命名连接分支（state-only，`connection-request-store` 移除）；自定义 MCP 删除 `syncConnectionId`/`connectionId` 分支；OpenAPI 移除相关字段与说明；边缘控制面移除选择器校验。
+- **实现**：删除 `readConnectionName` 与 `unsupported_connection_name` 错误；`ConnectionService` 公共方法不再接受连接名/连接 ID，只读写每服务唯一连接（T11 进一步改为 service 主键 schema，无 `default` 键）；连接摘要与 MCP `capability.connection` 移除 `connectionName`/`default`；OAuth 流删除连接请求与命名连接分支（state-only，`connection-request-store` 移除）；自定义 MCP 删除 `syncConnectionId`/`connectionId` 分支；OpenAPI 移除相关字段与说明；边缘控制面移除选择器校验。
 - **验证**：`test/runtime-composition.test.js` 与 `test/mcp-client.test.js` 改为断言“携带选择器被忽略、只写入/读取默认连接、无第二份连接、无 `unsupported_connection_name`、响应无命名连接字段”；`test/mcp.test.js` 断言 MCP 同步忽略 `connectionId`；`npm test` 58/58、`node scripts/check-docs.mjs`、`node scripts/acceptance.mjs`、`node scripts/ui-check.mjs`（19 组）、`npm run verify`、`node scripts/baseline.mjs`（fixture 未变）通过；KEEP Provider 校验和不变。
+
+### T11 存储与 schema 清理
+
+- **变更**：删除上游 24 个 SQLite 迁移与迁移框架，改为 `assets/open-connector/schema.sql` 当前 5 表 schema（`connections` 按 service 主键、`connection_retirements`、`oauth_client_configs`、`oauth_states`、`custom_mcp`）；移除 `connection_name`/scope/saas/trigger 存储列与 `runs`/`runtime_tokens`/`connection_requests` 等历史表；`connection-store`/`CredentialResolver`/OAuth state/retirement 改为 service-keyed；删除 `saas-project-store`、`core/scope`；`runtime-manager`/`connector-build`/`measure-runtime` 使用 `schemaFile`。
+- **验证**：`sqlite_master` 表集合恰为上述 5 表、无 `runs` 表；凭据保存/刷新/断开、OAuth、备份恢复、重置、自定义 MCP 同步在最小 schema 下通过；`npm test` 58/58、网络测试 58/58、check-docs 29、acceptance、UI 19 组、verify、baseline（fixture 未变）、measure（vendor 1,674,173 bytes / 322 文件、`node_modules` 92 包 / 28.3 MiB、启动 10ms / RSS 78.8→83.4→89.3MB）均通过；KEEP 校验和不变。
+- **边界**：旧版本数据目录/备份不兼容当前 schema，需重置数据目录并重新接入；基线脚本仍用完整上游 1.12.1（含其迁移）作对照。
 - **部署**：人工验收环境按新提交重新部署（`tmp/acceptance`，端口 4320），见 [验收记录](acceptance-record.md) §9 与 [T10 ticket](../.scratch/minimal-runtime/issues/10-single-connection-cleanup.md)。
 
 ## 7. 状态汇总
@@ -297,5 +304,6 @@
 | T08 验收与文档收口 | 已完成（验收记录、文档同步、vendor 清理、基线脚本修复） |
 | T09 独立复核修复（1–15 项、vendor 清理、文档/截图、复跑） | 已完成（`npm test` 58/58、UI 19 组、verify、baseline、measure、prune 均通过；单连接守卫已由 T10 取代） |
 | T10 单连接化收尾（移除选择器/命名连接/连接请求/syncConnectionId） | 已完成（`npm test` 58/58、UI 19 组、verify、baseline、measure 通过） |
+| T11 存储与 schema 清理（移除迁移/旧表/多连接列，最小 `schema.sql` 5 表） | 已完成（`npm test` 58/58、网络测试 58/58、UI 19 组、verify、baseline、measure 通过） |
 | `npm test` / `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` / `npm run verify` | 58/58 通过 / 58/58 通过（真实 Hacker News 外网动作）/ 通过 |
-| `node scripts/baseline.mjs` / `measure-runtime.mjs` | exit 0、fixture 未变 / vendor 1,713,940 bytes·350 文件、`node_modules` 92 包·28.3 MiB |
+| `node scripts/baseline.mjs` / `measure-runtime.mjs` | exit 0、fixture 未变 / vendor 1,674,173 bytes·322 文件、`node_modules` 92 包·28.3 MiB |

@@ -10,11 +10,6 @@ export function getResponseCachePolicy(method, path, status, dynamicCatalog = fa
                 : "Authorization, Cookie, Accept-Encoding",
         };
     }
-    if (path.startsWith("/v1/connection-requests/") ||
-        path === "/api/oauth/connection-requests" ||
-        path.startsWith("/api/oauth/connection-requests/") ||
-        path === "/oauth/saas/complete")
-        return { cacheControl: "private, no-store" };
     if (isRuntimeResponsePath(path)) {
         return { cacheControl: "no-store" };
     }
@@ -34,8 +29,6 @@ function isCatalogResponse(method, path) {
 function isRuntimeResponsePath(path) {
     return (path === "/health" ||
         path === "/openapi.json" ||
-        path === "/docs" ||
-        path.startsWith("/docs/") ||
         path === "/api" ||
         path.startsWith("/api/") ||
         path === "/v1" ||

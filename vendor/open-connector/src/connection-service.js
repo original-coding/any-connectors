@@ -5,8 +5,6 @@ import { apiKeyCredentialFields } from "./core/provider-setup.js";
 import { CredentialResolver, isOAuthCredentialExpired } from "./credential-resolver.js";
 import { readOAuthScopes } from "./oauth/oauth-scopes.js";
 import { providerFetch, ProviderDispatchRequestError, withProviderHttpDispatchResult, } from "./providers/provider-runtime.js";
-/** Internal storage key for the only connection a provider can have. */
-export const defaultConnectionName = "default";
 /**
  * Coordinates local provider connection state.
  *
@@ -34,8 +32,7 @@ export class ConnectionService {
     }
     /** List every provider's single default connection (or virtual no-auth entry). */
     async listConnections(services) {
-        const configured = (await this.store.list()).filter((connection) => connection.connectionName === defaultConnectionName);
-        const configuredByService = new Map(configured.map((connection) => [connection.service, connection]));
+        const configuredByService = new Map((await this.store.list()).map((connection) => [connection.service, connection]));
         return this.catalog.providers.flatMap((provider) => !services || services.has(provider.service)
             ? this.summarizeProviderConnection(provider, configuredByService.get(provider.service))
             : []);
@@ -49,8 +46,7 @@ export class ConnectionService {
         return [];
     }
     async listAuthenticatedServices(services) {
-        const configured = (await this.store.list()).filter((connection) => connection.connectionName === defaultConnectionName);
-        const authenticated = new Set(configured
+        const authenticated = new Set((await this.store.list())
             .filter((connection) => connection.credential.authType !== "no_auth")
             .map((connection) => connection.service));
         return services.filter((service) => authenticated.has(service));
@@ -156,9 +152,9 @@ export class ConnectionService {
         return this.saveCredential(provider, credential, input);
     }
     async setOAuthCredential(service, credential, signal, retirementGeneration) {
-        const generation = retirementGeneration ?? (await this.store.getRetirementGeneration(service, defaultConnectionName));
+        const generation = retirementGeneration ?? (await this.store.getRetirementGeneration(service));
         const storedCredential = await this.prepareOAuthCredential(service, credential, signal);
-        const stored = await this.store.setIfCurrentGeneration(service, defaultConnectionName, storedCredential, generation);
+        const stored = await this.store.setIfCurrentGeneration(service, storedCredential, generation);
         if (!stored)
             throw new ConnectionError("connection_retired", "The connection was disconnected during authorization.");
         await this.connectionSaved(stored.id);
@@ -166,7 +162,7 @@ export class ConnectionService {
     }
     /** Capture the durable disconnect fence before sending the user to the provider. */
     async getRetirementGeneration(service) {
-        return this.store.getRetirementGeneration(service, defaultConnectionName);
+        return this.store.getRetirementGeneration(service);
     }
     async prepareOAuthCredential(service, credential, signal) {
         const provider = this.getAvailableProvider(service);
@@ -181,8 +177,7 @@ export class ConnectionService {
         };
     }
     async selectStoredConnection(service) {
-        const connection = await this.store.get(service, defaultConnectionName);
-        return connection?.connectionName === defaultConnectionName ? connection : undefined;
+        return await this.store.get(service);
     }
     async getStoredConnection(id) {
         const connection = await this.store.getById(id);
@@ -192,7 +187,7 @@ export class ConnectionService {
     }
     async saveCredential(provider, credential, input) {
         this.assertNotCancelled(input.signal);
-        const stored = await this.store.set(provider.service, defaultConnectionName, credential);
+        const stored = await this.store.set(provider.service, credential);
         await this.connectionSaved(stored.id);
         return this.createStoredConnectionSummary(provider, stored.id, credential);
     }
@@ -213,7 +208,7 @@ export class ConnectionService {
         let stored;
         if (options.revoke === true) {
             try {
-                stored = await this.store.get(service, defaultConnectionName);
+                stored = await this.store.get(service);
             }
             catch (error) {
                 this.logger?.warn({ service, error: describeError(error) }, "oauth token revocation skipped");
@@ -227,7 +222,7 @@ export class ConnectionService {
                 if (refresh) {
                     // A failed early refresh can leave the original access token usable for revocation.
                     const refreshed = await refresh.catch(() => credential);
-                    const current = await this.store.get(service, defaultConnectionName);
+                    const current = await this.store.get(service);
                     if (current?.id !== stored.id ||
                         current.credential.authType !== "oauth2" ||
                         current.credential.accessToken !== refreshed.accessToken ||
@@ -238,7 +233,7 @@ export class ConnectionService {
                     stored = current;
                 }
             }
-            await this.store.delete(service, defaultConnectionName, stored);
+            await this.store.delete(service, stored);
             const revoked = options.revoke !== true ? "skipped" : await this.revokeDeletedCredential(service, stored);
             const provider = this.catalog.providers.find((provider) => provider.service === service);
             if (provider && this.supportsAuth(provider, "no_auth")) {

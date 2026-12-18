@@ -74,7 +74,7 @@ try {
     assets: {
       catalogDir: `${prepared.assets[0]}/catalog/apps`,
       catalogIndexFile: `${prepared.assets[0]}/catalog/apps-index.json`,
-      migrationDirectory: `${prepared.assets[0]}/migrations`,
+      schemaFile: `${prepared.assets[0]}/schema.sql`,
     },
     network: { allowPrivateNetwork: false },
     runLimit: 0,

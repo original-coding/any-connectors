@@ -103,23 +103,22 @@ export class CredentialResolver {
         });
     }
     async refreshOAuthCredential(connection, credential, refresher) {
-        const selected = await this.store.get(connection.service, connection.connectionName);
+        const selected = await this.store.get(connection.service);
         if (this.disconnectingConnections.has(connection.id)) {
             throw new ConnectionError("connection_changed", "The connection is being disconnected.");
         }
-        if (selected?.source === "saas" ||
-            selected?.id !== connection.id ||
+        if (selected?.id !== connection.id ||
             selected.credential.authType !== "oauth2" ||
             selected.credential.accessToken !== credential.accessToken ||
             selected.credential.refreshToken !== credential.refreshToken ||
             selected.credential.metadata.oauthAuthorizationId !== credential.metadata.oauthAuthorizationId) {
             throw new ConnectionError("connection_not_found", `${connection.service} connection changed before its OAuth credential could refresh.`);
         }
-        const { id, revision, service, connectionName } = selected;
+        const { id, revision, service } = selected;
         const spent = selected.credential;
         let nextCredential;
         try {
-            nextCredential = await withProviderHttpDispatchResult({ operation: "oauth", service, connectionId: id, connectionName }, () => refresher.refresh(service, spent), this.providerHttpDispatch);
+            nextCredential = await withProviderHttpDispatchResult({ operation: "oauth", service, connectionId: id }, () => refresher.refresh(service, spent), this.providerHttpDispatch);
         }
         catch (error) {
             if (error instanceof ConnectionError && error.code === "oauth_reauth_required") {
@@ -128,7 +127,6 @@ export class CredentialResolver {
                     id,
                     revision,
                     service,
-                    connectionName,
                     credential: { ...spent, metadata: { ...spent.metadata, oauthReauthRequired: true } },
                 }, true);
             }
@@ -138,13 +136,12 @@ export class CredentialResolver {
         // tokens, discarding `nextCredential` loses the connection for good, so a lost
         // revision race re-reads the row and lands the refreshed token fields on the latest
         // revision, as long as that row still holds the credential this refresh spent.
-        let target = { ...selected, source: "local", credential: nextCredential };
+        let target = { ...selected, credential: nextCredential };
         for (let attempt = 0; attempt < OAUTH_REFRESH_PERSIST_ATTEMPTS; attempt++) {
             if (await this.store.updateCredential(target, true))
                 return target.credential;
-            const current = await this.store.get(service, connectionName);
-            if (current?.source === "saas" ||
-                current?.id !== id ||
+            const current = await this.store.get(service);
+            if (current?.id !== id ||
                 current.credential.authType !== "oauth2" ||
                 current.credential.refreshToken !== spent.refreshToken ||
                 current.credential.metadata.oauthAuthorizationId !== spent.metadata.oauthAuthorizationId) {

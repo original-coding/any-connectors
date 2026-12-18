@@ -1,16 +1,22 @@
+/** Decode stored OAuth client configs without exposing environment-managed services. */
 export async function decodeOAuthClientConfigs(rows, codec, excludedServices) {
-    const visible = rows.filter((row) => !excludedServices?.has(readString(row, "service")));
-    return Promise.all(visible.map(async (row) => parseJson(await codec.decode(readString(row, "value")))));
+    const configs = [];
+    for (const row of rows) {
+        const service = readString(row, "service");
+        if (excludedServices?.has(service))
+            continue;
+        const value = row.value == null ? undefined : JSON.parse(await codec.decode(readString(row, "value")));
+        if (value)
+            configs.push(value);
+    }
+    return configs;
 }
-/** Read a column the query selected as a string, rejecting anything the schema cannot produce. */
 export function readString(row, key) {
     const value = row[key];
-    if (typeof value !== "string") {
-        throw new Error(`Expected column ${key} to be a string.`);
-    }
+    if (typeof value !== "string")
+        throw new Error(`Expected string column ${key}.`);
     return value;
 }
-/** Parse a JSON column, trusting the shape the store wrote. */
 export function parseJson(value) {
     return JSON.parse(value);
 }

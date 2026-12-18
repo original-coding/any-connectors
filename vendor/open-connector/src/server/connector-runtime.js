@@ -11,7 +11,6 @@ import { registerCustomProviders } from "./custom-providers.js";
 import { parseMcpOutputMode } from "./mcp-settings.js";
 import { releaseAfterResponse } from "./response-lifecycle.js";
 import { createSecretCodec } from "./secrets/secret-codec.js";
-import { createDirectoryMigrationSource } from "./storage/migration-source.js";
 import { createNodeRuntimeDatabase } from "./storage/node-runtime-database.js";
 export { getConnectorAssetDirectory } from "./connector-assets.js";
 /** Create a headless runtime without opening a listener or installing process signal handlers. */
@@ -39,7 +38,7 @@ export async function createConnectorRuntime(options) {
     const assets = options.assets ?? {
         catalogDir: join(assetDirectory, "catalog/apps"),
         catalogIndexFile: join(assetDirectory, "catalog/apps-index.json"),
-        migrationDirectory: join(assetDirectory, "migrations"),
+        schemaFile: join(assetDirectory, "schema.sql"),
     };
     // Copy the list so a later change to the host's array cannot split the registry from the catalog.
     const customProviders = [...(options.customProviders ?? [])];
@@ -67,7 +66,7 @@ export async function createConnectorRuntime(options) {
     }, "catalog loaded");
     await mkdir(dataDir, { recursive: true });
     // The minimal runtime is local and single-user: state lives in the SQLite database under dataDir.
-    const database = await createNodeRuntimeDatabase({ migrations: createDirectoryMigrationSource(assets.migrationDirectory), secretCodec, logger: options.logger, backend: "sqlite", path: join(dataDir, "connect.sqlite") });
+    const database = await createNodeRuntimeDatabase({ schemaFile: assets.schemaFile, secretCodec, logger: options.logger, backend: "sqlite", path: join(dataDir, "connect.sqlite") });
     try {
         const { app, runtimeAuthConfigured } = await createConnectApp({
             catalog,

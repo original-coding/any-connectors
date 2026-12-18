@@ -44,7 +44,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 | MCP | `POST /mcp` 恰 4 工具：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；`GET /mcp/tools` 同源摘要；`GET/DELETE /mcp` 由 runtime 返回 405；无 `resources`/`prompts` |
 | Agent 访问 | `/mcp`、`/mcp/tools`、`/v1/health`、`/v1/providers`、`/v1/providers/:service/setup`、`/v1/actions*`、`/openapi.json`（边缘公开发现文档） |
 | 控制面 | 控制台适配器 `/api/status`、`/api/connectors*`、`/api/packages*`、`/api/mcp-services*`、`/api/agent/token*`、`/api/settings`、`/api/backup`、`/api/restore`、`/api/reset`、`/api/logs*`；以及 OpenAPI 列出的 runtime 控制面路径（providers/actions/connections/oauth configs+authorizations/custom-mcp，鉴权后原样转发） |
-| 基础能力 | 单一本地 Bearer Token、回环监听、SQLite 迁移与存储、加密存储、网络策略、最小脱敏日志 |
+| 基础能力 | 单一本地 Bearer Token、回环监听、SQLite 当前 schema（5 张表）与存储、加密存储、网络策略、最小脱敏日志 |
 
 **不进入组成**（对应路由/工具/文档不出现，带 Token 请求未知路径返回 404、未授权统一 401）：
 
@@ -56,7 +56,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 - **位置与引用**：运行时核心位于 `vendor/open-connector/`，保留包名 `@oomol-lab/open-connector` 与 `.`、`./build`、`./provider` 导出；根 `package.json` 以 `file:vendor/open-connector` 引用，安装后 `node_modules/@oomol-lab/open-connector` 链接到 vendor 目录，应用与 Provider 包继续按原包名解析。
 - **Provider 子集**：内置可选 Provider 固定为 `github`、`hackernews`、`wecom_bot`、`wecom_mcp`；`scripts/prune-runtime.mjs` 只保留该集合的 Provider 代码与 catalog，并重建 executor registry 与 catalog index；脚本幂等，可由 `npm install` 的 `postinstall` 重复执行，且只允许裁剪链接到 `vendor/open-connector/` 的目标。
 - **Provider 文件**：与上游 1.12.1 逐字节一致，SHA-256 清单与裁剪方式记录在 `vendor/open-connector/UPSTREAM.md`；`test/provider-list.test.js` 校验清单、KEEP 一致性、链接与幂等。
-- **目标外清理**：未挂载路由、OAuth AS、代理、文件、事件验证、Cloudflare、marketplace、SaaS、邮件、触发器实现与 OAuth 连接请求已移除；T09/T10 进一步删除无调用方的 store/类型模块与命名连接分支。SQLite 迁移（含 `runs` 等表，`runs` 保持 0 行）、最小运行时实际构造的 store 类与导入图核对后仅剩的 13 个类型/兼容模块保留；KEEP Provider 引用的 `triggers/common/*` 与签名模块保留。删除与保留清单见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 的清理结论。
+- **目标外清理**：未挂载路由、OAuth AS、代理、文件、事件验证、Cloudflare、marketplace、SaaS、邮件、触发器实现、OAuth 连接请求与命名连接分支已移除；T09–T11 删除无调用方的 store/类型模块，并移除上游 24 个 SQLite 迁移、旧 schema 表与多连接存储列。当前 SQLite 仅保留 5 张目标表（`connections`、`connection_retirements`、`oauth_client_configs`、`oauth_states`、`custom_mcp`），无迁移框架、`runs` 或其它历史表；旧数据目录不支持，直接重置数据目录。KEEP Provider 与导入图核对后仅剩的 12 个类型/兼容模块保留；KEEP Provider 引用的 `triggers/common/*` 与签名模块保留。删除与保留清单见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 的清理结论。
 - **修改记录**：运行时核心的每次修改在 `vendor/open-connector/UPSTREAM.md` 的修改记录中登记（文件、原因、基线对照）；Provider 文件不改写，差异仅限包入口/元数据/裁剪等最小适配。
 
 ## 4. 核心链路实现
@@ -113,23 +113,23 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 ## 5. 数据、安全与运行
 
 - 数据目录：`settings.json`（Token、设置）、`master.key`（本地主密钥）、`runtime/connect.sqlite`（SQLite 与运行时数据）、`packages/`（已安装 Provider 包）、`logs/`（最小脱敏日志）；Token 轮换后旧值立即失效，重启后以设置文件为准。
-- 存储：仅 SQLite（本地单用户）；不包含 PostgreSQL 后端、`pg` 依赖或 `postgresql/*.sql`；迁移保留完整 schema（`runs` 等表存在但保持 0 行，最小运行时只构造 connections、oauth client config/state、connection requests、custom MCP 五个 store）。
+- 存储：仅 SQLite（本地单用户）；使用当前最小 schema（`assets/open-connector/schema.sql`，5 张表：`connections` 以 `service` 为主键、`connection_retirements`、`oauth_client_configs`、`oauth_states`、`custom_mcp`）；无迁移框架、历史表、PostgreSQL 后端或 `pg` 依赖；旧数据目录不支持，重置数据目录即重建。
 - 凭据由 runtime 加密存储；凭据值不回显、不写日志；错误与验收记录不含凭据或请求/响应正文。
 - 网络策略：沿用 OpenConnector 环境变量语义，默认允许 RFC1918/内网；`OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 可关闭；回环、链路本地、云元数据始终阻止；企业微信内置校验器只接受公网 URL（内网测试走自定义 MCP）。
 - 本地运行：Node.js 单进程，只监听回环；`ANY_CONNECTORS_*` 环境变量配置端口、数据目录、公开地址与初始 Token；请求体/错误/日志脱敏。
 - 重置：停止服务并删除数据目录后重新启动即生成新的 Token 与主密钥；控制台重置流程会清理本地包/连接/日志并生成新 Token。
 - 人工安装的 Provider 包可执行代码，安装即信任；包来源、版本与校验和可见。
 - 复用 OpenConnector 代码在 `vendor/open-connector/` 保留其 `LICENSE.txt`、`LICENSE-APACHE-2.0.txt`、`NOTICE.md`；本地自用、不提供托管服务。
-- **已知限制**：transit files 已移除，依赖文件转存的 Provider 动作不可用；Provider 中被触发器专用的元数据/定义不暴露（目录中 trigger 元数据被裁剪，Provider 代码不改）；无执行审计与 runs 历史；无入站 OAuth AS、多连接、策略/scope 与 marketplace。
+- **已知限制**：transit files 已移除，依赖文件转存的 Provider 动作不可用；Provider 中被触发器专用的元数据/定义不暴露（目录中 trigger 元数据被裁剪，Provider 代码不改）；无执行审计与 runs 历史（schema 不含 runs 表）；无入站 OAuth AS、多连接、策略/scope 与 marketplace；SQLite 使用当前单一 schema，不兼容旧版本数据目录。
 
 ## 6. 依赖与体积
 
 - 直接依赖：`@oomol-lab/open-connector`（`file:vendor/open-connector`，runtime 核心）、`fflate`（zip 包与导入）、`qrcode-svg`（本地生成扫码二维码）；根 `devDependencies` 含 `@modelcontextprotocol/client`（测试与基线脚本）。
 - 内置 Provider 只保留选定集合；运行时不加载全量 Provider 目录；vendor `package.json` 声明 11 个直接依赖。
 - 实测记录（Node v24.22.1，2026-12-18；`node scripts/measure-runtime.mjs` 可复测，完整数据与复现步骤见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [acceptance-record.md](acceptance-record.md)）：
-  - vendored runtime：`du -sh` 约 2.8M，文件内容合计 1,713,940 bytes（1.63 MiB）、350 个文件（KEEP Provider 源码 40 个、catalog 4 个、SQLite 迁移 24 个、`UPSTREAM.md` 等）；完整上游 1.12.1 解包 175M、9,949 个文件。
+  - vendored runtime：`du -sh` 约 2.8M，文件内容合计 1,674,173 bytes（1.60 MiB）、322 个文件（KEEP Provider 源码 40 个、catalog 4 个、`schema.sql` 1 个、`UPSTREAM.md` 等）；完整上游 1.12.1 解包 175M、9,949 个文件。
   - 安装后 `node_modules`：92 个包、`du -sh` 40M、内容合计 29,639,067 bytes（28.3 MiB，含传递依赖）；相对完整上游依赖树 366 包 / 78.0 MiB 大幅收敛。
-  - 启动（默认 4 个内置 Provider）：冷启动约 17ms、RSS 约 78.3 → 84.4 → 91.0MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。
+  - 启动（默认 4 个内置 Provider）：冷启动约 10ms、RSS 约 78.8 → 83.4 → 89.3MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。
 - 原生基线脚本（`scripts/baseline.mjs`）在 `tmp/baseline/native/package/` 内单独安装完整上游依赖（首次需网络），不属于交付运行时依赖。
 - 体积与启动内存随依赖树和机器负载变化，以实测记录为准；新增依赖须说明用途、替代方案与体积代价。
 

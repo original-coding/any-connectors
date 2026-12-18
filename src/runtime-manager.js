@@ -32,7 +32,7 @@ export class RuntimeManager {
     const assets = {
       catalogDir: `${assetsRoot}/catalog/apps`,
       catalogIndexFile: `${assetsRoot}/catalog/apps-index.json`,
-      migrationDirectory: `${assetsRoot}/migrations`,
+      schemaFile: `${assetsRoot}/schema.sql`,
     };
     try {
       this.runtime = await createConnectorRuntime({

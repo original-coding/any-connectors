@@ -58,7 +58,7 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 - 本地单用户、回环监听、单 Token、单连接、本地数据目录。
 - 凭据由运行时加密保存；凭据值不回显、不写日志；错误与验收证据脱敏。
 - 网络策略沿用 OpenConnector：默认允许内网；`OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK` 可关闭；回环、链路本地与云元数据始终阻止。
-- 本地数据位于数据目录（SQLite、`packages/`、`settings.json`、`master.key`、最小脱敏运行日志）；重置时停止服务并删除数据目录；仅使用本地 SQLite，不含 PostgreSQL 可选后端。
+- 本地数据位于数据目录（SQLite 当前最小 schema、`packages/`、`settings.json`、`master.key`、最小脱敏运行日志）；重置时停止服务并删除数据目录；仅使用本地 SQLite，不含 PostgreSQL 可选后端、迁移框架或旧 schema 表。
 - 依赖与体积：运行时只包含目标组成；Provider 按需裁剪与打包；新增依赖需记录用途与体积代价。
 - 能力边界：不含多连接、策略/令牌/scope、执行审计（runs）、transit files、触发器、marketplace、代理、入站 OAuth AS、MCP resources 与 `/docs` 文档页；依赖 transit files 的 Provider 动作（文件转存类）不可用。
 

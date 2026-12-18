@@ -6,14 +6,14 @@ import type { McpOAuthClientMetadata } from "../custom-mcp/definition.ts";
 import type { CustomProvider } from "../provider.ts";
 import type { Hono } from "hono";
 import type { McpOutputMode } from "./mcp-settings.ts";
-/** Where the runtime reads its catalog and migrations from. The package default is its bundled assets directory. */
+/** Where the runtime reads its catalog and schema from. The package default is its bundled assets directory. */
 export interface ConnectorAssets {
     /** Directory of generated provider catalog JSON files. */
     catalogDir: string;
     /** Schema-free startup index of `catalogDir`, or undefined when the generator did not write one. */
     catalogIndexFile?: string;
-    /** Directory of SQL migrations: `*.sql` applied to the SQLite database under `dataDir`. */
-    migrationDirectory: string;
+    /** SQL schema file applied to the SQLite database under `dataDir`. */
+    schemaFile: string;
 }
 /** Explicit configuration for one Node.js or Bun runtime. Environment variables are owned by the host. */
 export interface ConnectorRuntimeOptions {
@@ -40,7 +40,7 @@ export interface ConnectorRuntimeOptions {
     schemaCacheFiles?: number;
     /** Custom providers registered at startup next to the bundled ones. An invalid definition or a bundled or repeated service id fails startup. */
     customProviders?: readonly CustomProvider[];
-    /** Override the bundled catalog and migrations. */
+    /** Override the bundled catalog and schema. */
     assets?: ConnectorAssets;
     /** Receives startup and request diagnostics. Omit for silence. */
     logger?: RuntimeLogger;

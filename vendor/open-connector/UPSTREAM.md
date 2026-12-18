@@ -32,7 +32,7 @@
 2. 删除非 KEEP 的 `src/providers/<service>/` 目录（1,784 个）与 `assets/open-connector/catalog/apps/<service>.json`（1,784 个）。
 3. 重建 `src/providers/registry.generated.js`：只保留 KEEP 的 executor 懒加载导入。
 4. 用上游 `src/catalog-index.js` 的 `createCatalogIndex` 重建 `assets/open-connector/catalog/apps-index.json`，只索引 KEEP 的 4 个 catalog 文件；保留 `apps/empty`（若存在）。
-5. 目标运行时模块按 [技术设计](../../docs/technical-design.md) 第 3 节收敛：非 KEEP Provider、目标外路由/能力目录与未引用模块删除；数据库迁移（SQLite schema）与最小运行时实际构造的 store 类保留；`package.json`、exports 与许可证文件随依赖收敛更新；`README.md` 已替换为目标 runtime 说明（T09，逐项登记在“修改记录”）。
+5. 目标运行时模块按 [技术设计](../../docs/technical-design.md) 第 3 节收敛：非 KEEP Provider、目标外路由/能力目录、未引用模块、上游迁移框架与历史表删除；当前 SQLite 只保留 `assets/open-connector/schema.sql` 的 5 表最小 schema 与最小运行时实际构造的 store；`package.json`、exports 与许可证文件随依赖收敛更新；`README.md` 已替换为目标 runtime 说明（T09，逐项登记在“修改记录”）。
 
 T02 除 `src/providers/registry.generated.js` 与 `assets/open-connector/catalog/apps-index.json` 两个生成文件外，`vendor/open-connector/` 中每个文件均与上游 1.12.1 解包内容逐字节一致；T03 按目标组成收敛运行时模块与依赖；T08 完成目标外模块清理与 PostgreSQL 可选项移除；T09 按独立复核删除无调用方的 store/类型模块并收敛 README、OAuth 摘要与自定义 MCP 错误映射。KEEP Provider 源码与 catalog 文件始终与上游逐字节一致（见第 4 节校验和）；目标外模块的删除与保留清单见“修改记录”的清理结论。
 
@@ -67,17 +67,17 @@ node scripts/measure-runtime.mjs     # 复测体积、依赖与启动数据
 | 项 | 实测值 |
 | --- | --- |
 | 裁剪后 `du -sh vendor/open-connector` | 2.8M（随文件系统块分配浮动；以文件内容合计为准） |
-| 裁剪后文件数 | 350 个文件：157 个 `.js`、158 个 `.d.ts`、29 个资产文件（含 24 个 SQLite 迁移）、6 个 JSON，以及许可证/README/本文件 |
-| 上游保留文件内容合计 | 约 1.63M（实测 1,713,940 bytes / 1.63 MiB，含本文件；以 `measure-runtime` 为准） |
+| 裁剪后文件数 | 322 个文件：154 个 `.js`、156 个 `.d.ts`、6 个资产文件（4 个 catalog、`apps-index.json`、`schema.sql`）、6 个 JSON，以及许可证/README/本文件 |
+| 上游保留文件内容合计 | 约 1.60M（实测 1,674,173 bytes / 1.60 MiB，含本文件；以 `measure-runtime` 为准） |
 | KEEP Provider 源码文件 / catalog 文件 | 40 / 4 |
-| 迁移文件 | 24 个 SQLite 迁移（`assets/open-connector/migrations/*.sql`）；PostgreSQL 迁移已移除 |
+| 数据库 schema | 1 个 `assets/open-connector/schema.sql`（5 张表：connections、connection_retirements、oauth_client_configs、oauth_states、custom_mcp）；无迁移框架、无 PostgreSQL/`runs` 等历史表 |
 | vendor `package.json` 声明的直接依赖 | 11 个（T03 收敛；T08 移除 `pg`；原 33 个） |
 | 安装后 `node_modules` | 92 个包（含嵌套 `package.json`）、`du -sh node_modules` 40M、内容合计 29,639,067 bytes（28.3 MiB） |
-| 启动（`node scripts/measure-runtime.mjs`，默认 KEEP 4 个 Provider） | `startMs` 17；RSS 78.3 → 84.2 → 90.1 MB；`providerCount` 4；`actionCount` 217 |
+| 启动（`node scripts/measure-runtime.mjs`，默认 KEEP 4 个 Provider） | `startMs` 10；RSS 78.8 → 83.4 → 89.3 MB；`providerCount` 4；`actionCount` 217 |
 
 说明：
 
-- 体积对比基线：完整 1.12.1 解包 175M / 9,949 文件；裁剪后 `du -sh` 约 2.8M / 351 文件（上游保留 350 个 + `UPSTREAM.md`）。相对 T02 Provider 裁剪（568 文件 / 3.10M），T08 清理移除 207 个文件（96 个未引用运行时模块的 192 个 `.js`/`.d.ts` + 15 个 PostgreSQL 迁移），并移除 552KB 的 `action-contracts.generated.d.ts`（全量 Provider 动作名生成声明）与 `pg` 依赖树；T09 再移除 10 个文件（5 个无调用方 store/类型模块的 `.js`/`.d.ts`），vendor 361 → 351 文件、1,826,284 → 1,769,505 bytes，并替换目标 runtime README；T10 移除连接请求 store（-2 文件）并新增 `request-transaction.d.ts`（+1），vendor 351 → 350 文件、1,769,505 → 1,713,940 bytes。
+- 体积对比基线：完整 1.12.1 解包 175M / 9,949 文件；裁剪后 `du -sh` 约 2.8M / 351 文件（上游保留 350 个 + `UPSTREAM.md`）。相对 T02 Provider 裁剪（568 文件 / 3.10M），T08 清理移除 207 个文件（96 个未引用运行时模块的 192 个 `.js`/`.d.ts` + 15 个 PostgreSQL 迁移），并移除 552KB 的 `action-contracts.generated.d.ts`（全量 Provider 动作名生成声明）与 `pg` 依赖树；T09 再移除 10 个文件（5 个无调用方 store/类型模块的 `.js`/`.d.ts`），vendor 361 → 351 文件、1,826,284 → 1,769,505 bytes，并替换目标 runtime README；T10 移除连接请求 store（-2 文件）并新增 `request-transaction.d.ts`（+1），vendor 351 → 350 文件、1,769,505 → 1,713,940 bytes；T11 移除 24 个迁移文件、迁移框架/旧 store/类型模块（`saas-project-store`、`core/scope` 等）并新增 `schema.sql`（+1），vendor 350 → 322 文件、1,713,940 → 1,674,173 bytes。
 - 依赖：T03 将直接依赖 33 → 12，T08 移除可选 PostgreSQL 后端与 `pg` 后为 11 个（`@cfworker/json-schema`、`@modelcontextprotocol/client`、`@modelcontextprotocol/server`、`hono`、`jose`、`mdast-util-from-markdown`、`mdast-util-gfm`、`mdast-util-to-markdown`、`micromark-extension-gfm`、`minisearch`、`zod`）；`npm install` 后 `node_modules` 从 366 包 / 78.0 MiB → 106 包 / 28.7 MiB → 92 包 / 28.3 MiB，根 `package-lock.json` 同步更新。运行时只用 SQLite（`dataDir/runtime/connect.sqlite`），不再包含 PostgreSQL 后端、`pg` 或 `postgresql/*.sql`。
 - 启动耗时与 RSS 为单次实测，会随机型负载波动；依赖树与 `node_modules` 大小由锁文件决定。
 - 运行 `node scripts/measure-runtime.mjs` 可重放上述数据；`--providers=a,b` 可测指定 Provider 子集，`--providers=` 测空 Provider 集。
@@ -186,7 +186,12 @@ node scripts/measure-runtime.mjs     # 复测体积、依赖与启动数据
 | T10 | 2026-12-18 | `src/server/api/openapi.js`、`src/server/api/runtime-api.js`、`src/server/api/runtime-api.d.ts` | OpenAPI 移除 `syncConnectionId`、连接摘要 `default` 字段与同步 `connectionId` 参数/描述；删除未使用的 `serializeRuntimeConnectedApp`/`serializeManagedConnection` | T10 §3；T09 清理延续 |
 | T10 | 2026-12-18 | 无（仓库测试与文档；KEEP Provider 与 `package.json` 依赖未改） | 测试改为断言选择器被忽略、只读写默认连接、无 `unsupported_connection_name`、无命名连接字段；`npm test` 58/58、裁剪幂等、KEEP 校验和与基线 fixture 不变 | T10 验收 |
 
-### 清理结论（T08 + T09 + T10）
+| T11 | 2026-12-18 | `assets/open-connector/schema.sql`（新增）；删除 `assets/open-connector/migrations/*.sql`（24 个）、`src/server/storage/migration-source.{js,d.ts}`、`src/server/storage/saas-project-store.{js,d.ts}`、`src/core/scope.{js,d.ts}` | 移除上游迁移框架与完整旧 schema，改用 5 张表的当前最小 schema（`connections` 按 service 主键、`connection_retirements`、`oauth_client_configs`、`oauth_states`、`custom_mcp`）；无 `connection_name`/scope/saas/trigger 列与 `runs`/`runtime_tokens`/`connection_requests` 等表；无旧数据兼容 | T11 §1–2；T10 后续 schema 清理 |
+| T11 | 2026-12-18 | `src/server/storage/sqlite/runtime-store.js`、`src/server/storage/sqlite/runtime-store.d.ts`、`src/server/storage/node-runtime-database.{js,d.ts}`、`src/server/connector-runtime.{js,d.ts}`、`src/server/connector-build.js`、`src/server/storage/runtime-sql.{js,d.ts}`、`src/server/storage/request-transaction.d.ts`、`src/server/api/cache-policy.js` | 启动时执行 `schema.sql`（替代迁移循环/`runtime_migrations`）；`createConnectorRuntime`/`getConnectorBuildOptions` 改用 `schemaFile`；`runtime-sql` 仅保留 `decodeOAuthClientConfigs`/`readString`/`parseJson`；`cache-policy` 移除 connection-requests/saas 路径；`action-runner` 注释不再提 `runs` 表 | T11 §2；无迁移/旧表 |
+| T11 | 2026-12-18 | `src/server/storage/connection-store.{js,d.ts}`、`src/connection-store.d.ts`、`src/server/storage/connection-retirement.{js,d.ts}`、`src/server/storage/oauth-state-store.{js,d.ts}`、`src/connection-service.js`、`src/connection-service.d.ts`、`src/credential-resolver.js`、`src/credential-resolver.d.ts`、`src/execution-target.d.ts`、`src/server/api/runtime-api.d.ts`、`src/server/api/runtime-api.js`、`src/core/action-policy.d.ts`（由 `core/scope` 改为最小 `ScopeFilter` 类型声明） | 连接存储改为按 `service` 读写（无 `connection_name`/`default` 键/`scope`/saas/trigger SQL）；`CredentialResolver`、OAuth state、retirement fence 同步 service-keyed；移除未用类型；`connection-retirement` 仅按 service | T11 §2；T10 单连接存储收敛 |
+| T11 | 2026-12-18 | 无（仓库测试/文档/脚本；`scripts/measure-runtime.mjs` 改用 `schemaFile`；`scripts/baseline.mjs` 保持上游原生迁移作为对照） | 测试断言 `sqlite_master` 恰为 5 张表且无 `runs`；`npm test` 58/58、网络测试 58/58、裁剪幂等、KEEP 校验和与基线 fixture 不变 | T11 验收 |
+
+### 清理结论（T08 + T09 + T10 + T11）
 
 **已删除（T08）**（96 个未引用模块，192 个 `.js`/`.d.ts`；另 15 个 PostgreSQL 迁移）：
 
@@ -199,12 +204,14 @@ node scripts/measure-runtime.mjs     # 复测体积、依赖与启动数据
 
 **已删除（T10）**（2 个文件）：`src/server/storage/connection-request-store.{js,d.ts}`（OAuth 连接请求流与多连接选择已移除）；新增 `request-transaction.d.ts` 承载保留 store 的请求事务类型。
 
-**保留且不加载的目标外/兼容模块**（T09 清理后导入图核对剩 13 个不被最小运行时到达）：
+**已删除（T11）**：`assets/open-connector/migrations/*.sql`（24 个）、`src/server/storage/migration-source.{js,d.ts}`、`src/server/storage/saas-project-store.{js,d.ts}`、`src/core/scope.{js,d.ts}`；新增 `assets/open-connector/schema.sql`。
 
-- 类型存根与类型模块：`src/core/types.js`、`src/catalog-localization/types.js`、`src/connection-store.js`、`src/server/storage/runtime-database.js`、`src/triggers/common/{types,configOptions,proxy}.js`、`src/triggers/metadata.js`、`src/triggers/sources/{configuration,definition}.js`、`src/core/{scope,provider-error-codes}.js`、`src/triggers/common/poll.js`。原因：保留模块的 `.d.ts`（ConnectionService、ExecutionTarget、RuntimeApi、OAuth flow、GitHub trigger 定义与时间线/连接请求类型）引用其类型；运行时入口不加载这些模块，也不暴露对应路由/工具/能力。
+**保留且不加载的目标外/兼容模块**（T11 清理后导入图核对剩 12 个不被最小运行时到达）：
+
+- 类型存根与类型模块：`src/core/types.js`、`src/catalog-localization/types.js`、`src/connection-store.js`、`src/server/storage/runtime-database.js`、`src/triggers/common/{types,configOptions,proxy}.js`、`src/triggers/metadata.js`、`src/triggers/sources/{configuration,definition}.js`、`src/core/provider-error-codes.js`、`src/triggers/common/poll.js`。原因：保留模块的 `.d.ts`（ConnectionService、ExecutionTarget、RuntimeApi、OAuth flow、GitHub trigger 定义与时间线类型）引用其类型；运行时入口不加载这些模块，也不暴露对应路由/工具/能力。
 - KEEP Provider 依赖：`src/triggers/common/{encoding,integration,json}.js` 与 `src/triggers/signature.js` 被 GitHub Provider 的 trigger 定义引用，必须保留（无对应触发器路由/能力暴露）。
-- 数据库迁移与 store：SQLite 完整迁移（含 `runs`、`runtime_tokens` 等表）保留，`runs` 表保持 0 行；`sqlite/runtime-store.js` 只保留 `SqliteRuntimeDatabase`（构造 connections、oauth client config/state、custom MCP 四个 store）与 `SqliteOAuthClientConfigStore`；T09 已删除无调用方 store 类；T10 移除 connection-request store。
+- 数据库 schema 与 store（T11）：无迁移框架/历史表；启动时执行 `schema.sql` 创建 5 张表（`connections` 按 service 主键、`connection_retirements`、`oauth_client_configs`、`oauth_states`、`custom_mcp`）；`sqlite/runtime-store.js` 只保留 `SqliteRuntimeDatabase`（构造 connections、oauth client config/state、custom MCP 四个 store）与 `SqliteOAuthClientConfigStore`；`connections` 无 `connection_name`/`scope`/saas/trigger 列；旧数据目录不兼容，重置数据目录即可重建。
 - 其他目标核心依赖：`src/providers/{mcp-client,mcp-tools,provider-credentials,provider-executors,provider-loader,provider-proxy,provider-runtime}.js`、`src/core/guarded-fetch.js` 等；`src/catalog-localization/zh-CN/**`（26KB，52 个文件）为上游静态本地化数据，保留以支持 `locale=zh-CN` 的 Provider 字段与分类本地化。
 
-T08 未改写任何 KEEP Provider 文件（校验和不变）、未改变 Provider 执行路径，也未删除最小运行时仍引用的目标模块。T09 同样未改写 KEEP Provider 文件（校验和不变）、未改变 Provider 执行路径；删除与修改均经导入图核对，测试、裁剪幂等与基线 fixture 均通过。T10 同样未改写 KEEP Provider 文件或改变 Provider 执行路径；连接存储 schema 保留，运行时只读写默认连接（内部固定键 `default`），历史非默认行被忽略。
+T08 未改写任何 KEEP Provider 文件（校验和不变）、未改变 Provider 执行路径，也未删除最小运行时仍引用的目标模块。T09 同样未改写 KEEP Provider 文件（校验和不变）、未改变 Provider 执行路径；删除与修改均经导入图核对，测试、裁剪幂等与基线 fixture 均通过。T10 同样未改写 KEEP Provider 文件或改变 Provider 执行路径；T10 期间连接存储暂保留上游 schema（`default` 键），T11 已改为 service 主键的最小当前 schema，无迁移框架、历史表与多连接列；旧数据目录不支持（重置数据目录）。
 

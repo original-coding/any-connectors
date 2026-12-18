@@ -115,7 +115,7 @@
 
 - 全量自动化测试；真实 MCP 客户端端到端；与 T1 基线对照 diff；范围与边界核对；无头 UI 检查；Provider 包回归；体积/依赖记录。
 - 基线复现：`scripts/baseline.mjs` 在解出的原生包目录内安装/复用完整上游依赖（首次联网），fixture 保持可复现。
-- vendor 清理：按 T3 清理清单删除未引用目标外模块与可选 PostgreSQL 后端，保留 KEEP Provider、依赖的公共模块、SQLite 迁移与最小运行时实际构造的 store 类/类型声明；T09 按独立复核结果继续清理无调用方 store/类型模块并收敛 README；更新 `vendor/open-connector/UPSTREAM.md` 与体积/依赖记录。
+- vendor 清理：按 T3 清理清单删除未引用目标外模块与可选 PostgreSQL 后端，保留 KEEP Provider、依赖的公共模块与最小运行时实际构造的 store 类/类型声明；T09–T11 继续清理无调用方 store/类型模块、命名连接分支与上游迁移/旧 schema，改为当前最小 `schema.sql`（5 张表），并收敛 README；更新 `vendor/open-connector/UPSTREAM.md` 与体积/依赖记录。
 - 文档同步：`README.md`、`AGENTS.md`、`docs/README.md`、`docs/functional-design.md`、`docs/technical-design.md`、`docs/implementation-plan.md`、`docs/runbook.md`、`docs/connector-packages.md`、`docs/acceptance-env.md`、`docs/reference/*`、`docs/core-chain-checklist.md`；保持目标导向风格。
 - 交付前收敛仓库：只保留当前目标实现、依赖、测试与文档；检查 `git diff`；独立复核（可用 code-review 技能）。
 - 验收记录：新增 `docs/acceptance-record.md`（环境、命令、结果、证据、基线对照、范围核对、体积/依赖与人工验证项）；不写凭据与请求/响应正文；引用 `docs/core-chain-checklist.md`、`UPSTREAM.md`、UI 截图。
@@ -137,7 +137,7 @@
 ## 5. 实施注意事项
 
 - **Node 版本**：满足 OpenConnector 要求 `^22.23.4 || ^24.22.1 || >=26.12.1`（实测 24.22.1）；开工前确认可用版本。
-- **数据**：本地旧数据默认不迁移；切换后重置开发/验收数据目录。
+- **数据**：使用当前最小 schema（5 张表）；不提供旧数据兼容；切换/升级后重置开发/验收数据目录。
 - **运行时来源**：固定 OpenConnector 1.12.1；Provider 文件不改写；vendored 修改保持可追踪、可重放。
 - **人工验证项**：真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9；自动化用假服务，真实环境具备时验证并记录。
 - **许可证**：保留上游 LICENSE/NOTICE；本地自用，不提供托管服务。

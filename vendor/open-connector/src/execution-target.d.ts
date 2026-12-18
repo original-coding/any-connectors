@@ -1,32 +1,19 @@
-import type { ConnectionService, ConnectionSummary, ManagedConnectionSummary } from "./connection-service.ts";
-import type { SaasConnectionReference } from "./connection-store.ts";
+import type { ConnectionService, ConnectionSummary } from "./connection-service.ts";
 import type { ActionPolicySnapshot } from "./core/action-policy.ts";
 import type { ExecutionContext } from "./core/types.ts";
 export type ExecutionTarget = {
     kind: "local";
     summary?: ConnectionSummary;
     getCredential: ExecutionContext["getCredential"];
-} | {
-    kind: "saas";
-    summary: ManagedConnectionSummary;
-    reference: SaasConnectionReference;
 };
 interface ResolveExecutionTargetInput {
     connections: Pick<ConnectionService, "getConnectionSummary" | "resolveConnection">;
     service: string;
-    operation: "action" | "proxy" | "trigger";
+    operation: "action";
     actionId?: string;
     policy?: ActionPolicySnapshot;
     signal?: AbortSignal;
 }
 /** Authorize before credential refresh and recheck the resolved identity before dispatch. */
-export declare function resolveExecutionTarget(input: ResolveExecutionTargetInput & {
-    operation: "trigger";
-}): Promise<Extract<ExecutionTarget, {
-    kind: "local";
-}>>;
-export declare function resolveExecutionTarget(input: ResolveExecutionTargetInput & {
-    operation: "proxy";
-}): Promise<ExecutionTarget>;
 export declare function resolveExecutionTarget(input: ResolveExecutionTargetInput): Promise<ExecutionTarget>;
 export {};

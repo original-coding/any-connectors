@@ -1,7 +1,6 @@
 import type { RuntimeLogger } from "../../../core/types.ts";
 import type { IOAuthClientConfigStore, OAuthClientConfig } from "../../../oauth/oauth-client-config-service.ts";
 import type { ISecretCodec } from "../../secrets/secret-codec-core.ts";
-import type { MigrationSource } from "../migration-source.ts";
 import { DatabaseSync } from "node:sqlite";
 import { SqlConnectionStore } from "../connection-store.ts";
 import { CustomMcpStore } from "../custom-mcp-store.ts";
@@ -9,7 +8,7 @@ import { SqlOAuthStateStore } from "../oauth-state-store.ts";
 interface SqliteRuntimeDatabaseOptions {
     logger?: RuntimeLogger;
     secretCodec?: ISecretCodec;
-    migrations?: MigrationSource;
+    schemaFile?: string;
 }
 /**
  * Shared SQLite connection for local runtime state.

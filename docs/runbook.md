@@ -49,7 +49,7 @@ ANY_CONNECTORS_PORT=4410 ANY_CONNECTORS_DATA_DIR=data/dev npm run token
 <dataDir>/
   settings.json      # 单一运行时 Token 与设置（0600）
   master.key         # 本地加密主密钥（0600）
-  runtime/           # SQLite 运行时数据（connect.sqlite）与迁移
+  runtime/           # SQLite 运行时数据（connect.sqlite；当前最小 schema 启动时自动创建）
   packages/          # 已安装 Provider 包
   logs/              # 最小脱敏运行日志
 ```
@@ -59,7 +59,7 @@ ANY_CONNECTORS_PORT=4410 ANY_CONNECTORS_DATA_DIR=data/dev npm run token
 - 服务只监听回环。Provider 网络默认允许内网；如需关闭，设置 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 并重启。回环/链路本地/云元数据地址始终被 OpenConnector 拒绝；`127.0.0.1`、`localhost` 与解析到回环的域名不可用。本机服务请使用局域网 IP，或解析到局域网 IP 的自定义域名。
 - 数据备份：停止服务后复制整个数据目录；恢复：还原数据目录后启动。重置：停止服务后删除数据目录，重新启动会生成新的 Token 与主密钥；控制台「设置」也提供备份/恢复/重置入口。
 - Token 轮换：控制台「Agent 接入」或「设置」页，或 `POST /api/agent/token/rotate`；旧 Token 立即失效；轮换后以 `settings.json` 为准，重启不会回退。设置页渲染只显示遮蔽值、不请求完整 Token；点击复制时才按需读取并写入剪贴板，页面不展开完整 Token；完整 Token 可在 Agent 接入页（默认 password 输入）与 MCP 配置片段中查看。
-- 数据库仅 SQLite（`runtime/connect.sqlite`）；不含 PostgreSQL 可选后端。`runs` 等历史表保留在 schema 中但不写入（0 行），无执行审计能力。
+- 数据库仅 SQLite（`runtime/connect.sqlite`），启动时按 `vendor/open-connector/assets/open-connector/schema.sql` 创建当前最小 schema（`connections`、`connection_retirements`、`oauth_client_configs`、`oauth_states`、`custom_mcp` 五张表）；不含迁移框架、`runs` 等历史表、PostgreSQL 可选后端或旧数据兼容。旧数据目录不支持，删除 `runtime/` 或重置数据目录即可重建。
 
 ## 4. Provider 包与人工分发
 

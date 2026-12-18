@@ -191,7 +191,16 @@ async function startRuntime(options = {}) {
   const runsCount = () => {
     const database = new DatabaseSync(`${dataDir}/connect.sqlite`, { readOnly: true });
     try {
-      return database.prepare("select count(*) as count from runs").get().count;
+      const hasRuns = database.prepare("select 1 from sqlite_master where type = 'table' and name = 'runs'").get();
+      return hasRuns ? database.prepare("select count(*) as count from runs").get().count : 0;
+    } finally {
+      database.close();
+    }
+  };
+  const schemaTables = () => {
+    const database = new DatabaseSync(`${dataDir}/connect.sqlite`, { readOnly: true });
+    try {
+      return database.prepare("select name from sqlite_master where type = 'table' order by name").all().map((row) => row.name);
     } finally {
       database.close();
     }
@@ -200,7 +209,7 @@ async function startRuntime(options = {}) {
     await runtime.close();
     await rm(dataDir, { recursive: true, force: true });
   };
-  return { runtime, dataDir, request, json, mcpRaw, callTool, runsCount, cleanup };
+  return { runtime, dataDir, request, json, mcpRaw, callTool, runsCount, schemaTables, cleanup };
 }
 
 async function fakeMcpServer() {
@@ -442,7 +451,8 @@ test("MCP：恰 4 工具，指南含完整 schema，执行无审计/多连接元
     assertNoAuditMetadata(unconnected.structuredContent, "execute_action 未连接失败");
     assert.equal("connection" in unconnected.structuredContent, false);
 
-    assert.equal(ctx.runsCount(), 0, "执行后 runs 表应为 0 行");
+    assert.equal(ctx.runsCount(), 0, "执行后不应存在 runs 审计表/记录");
+    assert.deepEqual(ctx.schemaTables(), ["connection_retirements", "connections", "custom_mcp", "oauth_client_configs", "oauth_states"], "数据库只包含单连接运行时的最小 schema");
   } finally {
     await ctx.cleanup();
   }

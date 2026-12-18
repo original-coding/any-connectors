@@ -6,4 +6,4 @@ export async function createNodeRuntimeDatabase(options) {
     return new SqliteRuntimeDatabase(options.path, options);
 }
 /** What `migrate` entry points print without OOMOL_CONNECT_DATABASE_URL: SQLite has no explicit migrate step. */
-export const sqliteMigrationsNotice = "SQLite migrations are applied automatically when the local runtime database opens.";
+export const sqliteSchemaNotice = "The local SQLite schema is created automatically when the runtime database opens.";

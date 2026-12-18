@@ -44,7 +44,7 @@ export async function getConnectorBuildOptions(options = {}) {
         if (!services.length)
             await writeFile(join(apps, "empty"), "");
         await writeFile(join(assets, "catalog", catalogIndexFileName), JSON.stringify(createCatalogIndex(sources)));
-        await cp(join(sourceAssets, "migrations"), join(assets, "migrations"), { recursive: true });
+        await cp(join(sourceAssets, "schema.sql"), join(assets, "schema.sql"));
         const contents = `export const executorModules = {\n${services
             .map((service) => `${JSON.stringify(service)}: () => import(${JSON.stringify(`./${service}/executors${extension}`)}),`)
             .join("\n")}\n};`;

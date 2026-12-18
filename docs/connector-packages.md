@@ -79,7 +79,7 @@ export const provider = {
 - 凭据校验器（`credentialValidators.customCredential` 等）用于保存前测试；没有校验器时 OpenConnector 仍保存连接，控制面显示“未验证”。`connector.json` 的 `credentialValidation` 是控制台“已校验/未验证”的唯一依据（显式 `true` 才显示已校验；未声明即未验证），且应与 Provider 实际提供的校验器一致；setup 不暴露 `testAction`。
 - 安装器在替换现有包之前验证入口可加载、导出形状与 `definition.service`；`load()` 返回的执行器与校验器由 runtime 在注册后按需加载。
 - 自定义 Provider 包保持 OpenConnector provider-facing API 不变；该 API 由 vendored runtime 的 `@oomol-lab/open-connector/provider` 导出提供；接入适配放在入口（薄包装）与控制面。
-- 构建/目录资产 API：`getConnectorAssetDirectory()` 返回 `vendor/open-connector/assets/open-connector/`；`getConnectorBuildOptions({ providers })` 按选定 Provider 生成 `catalog/apps`、`apps-index.json` 与迁移目录，供 runtime 启动使用。
+- 构建/目录资产 API：`getConnectorAssetDirectory()` 返回 `vendor/open-connector/assets/open-connector/`；`getConnectorBuildOptions({ providers })` 按选定 Provider 生成 `catalog/apps`、`apps-index.json` 与 `schema.sql`，供 runtime 启动使用。
 
 ## 4. 禅道 Provider 包
 
@@ -94,7 +94,7 @@ export const provider = {
 - 运行时直接依赖固定为 3 个：`@oomol-lab/open-connector`（`file:vendor/open-connector`）、`fflate`（zip 安装/备份导入）、`qrcode-svg`（本地生成扫码二维码）；Provider 包与人工分发不新增运行时依赖。
 - vendored runtime 的 `package.json` 声明 11 个直接依赖（目标运行时与 Provider 实际使用；PostgreSQL 可选后端与 `pg` 已移除）；运行时按选定 Provider 裁剪，不加载全量 Provider 目录；目标外路由/能力模块已清理（见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 的 T08/T09 清理结论）。
 - 实测记录（Node v24.22.1，2026-12-18，`node scripts/measure-runtime.mjs` 可复测；完整数据见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [OpenConnector 参考](reference/openconnector.md)）：
-  - `vendor/open-connector/`：1,713,940 bytes（1.63 MiB，含 `UPSTREAM.md`）、350 个文件（157 个 `.js`、158 个 `.d.ts`、29 个资产文件、6 个 JSON）；KEEP Provider 源码 40 个、catalog 4 个、SQLite 迁移 24 个；完整上游 1.12.1 解包 175M、9,949 个文件。
+  - `vendor/open-connector/`：1,674,173 bytes（1.60 MiB，含 `UPSTREAM.md`）、322 个文件（154 个 `.js`、156 个 `.d.ts`、6 个资产文件与 6 个 JSON）；KEEP Provider 源码 40 个、catalog 4 个、`schema.sql` 1 个；完整上游 1.12.1 解包 175M、9,949 个文件。
   - `packages/`：18,223 bytes（0.02 MiB）、7 个文件（5 个包装清单 + 禅道入口/Provider）。
   - 安装后 `node_modules`：92 个包、29,639,067 bytes（28.3 MiB，含传递依赖）、`du -sh` 40M。
   - 默认 4 个内置 Provider 启动：约 17ms、RSS 约 78.3 → 84.4 → 91.0MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。

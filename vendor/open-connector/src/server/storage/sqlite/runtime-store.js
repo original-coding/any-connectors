@@ -1,17 +1,18 @@
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 import { PlainTextSecretCodec } from "../../secrets/secret-codec-core.js";
 import { SqlConnectionStore } from "../connection-store.js";
 import { CustomMcpStore } from "../custom-mcp-store.js";
-import { defaultMigrationSource } from "../migration-source.js";
 import { SqlOAuthStateStore } from "../oauth-state-store.js";
 import { decodeOAuthClientConfigs, parseJson, readString } from "../runtime-sql.js";
 /**
  * Shared SQLite connection for local runtime state.
  *
- * The minimal runtime only instantiates the stores its composition uses
- * (connections, OAuth client configs and state, connection requests and custom
- * MCP). Migrations still create the full schema so existing data directories
- * remain compatible; `runs` and other removed-capability tables stay empty.
+ * The minimal runtime creates its own current schema (connections keyed by
+ * service, OAuth client configs and state, connection retirement fence, custom
+ * MCP services). Existing data directories from older schemas are not migrated;
+ * reset the data directory instead.
  */
 export class SqliteRuntimeDatabase {
     customMcpStore;
@@ -23,7 +24,7 @@ export class SqliteRuntimeDatabase {
     constructor(filename, options = {}) {
         this.database = new DatabaseSync(filename);
         this.secretCodec = options.secretCodec ?? new PlainTextSecretCodec();
-        this.initialize(options.migrations ?? defaultMigrationSource, options.logger);
+        this.initialize(options.schemaFile ?? defaultSchemaFile, options.logger);
         const transaction = async (statements) => runInTransaction(this.database, () => statements.map(({ sql, values }) => this.database.prepare(sql).all(...values)));
         this.customMcpStore = new CustomMcpStore({
             secretCodec: this.secretCodec,
@@ -37,9 +38,10 @@ export class SqliteRuntimeDatabase {
     close() {
         this.database.close();
     }
-    initialize(migrations, logger) {
+    initialize(schemaFile, logger) {
         this.database.exec("pragma journal_mode = wal;");
-        runSqliteMigrations(this.database, migrations, logger);
+        this.database.exec(readFileSync(schemaFile, "utf8"));
+        logger?.info("sqlite schema ready");
     }
 }
 export class SqliteOAuthClientConfigStore {
@@ -74,49 +76,6 @@ export class SqliteOAuthClientConfigStore {
         return decodeOAuthClientConfigs(rows, this.secretCodec, excludedServices);
     }
 }
-function runSqliteMigrations(database, migrations, logger) {
-    const startedAt = Date.now();
-    database.exec(`
-    create table if not exists runtime_migrations (
-      name text primary key,
-      applied_at text not null
-    );
-  `);
-    const applied = new Set(database
-        .prepare("select name from runtime_migrations")
-        .all()
-        .map((row) => readString(row, "name")));
-    const migrationFiles = migrations.readMigrations("sqlite");
-    let newlyAppliedCount = 0;
-    for (const migration of migrationFiles) {
-        if (applied.has(migration.name)) {
-            continue;
-        }
-        const migrationStartedAt = Date.now();
-        logger?.info({ migration: migration.name }, "sqlite migration started");
-        try {
-            runInTransaction(database, () => {
-                database.exec(migration.sql);
-                database
-                    .prepare("insert into runtime_migrations (name, applied_at) values (?, ?)")
-                    .run(migration.name, new Date().toISOString());
-            });
-        }
-        catch (error) {
-            logger?.error({ migration: migration.name, durationMs: Date.now() - migrationStartedAt, err: error }, "sqlite migration failed");
-            throw error;
-        }
-        applied.add(migration.name);
-        newlyAppliedCount += 1;
-        logger?.info({ migration: migration.name, durationMs: Date.now() - migrationStartedAt }, "sqlite migration completed");
-    }
-    logger?.info({
-        migrationCount: migrationFiles.length,
-        appliedCount: migrationFiles.filter((migration) => applied.has(migration.name)).length,
-        newlyAppliedCount,
-        durationMs: Date.now() - startedAt,
-    }, "sqlite migrations ready");
-}
 function runInTransaction(database, work) {
     database.exec("begin immediate");
     try {
@@ -146,3 +105,4 @@ async function setServiceJson(input) {
     `)
         .run(input.service, await input.secretCodec.encode(JSON.stringify(input.value)), new Date().toISOString());
 }
+const defaultSchemaFile = fileURLToPath(new URL("../../../../assets/open-connector/schema.sql", import.meta.url));
