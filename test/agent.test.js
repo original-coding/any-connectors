@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { installBundled, makeApp, mcpRaw, TOKEN } from "./helpers.js";
+import { createServer } from "node:http";
+import { installBundled, installTestProvider, lanAddress, makeApp, mcpRaw, TOKEN } from "./helpers.js";
 
 const UNAUTHORIZED_MESSAGE = "A valid local bearer token is required.";
 const MCP_ACCEPT = "application/json, text/event-stream";
@@ -75,14 +76,7 @@ const OUT_OF_BOUNDS = [
   ["GET", "/api/auth/session"],
   ["POST", "/api/auth/logout"],
   ["GET", "/api/connection-requests/abc"],
-  // 边缘白名单之外、runtime 本身仍提供或旧自写提供的控制面路由。
-  ["GET", "/api/providers"],
-  ["GET", "/api/providers/github"],
-  ["GET", "/api/connections"],
-  ["GET", "/api/oauth/configs"],
-  ["GET", "/api/custom-mcp"],
-  ["GET", "/api/actions"],
-  ["GET", "/api/actions/search?query=echo"],
+  // 旧自写访问层入口；目标 OpenAPI 列出的控制面路径另行验证可达。
   ["GET", "/v1/openapi.json"],
   ["GET", "/v1/connectors"],
   ["GET", "/v1/actions/echo_probe.echo/guide"],
@@ -273,8 +267,8 @@ test("越界与未知路径：带 Token 404、未授权 401，旧自写接口不
       assert.equal(anonymous.response.status, 401, `${method} ${path} 未授权应 401`);
     }
 
-    // 边缘拒绝的控制面路由返回统一 404 JSON，而不是 runtime 的成功响应。
-    for (const path of ["/api/providers", "/api/connections", "/api/actions/search?query=echo", "/v1/connectors"]) {
+    // 仍被边缘拒绝的控制面/旧自写路由返回统一 404 JSON，而不是 runtime 的成功响应。
+    for (const path of ["/api/runs", "/api/runtime-tokens", "/api/actions/echo_probe.echo/execute", "/v1/connectors"]) {
       const result = await ctx.json(path);
       assert.equal(result.response.status, 404);
       assert.deepEqual(result.data, { error: { code: "not_found", message: "Not found." } });
@@ -562,6 +556,254 @@ test("控制面适配：企业微信机器人 Provider 的官网与接入帮助�
     assert.equal(detail.data.help.docsUrl, "https://developer.work.weixin.qq.com/document/path/91770");
     assert.equal(detail.data.credentialValidation, true);
   } finally {
+    await ctx.cleanup();
+  }
+});
+
+async function fakeMcpServer() {
+  const address = lanAddress();
+  if (!address) return undefined;
+  const server = createServer(async (req, res) => {
+    if (req.method !== "POST") { res.writeHead(405); res.end(); return; }
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    let message;
+    try { message = JSON.parse(raw); } catch { res.writeHead(400); res.end(); return; }
+    if (message.method === "notifications/initialized" || message.method?.startsWith("notifications/")) {
+      res.writeHead(202);
+      res.end();
+      return;
+    }
+    const send = (result) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }));
+    };
+    if (message.method === "initialize") {
+      send({ protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "edge-fake-mcp", version: "1.0.0" } });
+      return;
+    }
+    if (message.method === "tools/list") {
+      send({
+        tools: [{
+          name: "echo",
+          description: "Echo text back for edge tests.",
+          inputSchema: { type: "object", properties: { text: { type: "string" } }, required: ["text"], additionalProperties: false },
+        }],
+      });
+      return;
+    }
+    if (message.method === "tools/call") {
+      send({ content: [{ type: "text", text: `echo:${message.params?.arguments?.text ?? ""}` }], isError: false });
+      return;
+    }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not found" } }));
+  });
+  await new Promise((resolve) => server.listen(0, address, resolve));
+  return {
+    url: `http://${address}:${server.address().port}/mcp`,
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
+}
+
+test("OpenAPI 列出的控制面路径经边缘可达，禁用路径与适配器边界不变", async (t) => {
+  const ctx = await makeApp();
+  const fake = await fakeMcpServer();
+  if (!fake) t.diagnostic("没有可用于假 MCP 服务的非回环 IPv4 地址；跳过 /api/custom-mcp/{service} 参数化路径。");
+  try {
+    await installTestProvider(ctx, "echo");
+    await installTestProvider(ctx, "credential");
+    await installBundled(ctx.app, ctx.request, "github");
+
+    const probed = new Set();
+
+    // /health、/v1/* 与 MCP：OpenAPI 中除控制面外的路径。
+    probed.add("/health");
+    assert.equal((await ctx.request("/health", { token: null })).status, 200);
+    probed.add("/v1/health");
+    assert.equal((await ctx.request("/v1/health")).status, 200);
+    probed.add("/v1/providers");
+    assert.equal((await ctx.request("/v1/providers")).status, 200);
+    probed.add("/v1/providers/{service}/setup");
+    assert.equal((await ctx.request("/v1/providers/echo_probe/setup?locale=zh-CN")).status, 200);
+    probed.add("/v1/actions");
+    assert.equal((await ctx.request("/v1/actions")).status, 200);
+    probed.add("/v1/actions/search");
+    assert.equal((await ctx.request("/v1/actions/search?query=echo&service=echo_probe")).status, 200);
+    probed.add("/v1/actions/{actionId}");
+    const executed = await ctx.json("/v1/actions/echo_probe.echo", { method: "POST", body: { input: { message: "hi" } } });
+    assert.equal(executed.response.status, 200);
+    assert.deepEqual(executed.data.meta, {});
+    assert.equal((await ctx.request("/v1/actions/echo_probe.echo")).status, 200);
+    probed.add("/mcp");
+    assert.equal((await mcpRaw(ctx, "tools/list", {})).status, 200);
+    probed.add("/mcp/tools");
+    assert.equal((await ctx.request("/mcp/tools")).status, 200);
+
+    // /api/providers*、/api/actions*：控制面转发（适配器之外的目标 OpenAPI 路径）。
+    probed.add("/api/providers");
+    const providers = await ctx.json("/api/providers?locale=zh-CN");
+    assert.equal(providers.response.status, 200);
+    assert.ok(providers.data.some((provider) => provider.service === "echo_probe"));
+    probed.add("/api/providers/{service}");
+    const providerDetail = await ctx.json("/api/providers/echo_probe?locale=zh-CN");
+    assert.equal(providerDetail.response.status, 200);
+    assert.equal(providerDetail.data.service, "echo_probe");
+    probed.add("/api/actions");
+    const actions = await ctx.json("/api/actions");
+    assert.equal(actions.response.status, 200);
+    assert.ok(Array.isArray(actions.data) && actions.data.some((action) => action.id === "echo_probe.echo"));
+    probed.add("/api/actions/search");
+    const consoleSearch = await ctx.json("/api/actions/search?query=echo&service=echo_probe");
+    assert.equal(consoleSearch.response.status, 200);
+    assert.equal(consoleSearch.data[0].id, "echo_probe.echo");
+    probed.add("/api/actions/{actionId}");
+    assert.equal((await ctx.json("/api/actions/echo_probe.echo")).response.status, 200);
+    probed.add("/api/actions/{actionId}/agent.md");
+    const consoleGuide = await ctx.request("/api/actions/echo_probe.echo/agent.md");
+    assert.equal(consoleGuide.status, 200);
+    assert.match(consoleGuide.headers.get("content-type") ?? "", /text\/markdown/);
+
+    // /api/connections*：默认连接可查询、保存、删除。
+    probed.add("/api/connections");
+    const connections = await ctx.json("/api/connections");
+    assert.equal(connections.response.status, 200);
+    assert.ok(Array.isArray(connections.data));
+    assert.equal(connections.data.every((entry) => entry.connectionName === "default"), true);
+    probed.add("/api/connections/{service}");
+    const connectionSecret = "edge-control-plane-secret";
+    const saved = await ctx.json("/api/connections/probe_cred", {
+      method: "PUT", body: { authType: "api_key", values: { apiKey: connectionSecret } },
+    });
+    assert.equal(saved.response.status, 200, JSON.stringify(saved.data));
+    assert.equal(saved.data.configured, true);
+    assert.equal(JSON.stringify(saved.data).includes(connectionSecret), false);
+    assert.equal((await ctx.json("/api/connections")).data.some((entry) => entry.service === "probe_cred"), true);
+    const removed = await ctx.json("/api/connections/probe_cred", { method: "DELETE", body: { revoke: false } });
+    assert.equal(removed.response.status, 200, JSON.stringify(removed.data));
+    assert.equal((await ctx.json("/api/connections")).data.some((entry) => entry.service === "probe_cred" && entry.configured), false);
+
+    // /api/oauth/*：配置列表、保存/删除与授权发起。
+    probed.add("/api/oauth/configs");
+    assert.equal((await ctx.json("/api/oauth/configs")).response.status, 200);
+    probed.add("/api/oauth/configs/{service}");
+    const oauthSecret = "edge-oauth-client-secret";
+    const config = await ctx.json("/api/oauth/configs/github", {
+      method: "PUT", body: { clientId: "edge-oauth-client", clientSecret: oauthSecret },
+    });
+    assert.equal(config.response.status, 200, JSON.stringify(config.data));
+    assert.equal(config.data.configured, true);
+    assert.equal(JSON.stringify(config.data).includes(oauthSecret), false);
+    const configs = await ctx.json("/api/oauth/configs");
+    assert.equal(configs.response.status, 200);
+    assert.equal(configs.data.some((entry) => entry.service === "github"), true);
+    probed.add("/api/oauth/authorizations");
+    const authorization = await ctx.json("/api/oauth/authorizations", { method: "POST", body: { service: "github" } });
+    assert.equal(authorization.response.status, 200, JSON.stringify(authorization.data));
+    assert.match(authorization.data.authorizationUrl, /^https:\/\/github\.com\/login\/oauth\/authorize/);
+    assert.equal(JSON.stringify(authorization.data).includes(oauthSecret), false);
+    const configRemoved = await ctx.json("/api/oauth/configs/github", { method: "DELETE" });
+    assert.equal(configRemoved.response.status, 200, JSON.stringify(configRemoved.data));
+
+    // /api/custom-mcp*：列表、新增、详情/更新/同步/删除。
+    probed.add("/api/custom-mcp");
+    assert.equal((await ctx.json("/api/custom-mcp")).response.status, 200);
+    if (fake) {
+      const created = await ctx.json("/api/custom-mcp", {
+        method: "POST",
+        body: {
+          displayName: "Edge MCP",
+          service: "edge_mcp",
+          endpoint: fake.url,
+          transport: "streamable_http",
+          auth: { type: "none" },
+        },
+      });
+      assert.equal(created.response.status, 201, JSON.stringify(created.data));
+      assert.equal(created.data.service, "edge_mcp");
+      assert.deepEqual(created.data.actions.map((action) => action.name), ["echo"]);
+      probed.add("/api/custom-mcp/{service}");
+      const mcpDetail = await ctx.json("/api/custom-mcp/edge_mcp");
+      assert.equal(mcpDetail.response.status, 200);
+      assert.equal(mcpDetail.data.service, "edge_mcp");
+      const patched = await ctx.json("/api/custom-mcp/edge_mcp", {
+        method: "PATCH", body: { displayName: "Edge MCP Updated", enabled: true },
+      });
+      assert.equal(patched.response.status, 200, JSON.stringify(patched.data));
+      assert.equal(patched.data.displayName, "Edge MCP Updated");
+      probed.add("/api/custom-mcp/{service}/sync");
+      const synced = await ctx.json("/api/custom-mcp/edge_mcp/sync", { method: "POST", body: {} });
+      assert.equal(synced.response.status, 200, JSON.stringify(synced.data));
+      assert.equal(synced.data.actions.some((action) => action.name === "echo"), true);
+      const deleted = await ctx.json("/api/custom-mcp/edge_mcp", { method: "DELETE" });
+      assert.equal(deleted.response.status, 200, JSON.stringify(deleted.data));
+      assert.deepEqual(deleted.data, { deleted: true });
+    } else {
+      // 无 LAN 假服务时仍验证路由已转发（非法输入由 runtime 拒绝为 400，而不是边缘 404）。
+      const invalidCreate = await ctx.json("/api/custom-mcp", { method: "POST", body: {} });
+      assert.equal(invalidCreate.response.status, 400);
+    }
+
+    // 适配器不受影响：/api/status、/api/connectors*、/api/packages* 仍由边缘处理。
+    assert.equal((await ctx.json("/api/status")).response.status, 200);
+    assert.equal((await ctx.json("/api/connectors")).response.status, 200);
+    assert.equal((await ctx.json("/api/connectors/echo_probe")).response.status, 200);
+    assert.equal((await ctx.json("/api/packages")).response.status, 200);
+
+    // 未授权仍 401，且与新转发路径一致；鉴权形状与 native 相同。
+    for (const path of [
+      "/api/providers",
+      "/api/providers/echo_probe",
+      "/api/actions",
+      "/api/actions/search?query=echo",
+      "/api/connections",
+      "/api/oauth/configs",
+      "/api/custom-mcp",
+    ]) {
+      const anonymous = await ctx.json(path, { token: null });
+      assert.equal(anonymous.response.status, 401, `${path} 未授权应 401`);
+      assert.deepEqual(anonymous.data, {
+        error: { code: "unauthorized", message: "A valid local bearer token is required." },
+      });
+      assert.match(anonymous.response.headers.get("www-authenticate") ?? "", /Bearer/);
+    }
+    for (const [method, path] of [
+      ["PUT", "/api/connections/probe_cred"],
+      ["POST", "/api/oauth/authorizations"],
+      ["POST", "/api/custom-mcp"],
+    ]) {
+      const anonymous = await ctx.json(path, { method, token: null, body: {} });
+      assert.equal(anonymous.response.status, 401, `${method} ${path} 未授权应 401`);
+    }
+
+    // 未列入 OpenAPI 的控制面路径仍 404（禁用能力）与 404（方法不符）。
+    for (const path of [
+      "/api/runs",
+      "/api/runtime-tokens",
+      "/api/runtime-policy",
+      "/api/scopes/tenant",
+      "/api/files",
+      "/api/trigger-subscriptions",
+      "/api/oauth-clients",
+      "/api/marketplace",
+      "/api/provider-preferences",
+      "/api/actions/echo_probe.echo/execute",
+      "/api/nope",
+    ]) {
+      const denied = await ctx.json(path);
+      assert.equal(denied.response.status, 404, `${path} 仍应 404`);
+    }
+    assert.equal((await ctx.json("/api/providers", { method: "POST", body: {} })).response.status, 404);
+    assert.equal((await ctx.json("/api/connections", { method: "POST", body: {} })).response.status, 404);
+    assert.equal((await ctx.json("/api/oauth/authorizations")).response.status, 404);
+    assert.equal((await ctx.json("/api/custom-mcp/unknown/sync")).response.status, 404);
+
+    // OpenAPI 23 条路径均已实际探测且均不为 404（无 LAN 时跳过自定义 MCP 参数化路径）。
+    const expectedProbed = ALLOWED_OPENAPI_PATHS.filter((path) => fake
+      || (path !== "/api/custom-mcp/{service}" && path !== "/api/custom-mcp/{service}/sync"));
+    assert.deepEqual([...probed].sort(), [...expectedProbed].sort());
+  } finally {
+    await fake?.close();
     await ctx.cleanup();
   }
 });

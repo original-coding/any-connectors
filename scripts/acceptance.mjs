@@ -80,7 +80,7 @@ try {
   if (openapiPaths.length !== 23 || !openapiPaths.includes("/mcp") || JSON.stringify(document).includes("list_connections")) {
     throw new Error("OpenAPI 裁剪结果不符合目标 23 条路径。");
   }
-  for (const path of ["/api/status", "/v1/health", "/mcp/tools"]) {
+  for (const path of ["/api/status", "/api/providers", "/api/actions/search?query=item", "/v1/health", "/mcp/tools"]) {
     const unauthorized = await fetch(`http://127.0.0.1:${port}${path}`);
     if (unauthorized.status !== 401) throw new Error(`未授权访问 ${path} 没有被拒绝。`);
   }
@@ -99,6 +99,22 @@ try {
   const search = await (await call("/v1/actions/search?query=item&limit=2")).json();
   if (search.data?.length !== 2 || !search.data.every((action) => action.id.startsWith("hackernews.") && action.inputSchema)) {
     throw new Error("Agent 动作搜索失败或缺少原生 HTTP schema。");
+  }
+  // OpenAPI 列出的控制面路径在边缘鉴权后可达（不是 404）。
+  for (const path of [
+    "/api/providers",
+    "/api/providers/hackernews",
+    "/api/actions",
+    "/api/actions/search?query=item",
+    "/api/actions/hackernews.get_item",
+    "/api/actions/hackernews.get_item/agent.md",
+    "/api/connections",
+    "/api/oauth/configs",
+    "/api/custom-mcp",
+  ]) {
+    const response = await fetch(`http://127.0.0.1:${port}${path}`, { headers: { authorization: `Bearer ${token}` } });
+    if (response.status === 404) throw new Error(`OpenAPI 控制面路径 ${path} 不可达。`);
+    if (!response.ok) throw new Error(`OpenAPI 控制面路径 ${path} 返回 ${response.status}。`);
   }
 
   const toolsPreview = await (await call("/mcp/tools")).json();
@@ -124,7 +140,7 @@ try {
   }
   const runs = await fetch(`http://127.0.0.1:${port}/api/runs`, { headers: { authorization: `Bearer ${token}` } });
   if (runs.status !== 404) throw new Error("审计 runs 路由未被边缘拒绝。");
-  console.log("独立验收环境通过：健康检查、公开发现文档、管理/Agent 鉴权、Provider 包、/v1 搜索、MCP 4 工具与 list_apps/search_actions。");
+  console.log("独立验收环境通过：健康检查、公开发现文档、管理/Agent 鉴权、Provider 包、/v1 搜索、OpenAPI 控制面路径、MCP 4 工具与 list_apps/search_actions。");
 } catch (error) {
   failed = true;
   console.error(error.message);

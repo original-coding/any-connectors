@@ -76,6 +76,26 @@ function isAllowedV1Path(pathname) {
   return false;
 }
 
+/**
+ * Target runtime control-plane routes listed by the trimmed OpenAPI document.
+ * They are forwarded after edge authentication so `/openapi.json` matches what
+ * the edge actually exposes; every other `/api/*` route stays 404.
+ */
+function isForwardableControlPlanePath(method, pathname) {
+  if (pathname === "/api/actions" || pathname === "/api/actions/search") return method === "GET";
+  if (pathname === "/api/providers") return method === "GET";
+  if (/^\/api\/providers\/[^/]+$/.test(pathname)) return method === "GET";
+  if (pathname === "/api/connections") return method === "GET";
+  if (/^\/api\/connections\/[^/]+$/.test(pathname)) return method === "PUT" || method === "DELETE";
+  if (pathname === "/api/oauth/configs") return method === "GET" || method === "PUT" || method === "DELETE";
+  if (/^\/api\/oauth\/configs\/[^/]+$/.test(pathname)) return method === "GET" || method === "PUT" || method === "DELETE";
+  if (pathname === "/api/oauth/authorizations") return method === "POST";
+  if (pathname === "/api/custom-mcp") return method === "GET" || method === "POST";
+  if (/^\/api\/custom-mcp\/[^/]+\/sync$/.test(pathname)) return method === "POST";
+  if (/^\/api\/custom-mcp\/[^/]+$/.test(pathname)) return method === "GET" || method === "PATCH" || method === "DELETE";
+  return false;
+}
+
 export class App {
   constructor(config, { logger } = {}) {
     this.config = config;
@@ -220,6 +240,10 @@ export class App {
       const scan = /^scan\/([^/]+)$/.exec(rest);
       if (method === "GET" && scan && service === "wecom_bot") return json(await this.wecomScan.poll(decodePathSegment(scan[1]) ?? ""));
     }
+
+    // Runtime control-plane routes listed by the trimmed OpenAPI document (providers,
+    // actions collection/search, connections, OAuth configs/authorizations, custom MCP).
+    if (isForwardableControlPlanePath(method, pathname)) return this.forward(request);
 
     // Action detail and guide: forwarded to the runtime (guide markdown is shared with MCP get_action_guide).
     const actionGuide = /^\/api\/actions\/([^/]+)\/agent\.md$/.exec(pathname);
