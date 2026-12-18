@@ -4,7 +4,7 @@
 
 ## 1. 前置条件
 
-- Node.js `^22.23.4 || ^24.22.1 || >=26.12.1`；本仓库实测 24.22.1（`/home/lightning/work/any-connectors/.tools/node24/bin/node`，使用前 `export PATH=...:$PATH`）。
+- Node.js `^22.23.4 || ^24.22.1 || >=26.12.1`；本仓库实测 24.22.1（如使用仓库 `.tools/node24`，先 `export PATH="$PWD/.tools/node24/bin:$PATH"`，或使用 nvm/系统 Node 24）。
 - npm 可访问 registry（安装依赖、首次运行原生基线脚本时需要；已安装/缓存后可离线）。
 - 浏览器使用现代 Chrome/Firefox；控制台不依赖 CDN 或前端构建链。
 
@@ -58,7 +58,7 @@ ANY_CONNECTORS_PORT=4410 ANY_CONNECTORS_DATA_DIR=data/dev npm run token
 - 日志只记录事件、服务/动作、错误码与脱敏字段；不记录请求/响应正文、凭据或 runs。
 - 服务只监听回环。Provider 网络默认允许内网；如需关闭，设置 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 并重启。回环/链路本地/云元数据地址始终被 OpenConnector 拒绝；`127.0.0.1`、`localhost` 与解析到回环的域名不可用。本机服务请使用局域网 IP，或解析到局域网 IP 的自定义域名。
 - 数据备份：停止服务后复制整个数据目录；恢复：还原数据目录后启动。重置：停止服务后删除数据目录，重新启动会生成新的 Token 与主密钥；控制台「设置」也提供备份/恢复/重置入口。
-- Token 轮换：控制台「Agent 接入」或「设置」页，或 `POST /api/agent/token/rotate`；旧 Token 立即失效；轮换后以 `settings.json` 为准，重启不会回退。
+- Token 轮换：控制台「Agent 接入」或「设置」页，或 `POST /api/agent/token/rotate`；旧 Token 立即失效；轮换后以 `settings.json` 为准，重启不会回退。设置页渲染只显示遮蔽值、不请求完整 Token；点击复制时才按需读取并写入剪贴板，页面不展开完整 Token；完整 Token 可在 Agent 接入页（默认 password 输入）与 MCP 配置片段中查看。
 - 数据库仅 SQLite（`runtime/connect.sqlite`）；不含 PostgreSQL 可选后端。`runs` 等历史表保留在 schema 中但不写入（0 行），无执行审计能力。
 
 ## 4. Provider 包与人工分发
@@ -84,19 +84,19 @@ curl -sS -X POST http://127.0.0.1:4310/api/packages/install \
 ### 4.1 连接器接入
 
 - **凭据类**：详情页选择鉴权方式，填写字段并保存；字段说明、官网与帮助链接按 Provider 实际提供展示。
-- **OAuth**：在详情页填写 OAuth 客户端配置（`clientId`/`clientSecret` 等）并保存；按页面提示在 Provider 侧登记回调地址（默认 `<publicOrigin>/oauth/callback`）；点击“开始 OAuth 授权”打开授权页，完成后回到控制台刷新连接状态。GitHub OAuth 为人工验证项。
+- **OAuth**：在详情页填写 OAuth 客户端配置（`clientId`/`clientSecret` 等）并保存；按页面提示在 Provider 侧登记回调地址（默认 `<publicOrigin>/oauth/callback`）；点击“开始 OAuth 授权”打开授权页，完成后回到控制台刷新连接状态。已保存配置会回显 `clientId` 与 Provider 声明的非 secret 扩展字段（如 `workspace`），secret 不回显；只改 `clientId`/其他字段并保存时表单会合并已有 extra，不重填 secret 则保留同 clientId 的已存 secret。GitHub OAuth 为人工验证项。
 - **企业微信机器人**：详情页可扫码创建并绑定 API 模式智能机器人（二维码 5 分钟有效，扫码结果只读取一次，Secret 不返回浏览器）；也可按官网/字段链接手动填写 webhook 密钥，或选择自定义凭据填写 Bot ID 与 Secret。扫码失败/过期时可回退手动填写。
 - **企业微信 MCP**：按详情页的官网/接入帮助链接填写 MCP URL；内置路径使用真实 URL 验证；内网/本地测试可使用「添加远端 MCP」。
-- **自定义远端 MCP**：控制台「添加远端 MCP」或 `POST /api/mcp-services`；支持 Streamable HTTP / SSE 与 no-auth/headers/OAuth；保存后自动发现工具，后续可“测试并同步工具”。
+- **自定义远端 MCP**：控制台「添加远端 MCP」或 `POST /api/mcp-services`；支持 Streamable HTTP / SSE 与 no-auth/headers/OAuth；保存后自动发现工具，后续可“测试并同步工具”、重命名或启停（`PATCH /api/custom-mcp/:service` 仅更新显示名与启停；端点、传输与鉴权创建后固定，与 OpenConnector 上游一致）。
 
 ## 5. Agent 接入
 
 - **MCP**：`http://127.0.0.1:4310/mcp`，无状态 POST JSON-RPC（Streamable HTTP 兼容；`Accept: application/json, text/event-stream`）；4 个工具：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；`GET /mcp/tools` 可查看工具摘要；`GET/DELETE /mcp` 返回 405；无 `resources`/`prompts`。
-- **HTTP**：`http://127.0.0.1:4310/v1`；包含 `/v1/health`、`/v1/providers`、`/v1/providers/:service/setup`、`/v1/actions`、`/v1/actions/search`、`/v1/actions/:actionId`（GET 详情 / POST 执行）；`/v1/health` 需要 Token；动作指南见 `/api/actions/:actionId/agent.md`（与 MCP guide 同源，含完整输入/输出 schema）；执行响应 `meta:{}`，无审计字段。
+- **HTTP**：`http://127.0.0.1:4310/v1`；包含 `/v1/health`、`/v1/providers`、`/v1/providers/:service/setup`、`/v1/actions`、`/v1/actions/search`、`/v1/actions/:actionId`（GET 详情 / POST 执行）；`/v1/health` 需要 Token；动作指南见 `/api/actions/:actionId/agent.md`（与 MCP guide 同源，含完整输入/输出 schema）；执行响应 `meta:{}`，无审计字段。动作 ID 为 `<service>.<tool>`（service `[a-z0-9_-]{1,100}`，tool `[A-Za-z0-9_.-]{1,128}`）；含 `-`/`.` 的合法工具名可用。
 - **OpenAPI**：`http://127.0.0.1:4310/openapi.json` 是公开发现文档（浏览器可直接打开；边缘注入本地 Token 后转发 runtime，Token 不在 URL/响应中）；内容恰为 23 条目标路径，`/v1/health` 等需 Token。
 - **鉴权**：Agent 与 `/api/*` 请求使用同一个 `Authorization: Bearer <token>`；公开路径仅 `/health`、控制台静态资源、`/oauth/callback*`、`/openapi.json`。`/v1/*` 401 用 `{success:false,message,data:null,errorCode:"unauthorized",meta:{}}`；`/mcp*`、`/api/*` 401 用 `{error:{code:"unauthorized",message}}`，均带 `www-authenticate: Bearer`。
 - **边界**：`/api/*` 控制面包含控制台适配器（`/api/status`、`/api/connectors*`、`/api/packages*`、`/api/mcp-services*`、`/api/agent/token*`、`/api/settings`、`/api/backup`、`/api/restore`、`/api/reset`、`/api/logs*`）与 OpenAPI 列出的 runtime 控制面路径（providers/actions/connections/oauth configs+authorizations/custom-mcp，鉴权后原样转发）。目标外路径（`/api/runs*`、`/api/files*`、触发器/marketplace/OAuth 客户端/runtime tokens/policy/scopes 类路径、`/v1/proxy/*`、`/v1/apps*`、`/v1/connections*`、`/docs`、`/oauth/mcp*`、`/oauth/jwks`、`/.well-known/oauth-*` 与旧自写动作执行/指南路由等）带 Token 返回 404、未授权 401。
-- 发现顺序：`list_apps` 找连接器 → `search_actions` 找工具 → `get_action_guide` 取说明与 schema → `execute_action` 调用；单连接使用默认连接。
+- 发现顺序：`list_apps` 找连接器 → `search_actions` 找工具 → `get_action_guide` 取说明与 schema → `execute_action` 调用；单连接使用默认连接，连接名/别名/连接 ID（`x-oo-connector-app-id`/`connectionId`）均不被接受。
 - 动作调试：控制台动作调试直接 `POST /v1/actions/:actionId`（`{input}`）；指南按钮请求 `/api/actions/:actionId/agent.md`。
 
 示例：
@@ -141,7 +141,7 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 该环境 Token
 ### 6.2 自动化测试与验收
 
 ```sh
-npm test                                  # 离线自动化测试（57 项）
+npm test                                  # 离线自动化测试（58 项）
 ANY_CONNECTORS_NETWORK_TESTS=1 npm test   # 额外执行未修改 Hacker News 外网动作
 node scripts/check-docs.mjs               # 文档与 ticket 相对链接检查
 node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）
@@ -168,6 +168,6 @@ node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生�
 - 数据：重置时停止服务并删除数据目录；备份/恢复按第 3 节复制/还原数据目录。
 - `/api/runs`（或 `/api/runs/:id`）返回 404：目标运行时无执行审计/runs，属预期；动作执行响应不含 `executionId`/`auditPersisted`。
 - 文件类动作失败：transit files 已移除；依赖文件转存的 Provider 动作（如 GitHub workflow artifact 下载、企业微信智能机器人媒体上传）会返回“transit file storage is not enabled / 未启用本地 transit file 存储”类错误，属已知限制（Provider 代码未改写）。
-- 错误码：`unknown_action`（404）、`invalid_input`（400，`details[]` 为 schema 校验明细）、`authorization_failed`（未连接/缺凭据，403）、`unsupported_connection_name`（非默认连接名/别名/查询/头，400）、`credential_verification_failed`（凭据校验失败，400，旧连接保留）、`oauth_client_config_required`（OAuth 未配置，400）、`oauth_custom_app_not_allowed`（内联自定义客户端，400）、`unsupported_auth_type`（非 OAuth Provider 发起授权，400）。
+- 错误码：`unknown_action`（404）、`invalid_input`（400，`details[]` 为 schema 校验明细）、`authorization_failed`（未连接/缺凭据，403）、`unsupported_connection_name`（非默认连接名/别名/查询/头、`x-oo-connector-app-id` 或 `connectionId`，400）、`connection_not_found`（自定义 MCP 同步指定不存在/非本地 connectionId，404）、`credential_verification_failed`（凭据校验失败，400，旧连接保留）、`oauth_client_config_required`（OAuth 未配置，400）、`oauth_custom_app_not_allowed`（内联自定义客户端，400）、`unsupported_auth_type`（非 OAuth Provider 发起授权，400）。
 - 基线脚本失败：`Cannot find package ...` 或依赖安装失败表示 `tmp/baseline/native/package` 缺少完整上游依赖；确认网络/npm registry 与 `npm_config_cache` 可写后重试，或手动在该目录执行 `npm install --omit=dev --ignore-scripts --no-audit --no-fund`；不要复用不完整依赖。
 - 未授权/越界：确认请求带当前 Token（轮换后旧值失效）；目标外路径（如 `/api/runs`、`/api/files`、`/v1/proxy/*`、`/docs`）带 Token 仍为 404 属预期。

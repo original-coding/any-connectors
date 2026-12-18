@@ -115,7 +115,7 @@
 
 - 全量自动化测试；真实 MCP 客户端端到端；与 T1 基线对照 diff；范围与边界核对；无头 UI 检查；Provider 包回归；体积/依赖记录。
 - 基线复现：`scripts/baseline.mjs` 在解出的原生包目录内安装/复用完整上游依赖（首次联网），fixture 保持可复现。
-- vendor 清理：按 T3 清理清单删除未引用目标外模块与可选 PostgreSQL 后端，保留 KEEP Provider、依赖的公共模块、SQLite 迁移/store 类与类型声明；更新 `vendor/open-connector/UPSTREAM.md` 与体积/依赖记录。
+- vendor 清理：按 T3 清理清单删除未引用目标外模块与可选 PostgreSQL 后端，保留 KEEP Provider、依赖的公共模块、SQLite 迁移与最小运行时实际构造的 store 类/类型声明；T09 按独立复核结果继续清理无调用方 store/类型模块并收敛 README；更新 `vendor/open-connector/UPSTREAM.md` 与体积/依赖记录。
 - 文档同步：`README.md`、`AGENTS.md`、`docs/README.md`、`docs/functional-design.md`、`docs/technical-design.md`、`docs/implementation-plan.md`、`docs/runbook.md`、`docs/connector-packages.md`、`docs/acceptance-env.md`、`docs/reference/*`、`docs/core-chain-checklist.md`；保持目标导向风格。
 - 交付前收敛仓库：只保留当前目标实现、依赖、测试与文档；检查 `git diff`；独立复核（可用 code-review 技能）。
 - 验收记录：新增 `docs/acceptance-record.md`（环境、命令、结果、证据、基线对照、范围核对、体积/依赖与人工验证项）；不写凭据与请求/响应正文；引用 `docs/core-chain-checklist.md`、`UPSTREAM.md`、UI 截图。

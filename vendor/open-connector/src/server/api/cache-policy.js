@@ -1,12 +1,10 @@
 const catalogBrowserCacheControl = "public, max-age=0, must-revalidate";
-const catalogEdgeCacheControl = "public, max-age=31536000, stale-while-revalidate=86400";
-export function getResponseCachePolicy(method, path, status, explicitLocale = false, dynamicCatalog = false) {
+export function getResponseCachePolicy(method, path, status, dynamicCatalog = false) {
     if (isCatalogResponse(method, path) && ((status >= 200 && status < 300) || status === 304)) {
         if (dynamicCatalog)
-            return { cacheControl: "private, no-store", cloudflareCdnCacheControl: "no-store" };
+            return { cacheControl: "private, no-store" };
         return {
             cacheControl: catalogBrowserCacheControl,
-            cloudflareCdnCacheControl: isProviderCatalog(path) && !explicitLocale ? "no-store" : catalogEdgeCacheControl,
             vary: isProviderCatalog(path)
                 ? "Authorization, Cookie, Accept-Encoding, Accept-Language"
                 : "Authorization, Cookie, Accept-Encoding",

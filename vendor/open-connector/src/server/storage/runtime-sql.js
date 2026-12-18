@@ -1,10 +1,7 @@
-import { decodeRunLogCursor, encodeRunLogCursor } from "./runtime-store.js";
 export async function decodeOAuthClientConfigs(rows, codec, excludedServices) {
     const visible = rows.filter((row) => !excludedServices?.has(readString(row, "service")));
     return Promise.all(visible.map(async (row) => parseJson(await codec.decode(readString(row, "value")))));
 }
-/** The `runtime_tokens` columns every token query reads back, in the order `readRuntimeTokenRow` decodes. */
-export const runtimeTokenColumns = "id, name, token_hash, allowed_actions, blocked_actions, allowed_proxies, allowed_connections, allowed_triggers, created_at, last_used_at, scope, allow_connect";
 /** Read a column the query selected as a string, rejecting anything the schema cannot produce. */
 export function readString(row, key) {
     const value = row[key];
@@ -13,81 +10,7 @@ export function readString(row, key) {
     }
     return value;
 }
-/** Read a nullable string column, treating both SQL null and a missing column as absent. */
-function readOptionalString(row, key) {
-    return row[key] == null ? undefined : readString(row, key);
-}
 /** Parse a JSON column, trusting the shape the store wrote. */
 export function parseJson(value) {
     return JSON.parse(value);
-}
-/** Decode a `runs` row, preferring the indexed `service` column over the serialized copy. */
-export function readRunLogRow(row) {
-    const run = parseJson(readString(row, "value"));
-    return { ...run, service: readString(row, "service") };
-}
-/** Decode a `runtime_tokens` row into the record the token service stores. */
-export function readRuntimeTokenRow(row) {
-    return {
-        id: readString(row, "id"),
-        name: readString(row, "name"),
-        tokenHash: readString(row, "token_hash"),
-        allowedActions: parseJson(readString(row, "allowed_actions")),
-        blockedActions: parseJson(readString(row, "blocked_actions")),
-        allowedProxies: parseJson(readString(row, "allowed_proxies")),
-        allowedConnections: parseJson(readOptionalString(row, "allowed_connections") ?? "[]"),
-        allowedTriggers: parseJson(readString(row, "allowed_triggers")),
-        createdAt: readString(row, "created_at"),
-        lastUsedAt: readOptionalString(row, "last_used_at"),
-        scope: readOptionalString(row, "scope"),
-        allowConnect: row.allow_connect === 1 || row.allow_connect === 1n ? true : undefined,
-    };
-}
-/** Decode the single `runtime_policy` row into the record the policy store returns. */
-export function readRuntimePolicyRow(row) {
-    return {
-        rules: parseJson(readString(row, "value")),
-        updatedAt: readString(row, "updated_at"),
-    };
-}
-/**
- * List one page of `runs` with the query shared by every backend.
- *
- * `placeholder` renders the bind marker for a one-based parameter position, which is `?` on
- * SQLite and D1 and `$n` on PostgreSQL. The query asks for one row more than the page size so
- * the caller can tell a full page from the last one. `execute` runs the finished SQL against the
- * backend, synchronously or asynchronously, and returns the raw rows including that lookahead row.
- */
-export async function listRunLogs(input, maxLimit, placeholder, execute) {
-    const limit = Math.max(1, Math.min(input.limit ?? maxLimit, maxLimit));
-    const cursor = decodeRunLogCursor(input.cursor);
-    const conditions = [];
-    const values = [];
-    const bind = (value) => placeholder(values.push(value));
-    if (cursor) {
-        conditions.push(`(started_at < ${bind(cursor.startedAt)} or (started_at = ${bind(cursor.startedAt)} and id < ${bind(cursor.id)}))`);
-    }
-    if (input.service) {
-        conditions.push(`service = ${bind(input.service)}`);
-    }
-    if (input.actionId) {
-        conditions.push(`action_id = ${bind(input.actionId)}`);
-    }
-    if (input.caller) {
-        conditions.push(`caller = ${bind(input.caller)}`);
-    }
-    if (input.ok !== undefined) {
-        conditions.push(`ok = ${bind(input.ok ? 1 : 0)}`);
-    }
-    if (input.scope !== undefined) {
-        conditions.push(`scope = ${bind(input.scope)}`);
-    }
-    const where = conditions.length > 0 ? `where ${conditions.join(" and ")}` : "";
-    const sql = `select service, value from runs ${where} order by started_at desc, id desc limit ${bind(limit + 1)}`;
-    const runs = (await execute(sql, values)).map(readRunLogRow);
-    const items = runs.slice(0, limit);
-    return {
-        items,
-        nextCursor: runs.length > limit && items.length > 0 ? encodeRunLogCursor(items[items.length - 1]) : undefined,
-    };
 }
