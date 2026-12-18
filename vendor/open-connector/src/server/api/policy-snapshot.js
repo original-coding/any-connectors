@@ -1,15 +1,14 @@
-import { emptyPolicyRules } from "../../core/action-policy.js";
-import { measureExecutionPhase } from "../../core/execution-timing.js";
+import { ActionPolicySnapshot } from "../../core/action-policy.js";
 /**
- * Creates a request-scoped cached ActionPolicySnapshot provider backed by a WeakMap.
- * The minimal runtime keeps only the default-allow deployment policy and has no
- * persisted runtime policy or token grants.
+ * Request-scoped policy snapshot provider. The minimal runtime has no policy
+ * governance, so every request receives the same default-allow snapshot; the
+ * provider retains its async shape for the execution boundary.
  */
-export function createPolicySnapshotProvider({ actionPolicy, logger, }) {
-    const policySnapshots = new WeakMap();
-    async function loadPolicySnapshot(context) {
+export function createPolicySnapshotProvider({ logger, }) {
+    const snapshot = new ActionPolicySnapshot();
+    return async (context) => {
         try {
-            return actionPolicy.createSnapshot(emptyPolicyRules(), undefined, undefined);
+            return snapshot;
         }
         catch {
             logger?.error({
@@ -18,14 +17,5 @@ export function createPolicySnapshotProvider({ actionPolicy, logger, }) {
             }, "runtime policy load failed");
             throw new Error("Runtime policy is unavailable.");
         }
-    }
-    return (context) => {
-        const request = context.req.raw;
-        let snapshot = policySnapshots.get(request);
-        if (!snapshot) {
-            snapshot = measureExecutionPhase("policyMs", () => loadPolicySnapshot(context));
-            policySnapshots.set(request, snapshot);
-        }
-        return snapshot;
     };
 }

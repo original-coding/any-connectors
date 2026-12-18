@@ -141,7 +141,7 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 该环境 Token
 ### 6.2 自动化测试与验收
 
 ```sh
-npm test                                  # 离线自动化测试（58 项）
+npm test                                  # 离线自动化测试（59 项）
 ANY_CONNECTORS_NETWORK_TESTS=1 npm test   # 额外执行未修改 Hacker News 外网动作
 node scripts/check-docs.mjs               # 文档与 ticket 相对链接检查
 node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）

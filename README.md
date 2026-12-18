@@ -35,7 +35,7 @@ npm run token             # 在另一个终端查看本地运行时 Token
 主要命令（Node 24；如本机使用仓库 `.tools/node24`，可先 `export PATH="$PWD/.tools/node24/bin:$PATH"`，或使用 nvm/系统 Node）：
 
 ```sh
-npm test                  # 自动化测试（58 项；离线部分，禅道/远端 MCP 使用假服务）
+npm test                  # 自动化测试（59 项；离线部分，禅道/远端 MCP 使用假服务）
 ANY_CONNECTORS_NETWORK_TESTS=1 npm test   # 额外执行未修改 Hacker News Provider 的外网动作
 node scripts/check-docs.mjs               # 文档与 ticket 相对链接检查
 node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）
@@ -46,7 +46,7 @@ node scripts/measure-runtime.mjs          # 复测 vendor/依赖体积与启动�
 node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网在临时目录安装原生依赖）
 ```
 
-测试基线：`npm test` 58 项；`ui-check` 19 组；原生基线 fixture `test/fixtures/native-baseline-1.12.1.json` 对照 5→4 工具、58→23 条路径与无审计/guide schema 适配。验收记录与人工验证项见 [验收记录](docs/acceptance-record.md)、[核心链路清单](docs/core-chain-checklist.md) 与 [UI 截图](docs/acceptance/ui/README.md)。
+测试基线：`npm test` 59 项；`ui-check` 19 组；原生基线 fixture `test/fixtures/native-baseline-1.12.1.json` 对照 5→4 工具、58→23 条路径与无审计/guide schema 适配。验收记录与人工验证项见 [验收记录](docs/acceptance-record.md)、[核心链路清单](docs/core-chain-checklist.md) 与 [UI 截图](docs/acceptance/ui/README.md)。
 
 开发与自动化验收使用仓库工作区：开发 `data/default`（端口 4310），`npm run verify` / `scripts/acceptance.mjs` 的 `data/acceptance`（端口 4515），`npm run test:ui` 的 `data/acceptance-ui`（端口 4516）。人工验收环境为独立部署，默认 `tmp/acceptance`（端口 4320），从提交快照部署，不随开发提交自动更新，且仅在明确要求时创建/启动/更新/重置：
 

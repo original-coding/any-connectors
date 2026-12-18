@@ -83,7 +83,6 @@ export async function createConnectApp(options) {
             adminToken: options.adminToken,
             runtimeToken: options.runtimeToken,
         },
-        actionPolicy: options.actionPolicy,
         logger: options.logger,
         compressApiResponses: options.compressApiResponses,
         oauthCloseDelaySeconds: options.oauthCloseDelaySeconds,

@@ -269,7 +269,7 @@ test("真实 MCP 客户端端到端：恰 4 工具、发现链路、指南与执
     assertNoAuditMetadata(unconnected.structuredContent, "execute_action 未连接失败");
     assert.equal("connection" in unconnected.structuredContent, false);
 
-    // 无审计：runs 表 0 行，/api/runs 在边缘即 404；输出不含本地 Token。
+    // 无审计：schema 不含 runs 表，/api/runs 在边缘即 404；输出不含本地 Token。
     assert.equal(runsCount(ctx.dataDir), 0, "执行后 runs 表应为 0 行");
     const runs = await ctx.json("/api/runs");
     assert.equal(runs.response.status, 404);

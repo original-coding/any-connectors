@@ -2,22 +2,23 @@
 
 > 目标文档：[功能设计](functional-design.md)（2.1–2.4、3、5）、[技术设计](technical-design.md)（4.3–4.5）、[连接器接入实施标准](connector-onboarding-standard.md)、[实施计划](implementation-plan.md)（T5）。
 > 本清单按 **7 个核心链路环节** 与 **连接器接入实施标准** 逐项记录目标行为、实现位置、验证证据与状态；自动化使用假服务与隔离数据目录（`data/acceptance*`），真实外部环境列为人工验证项，不冒充真实验证。
-> 实现证据来自 T05 分支 `ticket/T05-onboarding` 与 T07 分支 `ticket/T07-console`；T07 完成控制台收尾、最终 UI 证据与脱敏截图存档（第 5 节）；T08 完成验收收口、文档同步、vendor 清理与验收记录（[acceptance-record.md](acceptance-record.md)）；T09 完成独立复核修复、第二轮 vendor 清理与复跑（第 6 节）。
+> 实现证据来自 T05 分支 `ticket/T05-onboarding` 与 T07 分支 `ticket/T07-console`；T07 完成控制台收尾、最终 UI 证据与脱敏截图存档（第 5 节）；T08 完成验收收口、文档同步、vendor 清理与验收记录（[acceptance-record.md](acceptance-record.md)）；T09 完成独立复核修复、第二轮 vendor 清理与复跑；T10/T11 完成单连接化、最小 schema 清理，T12 完成深度复核清理（第 6 节）。
 
 ## 0. 验证环境与命令
 
 | 项 | 值 |
 | --- | --- |
-| 仓库 / 集成分支 | `feature/minimal-runtime-v2`（T08 起始 `c5f30e2`；T09 起始 `00b2580`；最终合并提交 `2bd2fca`，含 T01–T09） |
+| 仓库 / 集成分支 | `feature/minimal-runtime-v2`（T08 起始 `c5f30e2`；T09 起始 `00b2580`；T10 `04e3838`；T11 `3bc4a1e`；T12 见验收记录；最终提交以 git 历史与本清单为准） |
 | T05/T07 证据 | `ticket/T05-onboarding`、`ticket/T07-console`（已合并进集成分支；实现 worktree 已清理） |
 | T08 收口 | `ticket/T08-acceptance`（已合并；结果见 [验收记录](acceptance-record.md) 与本清单第 6 节） |
 | T09 复核修复 | `ticket/T09-review-fixes`（缺陷修复/测试 `5c91b34`、vendor 清理/README/文档与截图 `a959d46`，合并提交 `2bd2fca`）；结果见 [验收记录](acceptance-record.md) §8 与 [T09 ticket](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) |
 | T10 单连接化收尾 | 直接在集成分支完成（移除选择器/命名连接/OAuth 连接请求/自定义 MCP `syncConnectionId`）；结果见 [验收记录](acceptance-record.md) §9 与 [T10 ticket](../.scratch/minimal-runtime/issues/10-single-connection-cleanup.md) |
 | T11 存储与 schema 清理 | 直接在集成分支完成（移除上游迁移/旧 schema/多连接存储列，改为最小 `schema.sql` 5 表）；结果见 [验收记录](acceptance-record.md) §10 与 [T11 ticket](../.scratch/minimal-runtime/issues/11-schema-cleanup.md) |
+| T12 深度复核清理 | 直接在集成分支完成（OAuth 回调集成覆盖、策略残留裁剪、文档/注释核对）；结果见 [验收记录](acceptance-record.md) §11 与 [T12 ticket](../.scratch/minimal-runtime/issues/12-deep-check-cleanup.md) |
 | Node | v24.22.1（仓库 `.tools/node24/bin`，或 nvm/系统 Node 24） |
 | 自动化数据目录 / 端口 | `data/acceptance`（4515）、`data/acceptance-ui`（4516）；不触碰 `tmp/acceptance` 人工验收环境 |
 | 假服务 | 假禅道 REST（LAN，假 Token）、假远端 MCP（Streamable HTTP，LAN，可切换 `tools/list` 失败）、浏览器层模拟企业微信扫码响应 |
-| 测试 | `test/onboarding.test.js`（新增 6 项）、`test/mcp-client.test.js`、`test/agent.test.js`、`test/mcp.test.js`、`test/wecom-scan.test.js`、`test/zentao.test.js`、`test/package.test.js`、`test/provider-list.test.js`、`test/lifecycle.test.js`、`test/runtime-composition.test.js` |
+| 测试 | `test/onboarding.test.js`（新增 6 项）、`test/oauth-callback.test.js`（OAuth 回调集成）、`test/mcp-client.test.js`、`test/agent.test.js`、`test/mcp.test.js`、`test/wecom-scan.test.js`、`test/zentao.test.js`、`test/package.test.js`、`test/provider-list.test.js`、`test/lifecycle.test.js`、`test/runtime-composition.test.js` |
 | UI 检查 | [scripts/ui-check.mjs](../scripts/ui-check.mjs)：**19 组**无头检查（T05 17 组 + T07 导航/hash/错误重试组与重置组，并在原组内补充断言）；T09 在原组内补充含 `&` 链接、OAuth 预填/合并、自定义 MCP `get-item`/`sum.v1` 调试、设置页 Token 按需复制断言；Chrome/Playwright 缺失时明确跳过；失败请求的浏览器资源日志单独计数，页面脚本错误与控制台 JS 错误必须为 0；T09 复跑通过 |
 | 脱敏截图存档 | [docs/acceptance/ui/](acceptance/ui/README.md)：8 张 PNG + 说明；由 `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` 显式生成，普通 `verify` 不覆盖；最终由主工作区集成环境复拍并逐张检查（91–221KB） |
 | 真实环境 | 真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9 见第 4 节；本次自动化未执行 |
@@ -45,7 +46,7 @@
 
 门禁结果（T09 复核修复后执行，详见 [验收记录](acceptance-record.md) §2 与 [T09 ticket Resolution](../.scratch/minimal-runtime/issues/09-code-review-fixes.md)）：
 
-- `npm test`：**58/58 通过**；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`：**58/58 通过**（真实 Hacker News 外网动作执行，无跳过）。
+- `npm test`（T05 时点）：**58/58 通过**；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`：**58/58 通过**（真实 Hacker News 外网动作执行，无跳过）；T12 最终为 59/59。
 - `node scripts/check-docs.mjs`：通过（27 个 Markdown）；`node scripts/acceptance.mjs`：通过；`node scripts/ui-check.mjs`：**19 组通过**；`npm run verify`：通过。
 - `node scripts/baseline.mjs`：exit 0，fixture 未变（SHA-256 `ac20e99e…`）；`node scripts/measure-runtime.mjs`：vendor 1,769,505 bytes / 351 文件 / 11 直接依赖、`node_modules` 92 包 / 28.3 MiB、启动 17ms / RSS 78.3→84.4→91.0MB、4 Provider / 217 动作。
 - `scripts/prune-runtime.mjs` 幂等；KEEP Provider 校验和不变；`/api/oauth/configs*` 边缘方法白名单与 OpenAPI 一致；自定义 MCP 同步始终使用默认连接，`connectionId` 被忽略（T10）。
@@ -259,7 +260,7 @@
 4. 动作调试/指南截图在真实执行前截取；动作执行结果、请求/响应正文未入档。
 5. T05 第 3 节偏差（`credentialValidation` 文档表述待同步等）仍由 T08 处理；`npm test` 未新增后端测试（T07 为控制台/UI 收尾）。
 
-## 6. T08 收口与 T09 复核修复
+## 6. T08 收口、T09 复核修复与 T10–T12 收尾
 
 - **入口与文档同步**：本清单已加入 [docs/README.md](README.md) 入口；`credentialValidation` 规则（第 3 节偏差 1）、单 Token/无审计/23 条 OpenAPI 路径、guide 完整 schema、单连接、文件类动作限制、SQLite-only 与 vendored 清理结论已同步到 `README.md`、`AGENTS.md`、`docs/README.md`、`docs/functional-design.md`、`docs/technical-design.md`、`docs/runbook.md`、`docs/connector-packages.md`、`docs/acceptance-env.md`、`docs/reference/openconnector.md`、`docs/reference/README.md` 与 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)。
 - **验收记录**：新增 [acceptance-record.md](acceptance-record.md)，汇总环境（Linux x86_64、Node v24.22.1、集成分支/提交）、全部命令与真实结果、原生基线 5→4 工具/23 路径/无审计/guide schema 对照、7 环节/Provider 包/控制台/安全范围核对、体积与依赖、证据链接、人工验证项（未验证及步骤/通过标准）与独立复核状态（lead 已执行 code-review，结果见 T09）。
@@ -285,9 +286,16 @@
 ### T11 存储与 schema 清理
 
 - **变更**：删除上游 24 个 SQLite 迁移与迁移框架，改为 `assets/open-connector/schema.sql` 当前 5 表 schema（`connections` 按 service 主键、`connection_retirements`、`oauth_client_configs`、`oauth_states`、`custom_mcp`）；移除 `connection_name`/scope/saas/trigger 存储列与 `runs`/`runtime_tokens`/`connection_requests` 等历史表；`connection-store`/`CredentialResolver`/OAuth state/retirement 改为 service-keyed；删除 `saas-project-store`、`core/scope`；`runtime-manager`/`connector-build`/`measure-runtime` 使用 `schemaFile`。
-- **验证**：`sqlite_master` 表集合恰为上述 5 表、无 `runs` 表；凭据保存/刷新/断开、OAuth、备份恢复、重置、自定义 MCP 同步在最小 schema 下通过；`npm test` 58/58、网络测试 58/58、check-docs 29、acceptance、UI 19 组、verify、baseline（fixture 未变）、measure（vendor 1,674,173 bytes / 322 文件、`node_modules` 92 包 / 28.3 MiB、启动 10ms / RSS 78.8→83.4→89.3MB）均通过；KEEP 校验和不变。
+- **验证**：`sqlite_master` 表集合恰为上述 5 表、无 `runs` 表；凭据保存/刷新/断开、OAuth、备份恢复、重置、自定义 MCP 同步在最小 schema 下通过；`npm test` 58/58（T11 时点）、网络测试 58/58、check-docs 29、acceptance、UI 19 组、verify、baseline（fixture 未变）、measure（T11 时点：vendor 1,674,173 bytes / 322 文件、`node_modules` 92 包 / 28.3 MiB、启动 10ms / RSS 78.8→83.4→89.3MB）；T12 后最终数字见下。
 - **边界**：旧版本数据目录/备份不兼容当前 schema，需重置数据目录并重新接入；基线脚本仍用完整上游 1.12.1（含其迁移）作对照。
 - **部署**：人工验收环境按新提交重新部署（`tmp/acceptance`，端口 4320），见 [验收记录](acceptance-record.md) §9 与 [T10 ticket](../.scratch/minimal-runtime/issues/10-single-connection-cleanup.md)。
+
+### T12 深度复核清理
+
+- **OAuth 回调集成覆盖**：新增 `test/oauth-callback.test.js`（假 provider `oauth.exchangeCode`），覆盖配置→授权→回调保存连接→真实执行→state 重放/缺失/未知/换取失败/拒绝回调→删除连接；断言数据库加密（SQLite 原文无 token/secret）、日志与响应无凭据、`oauth_states` 消费后清空、连接仍为唯一默认连接且无命名连接字段。
+- **策略残留裁剪**：`core/action-policy.js` 从 252 行上游策略/触发器/代理/scope/token 规则收敛为默认放行的内部执行边界（`evaluate`/`evaluateConnection` 始终允许）；删除 `core/scope.d.ts`、`policy-snapshot` 的规则构造；MCP/执行/鉴权行为不变，策略仍不暴露任何路由/字段。
+- **文档/注释核对**：修正文件分类重复计数、测试计数（59 项）、`connect-app.d.ts` connection-request 注释、`mcp-client.test.js` runs 表注释、本清单第 6 节标题，并补录 T12 与验收记录 §11。
+- **验证**：`npm test` 59/59、`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 59/59、`node scripts/check-docs.mjs` 30、`node scripts/acceptance.mjs`、`node scripts/ui-check.mjs`（19 组）、`npm run verify`、`node scripts/baseline.mjs`（fixture 未变）、`node scripts/measure-runtime.mjs`（vendor 1,664,148 bytes / 321 文件、`node_modules` 92 包 / 28.3 MiB、启动 10ms / RSS 77.9→83.0→88.7MB）均通过；KEEP 校验和不变；人工验收环境按最终提交重新部署并验证 5 表 schema 与 4 工具。
 
 ## 7. 状态汇总
 
@@ -305,5 +313,6 @@
 | T09 独立复核修复（1–15 项、vendor 清理、文档/截图、复跑） | 已完成（`npm test` 58/58、UI 19 组、verify、baseline、measure、prune 均通过；单连接守卫已由 T10 取代） |
 | T10 单连接化收尾（移除选择器/命名连接/连接请求/syncConnectionId） | 已完成（`npm test` 58/58、UI 19 组、verify、baseline、measure 通过） |
 | T11 存储与 schema 清理（移除迁移/旧表/多连接列，最小 `schema.sql` 5 表） | 已完成（`npm test` 58/58、网络测试 58/58、UI 19 组、verify、baseline、measure 通过） |
-| `npm test` / `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` / `npm run verify` | 58/58 通过 / 58/58 通过（真实 Hacker News 外网动作）/ 通过 |
-| `node scripts/baseline.mjs` / `measure-runtime.mjs` | exit 0、fixture 未变 / vendor 1,674,173 bytes·322 文件、`node_modules` 92 包·28.3 MiB |
+| T12 深度复核清理（OAuth 回调测试、策略残留裁剪、文档/注释核对） | 已完成（`npm test` 59/59、网络测试 59/59、UI 19 组、verify、baseline、measure 通过） |
+| `npm test` / `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` / `npm run verify` | 59/59 通过 / 59/59 通过（真实 Hacker News 外网动作）/ 通过 |
+| `node scripts/baseline.mjs` / `measure-runtime.mjs` | exit 0、fixture 未变 / vendor 1,664,148 bytes·321 文件、`node_modules` 92 包·28.3 MiB |

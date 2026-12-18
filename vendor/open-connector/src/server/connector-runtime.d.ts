@@ -1,4 +1,3 @@
-import type { ActionPolicyConfig } from "../core/action-policy.ts";
 import type { ProviderHttpDispatchOptions } from "../core/provider-http-dispatch.ts";
 import type { ProviderNetworkPolicy } from "../core/provider-network-policy.ts";
 import type { RuntimeLogger } from "../core/types.ts";
@@ -30,8 +29,6 @@ export interface ConnectorRuntimeOptions {
     network?: ProviderNetworkPolicy;
     /** Opt-in admission and result feedback for every provider HTTP transport attempt. */
     providerHttpDispatch?: ProviderHttpDispatchOptions;
-    /** Deployment action policy used for internal execution checks; defaults to allow all. */
-    actionPolicy?: ActionPolicyConfig;
     /** Services, or `*`, whose connections may carry their own OAuth client instead of the configured one. */
     allowedCustomOAuth?: string[];
     /** Read action JSON schemas from the catalog files on demand instead of holding them in memory. Defaults to true. */

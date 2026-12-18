@@ -67,17 +67,17 @@ node scripts/measure-runtime.mjs     # 复测体积、依赖与启动数据
 | 项 | 实测值 |
 | --- | --- |
 | 裁剪后 `du -sh vendor/open-connector` | 2.8M（随文件系统块分配浮动；以文件内容合计为准） |
-| 裁剪后文件数 | 322 个文件：154 个 `.js`、156 个 `.d.ts`、6 个资产文件（4 个 catalog、`apps-index.json`、`schema.sql`）、6 个 JSON，以及许可证/README/本文件 |
-| 上游保留文件内容合计 | 约 1.60M（实测 1,674,173 bytes / 1.60 MiB，含本文件；以 `measure-runtime` 为准） |
+| 裁剪后文件数 | 321 个文件：154 个 `.js`、155 个 `.d.ts`、6 个 JSON（4 个 catalog、`apps-index.json`、`package.json`）、`schema.sql`、5 个许可证/README/本文件 |
+| 上游保留文件内容合计 | 约 1.59M（实测 1,664,148 bytes / 1.59 MiB，含本文件；以 `measure-runtime` 为准） |
 | KEEP Provider 源码文件 / catalog 文件 | 40 / 4 |
 | 数据库 schema | 1 个 `assets/open-connector/schema.sql`（5 张表：connections、connection_retirements、oauth_client_configs、oauth_states、custom_mcp）；无迁移框架、无 PostgreSQL/`runs` 等历史表 |
 | vendor `package.json` 声明的直接依赖 | 11 个（T03 收敛；T08 移除 `pg`；原 33 个） |
 | 安装后 `node_modules` | 92 个包（含嵌套 `package.json`）、`du -sh node_modules` 40M、内容合计 29,639,067 bytes（28.3 MiB） |
-| 启动（`node scripts/measure-runtime.mjs`，默认 KEEP 4 个 Provider） | `startMs` 10；RSS 78.8 → 83.4 → 89.3 MB；`providerCount` 4；`actionCount` 217 |
+| 启动（`node scripts/measure-runtime.mjs`，默认 KEEP 4 个 Provider） | `startMs` 10；RSS 77.9 → 83.0 → 88.7 MB；`providerCount` 4；`actionCount` 217 |
 
 说明：
 
-- 体积对比基线：完整 1.12.1 解包 175M / 9,949 文件；裁剪后 `du -sh` 约 2.8M / 351 文件（上游保留 350 个 + `UPSTREAM.md`）。相对 T02 Provider 裁剪（568 文件 / 3.10M），T08 清理移除 207 个文件（96 个未引用运行时模块的 192 个 `.js`/`.d.ts` + 15 个 PostgreSQL 迁移），并移除 552KB 的 `action-contracts.generated.d.ts`（全量 Provider 动作名生成声明）与 `pg` 依赖树；T09 再移除 10 个文件（5 个无调用方 store/类型模块的 `.js`/`.d.ts`），vendor 361 → 351 文件、1,826,284 → 1,769,505 bytes，并替换目标 runtime README；T10 移除连接请求 store（-2 文件）并新增 `request-transaction.d.ts`（+1），vendor 351 → 350 文件、1,769,505 → 1,713,940 bytes；T11 移除 24 个迁移文件、迁移框架/旧 store/类型模块（`saas-project-store`、`core/scope` 等）并新增 `schema.sql`（+1），vendor 350 → 322 文件、1,713,940 → 1,674,173 bytes。
+- 体积对比基线：完整 1.12.1 解包 175M / 9,949 文件；裁剪后 `du -sh` 约 2.8M / 351 文件（上游保留 350 个 + `UPSTREAM.md`）。相对 T02 Provider 裁剪（568 文件 / 3.10M），T08 清理移除 207 个文件（96 个未引用运行时模块的 192 个 `.js`/`.d.ts` + 15 个 PostgreSQL 迁移），并移除 552KB 的 `action-contracts.generated.d.ts`（全量 Provider 动作名生成声明）与 `pg` 依赖树；T09 再移除 10 个文件（5 个无调用方 store/类型模块的 `.js`/`.d.ts`），vendor 361 → 351 文件、1,826,284 → 1,769,505 bytes，并替换目标 runtime README；T10 移除连接请求 store（-2 文件）并新增 `request-transaction.d.ts`（+1），vendor 351 → 350 文件、1,769,505 → 1,713,940 bytes；T11 移除 24 个迁移文件、迁移框架/旧 store/类型模块（`saas-project-store`、`core/scope` 等）并新增 `schema.sql`（+1），vendor 350 → 322 文件、1,713,940 → 1,674,173 bytes；T12 将 `core/action-policy.js` 252 行策略/触发器/代理/scope/token 规则裁剪为默认放行边界并删除 `core/scope.d.ts`，vendor 322 → 321 文件、1,674,173 → 1,664,148 bytes。
 - 依赖：T03 将直接依赖 33 → 12，T08 移除可选 PostgreSQL 后端与 `pg` 后为 11 个（`@cfworker/json-schema`、`@modelcontextprotocol/client`、`@modelcontextprotocol/server`、`hono`、`jose`、`mdast-util-from-markdown`、`mdast-util-gfm`、`mdast-util-to-markdown`、`micromark-extension-gfm`、`minisearch`、`zod`）；`npm install` 后 `node_modules` 从 366 包 / 78.0 MiB → 106 包 / 28.7 MiB → 92 包 / 28.3 MiB，根 `package-lock.json` 同步更新。运行时只用 SQLite（`dataDir/runtime/connect.sqlite`），不再包含 PostgreSQL 后端、`pg` 或 `postgresql/*.sql`。
 - 启动耗时与 RSS 为单次实测，会随机型负载波动；依赖树与 `node_modules` 大小由锁文件决定。
 - 运行 `node scripts/measure-runtime.mjs` 可重放上述数据；`--providers=a,b` 可测指定 Provider 子集，`--providers=` 测空 Provider 集。
@@ -191,7 +191,10 @@ node scripts/measure-runtime.mjs     # 复测体积、依赖与启动数据
 | T11 | 2026-12-18 | `src/server/storage/connection-store.{js,d.ts}`、`src/connection-store.d.ts`、`src/server/storage/connection-retirement.{js,d.ts}`、`src/server/storage/oauth-state-store.{js,d.ts}`、`src/connection-service.js`、`src/connection-service.d.ts`、`src/credential-resolver.js`、`src/credential-resolver.d.ts`、`src/execution-target.d.ts`、`src/server/api/runtime-api.d.ts`、`src/server/api/runtime-api.js`、`src/core/action-policy.d.ts`（由 `core/scope` 改为最小 `ScopeFilter` 类型声明） | 连接存储改为按 `service` 读写（无 `connection_name`/`default` 键/`scope`/saas/trigger SQL）；`CredentialResolver`、OAuth state、retirement fence 同步 service-keyed；移除未用类型；`connection-retirement` 仅按 service | T11 §2；T10 单连接存储收敛 |
 | T11 | 2026-12-18 | 无（仓库测试/文档/脚本；`scripts/measure-runtime.mjs` 改用 `schemaFile`；`scripts/baseline.mjs` 保持上游原生迁移作为对照） | 测试断言 `sqlite_master` 恰为 5 张表且无 `runs`；`npm test` 58/58、网络测试 58/58、裁剪幂等、KEEP 校验和与基线 fixture 不变 | T11 验收 |
 
-### 清理结论（T08 + T09 + T10 + T11）
+| T12 | 2026-12-18 | `src/core/action-policy.js`、`src/core/action-policy.d.ts`、`src/server/api/policy-snapshot.js`、`src/server/connect-server.js`、`src/server/connect-app.js`、`src/server/connector-runtime.js`、`src/server/connector-runtime.d.ts`、`src/server/connect-server.d.ts`、`src/server/connect-app.d.ts`；删除 `src/core/scope.d.ts` | 删除上游策略治理/触发器/代理/scope/token 规则；`ActionPolicySnapshot` 仅保留默认放行的 `evaluate`/`evaluateConnection` 内部执行边界，`ActionPolicyService` 仅创建该快照；移除 `actionPolicy` 运行时配置项与 `policy-snapshot` 规则构造；协调者/执行器/MCP 行为不变（无策略路由/字段） | T12 §1；T11 目标组成收敛 |
+| T12 | 2026-12-18 | 无（仓库测试/文档；`test/oauth-callback.test.js` 新增；`test/mcp-client.test.js` 注释、`connect-app.d.ts` 注释） | 新增 OAuth 回调集成测试（state 一次性、拒绝/重放/非法/换取失败、凭据加密与日志脱敏、删除连接、最小 schema）；`npm test` 59/59、网络测试 59/59、裁剪幂等、KEEP 校验和与基线 fixture 不变 | T12 验收 |
+
+### 清理结论（T08 + T09 + T10 + T11 + T12）
 
 **已删除（T08）**（96 个未引用模块，192 个 `.js`/`.d.ts`；另 15 个 PostgreSQL 迁移）：
 
@@ -206,7 +209,9 @@ node scripts/measure-runtime.mjs     # 复测体积、依赖与启动数据
 
 **已删除（T11）**：`assets/open-connector/migrations/*.sql`（24 个）、`src/server/storage/migration-source.{js,d.ts}`、`src/server/storage/saas-project-store.{js,d.ts}`、`src/core/scope.{js,d.ts}`；新增 `assets/open-connector/schema.sql`。
 
-**保留且不加载的目标外/兼容模块**（T11 清理后导入图核对剩 12 个不被最小运行时到达）：
+**已删除（T12）**：`src/core/scope.d.ts`（策略规则清理后不再需要）；`core/action-policy.js` 中 trigger/proxy/scope/token 策略实现裁剪为默认放行边界。
+
+**保留且不加载的目标外/兼容模块**（T11/T12 清理后导入图核对剩 12 个不被最小运行时到达）：
 
 - 类型存根与类型模块：`src/core/types.js`、`src/catalog-localization/types.js`、`src/connection-store.js`、`src/server/storage/runtime-database.js`、`src/triggers/common/{types,configOptions,proxy}.js`、`src/triggers/metadata.js`、`src/triggers/sources/{configuration,definition}.js`、`src/core/provider-error-codes.js`、`src/triggers/common/poll.js`。原因：保留模块的 `.d.ts`（ConnectionService、ExecutionTarget、RuntimeApi、OAuth flow、GitHub trigger 定义与时间线类型）引用其类型；运行时入口不加载这些模块，也不暴露对应路由/工具/能力。
 - KEEP Provider 依赖：`src/triggers/common/{encoding,integration,json}.js` 与 `src/triggers/signature.js` 被 GitHub Provider 的 trigger 定义引用，必须保留（无对应触发器路由/能力暴露）。

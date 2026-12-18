@@ -1,7 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { loadCatalog } from "../catalog-store.js";
-import { ActionPolicyService } from "../core/action-policy.js";
 import { ProviderLoader } from "../providers/provider-loader.js";
 import { executorModules } from "../providers/registry.generated.js";
 import { DEFAULT_OAUTH_CLOSE_DELAY_SECONDS, normalizeOAuthResultOrigins } from "./api/oauth-completion-page.js";
@@ -80,7 +79,6 @@ export async function createConnectorRuntime(options) {
             adminToken: options.adminToken,
             runtimeToken: options.runtimeToken,
             mcpOutputMode,
-            actionPolicy: new ActionPolicyService(options.actionPolicy),
             allowedCustomOAuth: options.allowedCustomOAuth,
             oauthClientEnvironment: options.oauthClientEnvironment,
             logger: options.logger,

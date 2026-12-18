@@ -70,7 +70,7 @@
 
 开发启动、Token、测试、自动化验收、人工验收环境部署/管理、UI 检查与 Provider 包处理见 [docs/runbook.md](docs/runbook.md) 与 [docs/acceptance-env.md](docs/acceptance-env.md)。
 
-常用门禁（Node 24；如使用仓库 `.tools/node24` 可先 `export PATH="$PWD/.tools/node24/bin:$PATH"`，或使用 nvm/系统 Node）：`npm test`（58 项）、`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`、`node scripts/check-docs.mjs`、`node scripts/acceptance.mjs`、`node scripts/ui-check.mjs`（19 组）、`npm run verify`、`node scripts/measure-runtime.mjs`、`node scripts/baseline.mjs`（首次需联网安装原生依赖）。UI 截图入档：`UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs`；自动化结果与人工项登记到 [docs/acceptance-record.md](docs/acceptance-record.md) 与 [docs/core-chain-checklist.md](docs/core-chain-checklist.md)。
+常用门禁（Node 24；如使用仓库 `.tools/node24` 可先 `export PATH="$PWD/.tools/node24/bin:$PATH"`，或使用 nvm/系统 Node）：`npm test`（59 项）、`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`、`node scripts/check-docs.mjs`、`node scripts/acceptance.mjs`、`node scripts/ui-check.mjs`（19 组）、`npm run verify`、`node scripts/measure-runtime.mjs`、`node scripts/baseline.mjs`（首次需联网安装原生依赖）。UI 截图入档：`UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs`；自动化结果与人工项登记到 [docs/acceptance-record.md](docs/acceptance-record.md) 与 [docs/core-chain-checklist.md](docs/core-chain-checklist.md)。
 
 ## 约定
 

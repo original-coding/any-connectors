@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { compress } from "hono/compress";
-import { ActionPolicyService } from "../core/action-policy.js";
 import { createActionSearchIndexProvider } from "../core/action-search.js";
 import { optionalRecord } from "../core/cast.js";
 import { ExecutionError } from "../core/execution-error.js";
@@ -26,16 +25,11 @@ import { createRuntimeExecutionRoutes } from "./api/runtime-execution-routes.js"
 export class ConnectServer {
     options;
     actionSearch;
-    actionPolicy;
     getPolicySnapshot;
     constructor(options) {
         this.options = options;
         this.actionSearch = options.actionSearch ?? createActionSearchIndexProvider(options.catalog.actions);
-        this.actionPolicy = options.actionPolicy ?? new ActionPolicyService();
-        this.getPolicySnapshot = createPolicySnapshotProvider({
-            actionPolicy: this.actionPolicy,
-            logger: options.logger,
-        });
+        this.getPolicySnapshot = createPolicySnapshotProvider({ logger: options.logger });
     }
     createApp() {
         const app = new Hono();
