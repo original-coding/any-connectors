@@ -6,7 +6,7 @@
 
 OpenConnector Provider 是当前实施的基础参考。**当前参考已固定为 `@oomol-lab/open-connector@1.12.1`（npm 包）**；来源与每个包参考的源文件/偏差记录在包的 `connector.json` 与 [Phase 0 报告](../reports/phase0-provider-runtime.md) 中。未记录的版本升级不得静默改变 Provider 行为。
 
-M01 已实测：Node.js 24.22.1 可直接使用 headless runtime；`getConnectorBuildOptions` 支持按 Provider 选择目录资产；默认构建通过裁剪脚本只保留 GitHub、Hacker News、企业微信 `wecom_mcp`。官方按需构建在 Node 下不重写执行器注册表，因此本项目补充了 Provider 目录/注册表裁剪。
+M01 已实测：Node.js 24.22.1 可直接使用 headless runtime；`getConnectorBuildOptions` 支持按 Provider 选择目录资产；默认构建通过裁剪脚本只保留 GitHub、Hacker News、企业微信机器人 `wecom_bot`、企业微信 `wecom_mcp`。官方按需构建在 Node 下不重写执行器注册表，因此本项目补充了 Provider 目录/注册表裁剪。
 
 ## 1. 已观察到的实现
 

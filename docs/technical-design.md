@@ -10,7 +10,7 @@
 
 - 单一 Node.js 进程；只监听回环。
 - Provider 定义、动作、执行器、凭据/OAuth 存储、自定义 MCP 服务由 OpenConnector headless runtime 提供；本项目在其上提供最小控制面、4 元 Agent 接口、包管理和三页原生 UI。
-- 默认不注册全部 Provider：`scripts/prune-runtime.mjs` 把 OpenConnector 包裁剪到本项目可选 Provider（GitHub、Hacker News、企业微信 `wecom_mcp`）；运行时通过 `getConnectorBuildOptions({ providers })` 只为已启用的内置 Provider 生成目录资产，并注册已启用的自定义 Provider 包。
+- 默认不注册全部 Provider：`scripts/prune-runtime.mjs` 把 OpenConnector 包裁剪到本项目可选 Provider（GitHub、Hacker News、企业微信机器人 `wecom_bot`、企业微信 `wecom_mcp`）；运行时通过 `getConnectorBuildOptions({ providers })` 只为已启用的内置 Provider 生成目录资产，并注册已启用的自定义 Provider 包。
 - 不实现 Go 网关、本地 stdio MCP、策略/Token scope/多用户/命名连接/审计/触发器/CLI/SDK/完整 OpenConnector 控制台。
 
 ```text
@@ -32,7 +32,7 @@ OpenAPI /openapi.json ───┘        │
 
 - 运行时：Node.js，已验证 24.22.1；满足 OpenConnector 要求的 `^22.23.4 || ^24.22.1 || >=26.12.1`。不使用 Bun/Go。
 - 进程入口：`src/server.js`；应用逻辑在 `src/app.js`；Node `http` 将真实 HTTP 请求转换为 Web `Request` 后交给应用，不依赖 Web 框架。
-- OpenConnector 依赖：`@oomol-lab/open-connector@1.12.1`。`postinstall` 运行裁剪脚本，只保留 `github`、`hackernews`、`wecom_mcp` 三个可选 Provider 的代码与目录；`registry.generated.js` 同步收窄。默认运行时不注册、不列出其余 Provider。
+- OpenConnector 依赖：`@oomol-lab/open-connector@1.12.1`。`postinstall` 运行裁剪脚本，只保留 `github`、`hackernews`、`wecom_bot`、`wecom_mcp` 四个可选 Provider 的代码与目录；`registry.generated.js` 同步收窄。默认运行时不注册、不列出其余 Provider。
 - 实测：裁剪后的 OpenConnector 包约 4.7MB（原始解包约 148MB）；默认空载 Provider 数 0、启动 RSS 约 84MB；加载 Hacker News 后 14 个动作、RSS 约 87MB；加载 GitHub 后 147 个动作、RSS 约 88MB。npm 依赖树仍有 701 个节点（约 128MB `node_modules`），这是当前保留的容量限制，未抽取 Provider 核心。
 - 发行形态为“运行时 + 依赖”，不打包单文件。启动命令见 [runbook.md](runbook.md)。
 
@@ -74,7 +74,7 @@ OpenAPI /openapi.json ───┘        │
 
 - 通用远端 MCP 通过 OpenConnector `/api/custom-mcp` 管理，支持 Streamable HTTP/SSE 与 no-auth/headers/OAuth；不使用 stdio、不拉起本地进程。
 - 首次保存连接自动发现工具；之后可手动同步；同步失败保留上次工具集合并记录 `syncError`。
-- 企业微信可使用 OpenConnector 内置 `wecom_mcp`（单 MCP URL + `list_tools`/`call_tool`），也可作为自定义 MCP 服务接入。
+- 企业微信可使用 OpenConnector 内置 `wecom_bot`（企业微信群机器人 / API 模式智能机器人动作）与 `wecom_mcp`（单 MCP URL + `list_tools`/`call_tool`），也可作为自定义 MCP 服务接入。
 
 ### 3.6 禅道 Provider 包
 
@@ -123,7 +123,7 @@ OpenAPI /openapi.json ───┘        │
 
 ## 6. 测试策略
 
-- `test/agent.test.js`：空运行时、Token/鉴权、MCP 4 工具与 `/v1` 等价、包安装/禁用/卸载、Hacker News（可选外网执行）、GitHub 目录/鉴权/OAuth 配置与授权启动、guide schema、不暴露管理接口。
+- `test/agent.test.js`：空运行时、Token/鉴权、MCP 4 工具与 `/v1` 等价、包安装/禁用/卸载、Hacker News（可选外网执行）、GitHub 目录/鉴权/OAuth 配置与授权启动、企业微信机器人动作与官网/帮助、guide schema、不暴露管理接口。
 - `test/zentao.test.js`：假禅道 REST（v2+v1、分页/字段/错误）、10 个只读动作、凭据校验失败保留旧连接、错误脱敏、日志不含 Token。
 - `test/mcp.test.js`：假远端 HTTP MCP（no-auth 与 headers）发现/调用/失败保留、企业微信包动作面、无 runs；不使用 stdio。
 - `test/lifecycle.test.js`：Token 轮换、备份/恢复/校验、损坏 settings 拒绝、重置、日志/文件名脱敏。

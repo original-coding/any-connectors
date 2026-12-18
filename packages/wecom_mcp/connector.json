@@ -6,5 +6,9 @@
   "source": "OpenConnector 1.12.1 bundled provider (single remote MCP URL, list_tools/call_tool)",
   "providerReference": "@oomol-lab/open-connector@1.12.1 assets/open-connector/catalog/apps/wecom_mcp.json + src/providers/wecom_mcp/executors.js; no code changes; QR/expiry/dual-upstream enhancements omitted",
   "credentialValidation": true,
-  "license": "Modified Apache-2.0 (OpenConnector); see NOTICE.md"
+  "license": "Modified Apache-2.0 (OpenConnector); see NOTICE.md",
+  "help": {
+    "description": "从企业微信 API 模式机器人的权限页面复制私密 Streamable HTTP 地址，并按官方说明授权所需能力；仅接受 qyapi.weixin.qq.com。",
+    "docsUrl": "https://open.work.weixin.qq.com/help2/pc/21676"
+  }
 }

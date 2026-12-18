@@ -73,7 +73,7 @@ curl -sS -X POST http://127.0.0.1:4310/api/agent/token/rotate -H "Authorization:
 
 ## 5. Provider 包与连接
 
-仓库内置可选包：`github`、`hackernews`、`wecom_mcp`、`zentao`。通过 UI「安装 Provider 包」安装，或调用 API：
+仓库内置可选包：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`、`zentao`。通过 UI「安装 Provider 包」安装，或调用 API：
 
 ```sh
 # 安装仓库内置包
@@ -88,7 +88,8 @@ curl -sS -X POST http://127.0.0.1:4310/api/packages/install \
 
 - 安装后在连接器详情中配置单连接；Provider 声明了 `credentialValidation` 时保存前会运行校验，失败不会覆盖已有连接。未声明校验能力的连接允许保存，但控制台会标记“未验证”，不能当作已测试。
 - 远端 MCP：UI「添加远端 MCP」或 `POST /api/mcp-services`；支持 no-auth/headers/OAuth；连接后自动发现工具，后续可“测试并同步工具”（`POST /api/connectors/:service/test` / `sync`）。
-- 企业微信：内置 `wecom_mcp` 路径由人工使用真实 URL 验证（上游校验器不接受私有/回环假地址）；通用“添加远端 MCP”路径有自动化测试，也可用于内网企业微信 MCP。
+- 企业微信机器人：安装 `wecom_bot` 包，按详情页的官网/字段链接填写群 webhook 密钥，或选择自定义凭据填写 Bot ID 与 Secret。
+- 企业微信 MCP：安装 `wecom_mcp` 包，按详情页的官网/接入帮助链接填写 MCP URL；内置路径由人工使用真实 URL 验证（上游校验器不接受私有/回环假地址）；通用“添加远端 MCP”路径有自动化测试，也可用于内网企业微信 MCP。
 - 禁用包保留连接；卸载包删除包与对应本地连接；远端账号授权不自动撤销。
 
 ## 5.1 GitHub OAuth 人工接入验收
@@ -141,7 +142,7 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 该环境 Token
 ### 7.2 自动化测试与隔离验收
 
 ```sh
-npm test                                  # 离线自动化测试（共 19 个用例）
+npm test                                  # 离线自动化测试（共 20 个用例）
 ANY_CONNECTORS_NETWORK_TESTS=1 npm test   # 额外执行未修改 Hacker News 外网动作
 npm run check                             # Markdown 相对链接 + ticket 状态
 npm run verify                            # 测试 + 文档检查 + 独立验收环境
@@ -158,5 +159,5 @@ npm run test:ui                           # 可选：无头 Chrome UI 检查（�
 - 401：运行 `npm run token` 重新获取 Token；Token 轮换后旧值立即失效。
 - 连接保存失败：检查 Provider 的 URL/Token/权限；禅道可先直接验证 `projects_list` 所需 REST 权限；错误只显示脱敏状态。
 - 禅道/内网 MCP 连接失败：确认服务监听在内网地址/主机名而非回环（默认可访问内网；若显式设置了 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 请移除），且 DNS 解析结果是局域网地址；OpenConnector 仍会阻止 `127.0.0.1` 和解析到回环的域名。企业微信内置 `wecom_mcp` 的校验器不接受私有/回环地址，内网测试请改用自定义 MCP 服务。
-- 内置 Provider 不可安装：默认构建只保留 GitHub、Hacker News、企业微信三个内置 Provider；其他 Provider 需要先扩展裁剪列表与可选包，不在当前范围。
+- 内置 Provider 不可安装：默认构建只保留 GitHub、Hacker News、企业微信机器人、企业微信 MCP 四个内置 Provider；其他 Provider 需要先扩展裁剪列表与可选包，不在当前范围。
 - 日志：`GET /api/logs`、`DELETE /api/logs` 或设置页；不提供 runs/审计/回放。

@@ -19,8 +19,9 @@
   - `credentialValidation`：可选布尔值，声明 Provider 是否提供凭据校验器；控制台据此在连接保存后显示“已校验”或“未验证”。未声明时按 auth 定义的 `testAction` 推断，内置可选包已显式声明；
   - 二选一：
     - `entry`：加载入口的包内相对路径，模块导出 `CustomProvider`（命名导出 `provider` 或 default），返回 `{ provider: { definition, load } }`；
-    - `builtinService`：选择一个 OpenConnector 内置 Provider 的 service，包不携带 Provider 代码；本项目随附的 GitHub、Hacker News、企业微信包使用此方式。
+    - `builtinService`：选择一个 OpenConnector 内置 Provider 的 service，包不携带 Provider 代码；本项目随附的 GitHub、Hacker News、企业微信机器人、企业微信 MCP 包使用此方式。
 - **安装元数据** `.installed.json`：由安装器写入，包含 `enabled`、包文件 SHA-256 校验和、安装时间与来源。
+- 可选 `help`：Provider 级接入引导，`description` 与 `docsUrl` 会在控制台展示为帮助链接；不覆盖 Provider 自身字段说明。
 - 包可以包含自带 `node_modules`；安装/备份/恢复都会保留自带依赖。未包含时安装器在包目录创建指向宿主 `node_modules` 的符号链接，以便解析 `@oomol-lab/open-connector/provider`。当前禅道包依赖宿主运行时。
 - 包不包含：本地 stdio 命令、触发器运行代码（当前范围不支持触发器）、运行时 Token scope/策略、在线更新配置。
 
@@ -32,6 +33,7 @@ Provider definition 中的认证方式、字段、action schema、读写提示�
 | --- | --- | --- | --- |
 | `packages/github` | `github` | `builtinService` | 复用 GitHub REST Provider（OAuth/API key/自定义凭据） |
 | `packages/hackernews` | `hackernews` | `builtinService` | 复用公开 Hacker News Provider |
+| `packages/wecom_bot` | `wecom_bot` | `builtinService` | 复用企业微信机器人（群 webhook + API 模式智能机器人） |
 | `packages/wecom_mcp` | `wecom_mcp` | `builtinService` | 复用企业微信单 MCP URL Provider |
 | `packages/zentao` | `zentao` | `entry` | 本项目 REST Provider 包，URL + 手动 Token，10 个只读动作 |
 

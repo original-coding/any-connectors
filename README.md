@@ -2,7 +2,7 @@
 
 > 本地单用户连接器网关：在本机接入、配置、启用外部 Provider，让 Agent 通过本地 MCP 4 元工具或 HTTP `/v1` 按需发现和执行动作。Provider 执行基础复用 OpenConnector。
 
-**当前状态：最小运行时已实现。** Node.js 24.22.1 实测；默认构建只保留本项目可选 Provider 包（GitHub、Hacker News、企业微信 `wecom_mcp`）的 OpenConnector 代码与目录，不注册其余 1,700 余个 Provider。真实企业微信 URL/权限与真实禅道 21.7.9 环境仍未验证，见 [验收记录](docs/acceptance-record.md)。
+**当前状态：最小运行时已实现。** Node.js 24.22.1 实测；默认构建只保留本项目可选 Provider 包（GitHub、Hacker News、企业微信机器人 `wecom_bot`、企业微信 `wecom_mcp`）的 OpenConnector 代码与目录，不注册其余 1,700 余个 Provider。真实企业微信 URL/权限与真实禅道 21.7.9 环境仍未验证，见 [验收记录](docs/acceptance-record.md)。
 
 开发与 agent 入口：[AGENTS.md](AGENTS.md)；文档入口：[docs/README.md](docs/README.md)。
 
@@ -42,7 +42,7 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 查看该环境 Token
 
 **保留**
 
-- OpenConnector 内置 Provider 原样复用：GitHub（OAuth/API key/自定义凭据，动作目录）、Hacker News（无需凭据）、企业微信 `wecom_mcp`（单 MCP URL + `list_tools`/`call_tool`）；
+- OpenConnector 内置 Provider 原样复用：GitHub（OAuth/API key/自定义凭据，动作目录）、Hacker News（无需凭据）、企业微信机器人 `wecom_bot`（群 webhook + API 模式智能机器人 54 个动作）、企业微信 `wecom_mcp`（单 MCP URL + `list_tools`/`call_tool`）；
 - 通用远端 MCP：通过 OpenConnector 自定义 MCP 服务添加、鉴权、同步工具、调用；
 - 禅道：本项目 OpenConnector REST Provider 包，只读 10 个动作，URL + 手动 Token，假 REST 测试；
 - 单运行时 Token、单连接配置、本地 Provider 包安装/禁用/卸载；
@@ -62,7 +62,7 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 查看该环境 Token
 ## 技术实现
 
 - **运行时**：Node.js 单进程；Provider 运行时为 `@oomol-lab/open-connector@1.12.1` headless runtime，Provider-facing API 不变。
-- **默认构建**：`npm install` 后自动执行 `scripts/prune-runtime.mjs`，把 OpenConnector 包裁剪到 GitHub、Hacker News、企业微信三个可选 Provider；其余 Provider 代码/目录不进入默认运行时。OpenConnector 自身依赖树仍然由 npm 安装（体积记录见 Phase 0 报告），未抽取 Provider 核心。
+- **默认构建**：`npm install` 后自动执行 `scripts/prune-runtime.mjs`，把 OpenConnector 包裁剪到 GitHub、Hacker News、企业微信机器人、企业微信 MCP 四个可选 Provider；其余 Provider 代码/目录不进入默认运行时。OpenConnector 自身依赖树仍然由 npm 安装（体积记录见 Phase 0 报告），未抽取 Provider 核心。
 - **Provider 包**：人工分发的目录/zip，`connector.json` 包装清单 + OpenConnector 兼容入口；仓库内置可选包位于 `packages/`。详见 [Provider 包规范](docs/connector-packages.md)。
 - **存储**：数据目录内含 `runtime/connect.sqlite`（OpenConnector 运行时数据库）、`packages/`、`settings.json`、`master.key`、`logs/app.log`。凭据由 OpenConnector 加密存储；`runLimit: 0`，不保留 runs。
 - **安全边界**：只监听回环；单一运行时 Token 同时保护管理面和 Agent 入口；Provider 网络默认允许内网（本项目决定）；沿用 OpenConnector 的 `OOMOL_CONNECT_*` 环境变量语义，显式设为非真值可关闭内网访问（回环/链路本地/云元数据始终阻止）；日志与错误不回显凭据，不保存请求/响应正文。

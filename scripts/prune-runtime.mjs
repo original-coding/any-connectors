@@ -6,7 +6,7 @@ import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const KEEP = ["github", "hackernews", "wecom_mcp"];
+const KEEP = ["github", "hackernews", "wecom_bot", "wecom_mcp"];
 const root = fileURLToPath(new URL("../node_modules/@oomol-lab/open-connector/", import.meta.url));
 const providersDir = join(root, "src", "providers");
 const catalogApps = join(root, "assets", "open-connector", "catalog", "apps");

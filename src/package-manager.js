@@ -49,6 +49,11 @@ function validateManifest(manifest, directory) {
   if (manifest.credentialValidation !== undefined && typeof manifest.credentialValidation !== "boolean") {
     throw new Error("connector.json credentialValidation must be a boolean.");
   }
+  if (manifest.help !== undefined) {
+    if (!manifest.help || typeof manifest.help !== "object" || Array.isArray(manifest.help)) throw new Error("connector.json help must be an object.");
+    if (manifest.help.description !== undefined && typeof manifest.help.description !== "string") throw new Error("connector.json help.description must be a string.");
+    if (manifest.help.docsUrl !== undefined && typeof manifest.help.docsUrl !== "string") throw new Error("connector.json help.docsUrl must be a string.");
+  }
   if (typeof manifest.providerReference !== "string") throw new Error("connector.json providerReference must describe the upstream reference.");
   const hasBuiltin = manifest.builtinService !== undefined;
   if (hasBuiltin) {

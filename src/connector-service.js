@@ -146,6 +146,7 @@ export class ConnectorService {
       credentialValidation: Boolean(
         !mcp && (packageEntry?.credentialValidation ?? authMethods.some((auth) => auth.testAction)),
       ),
+      help: packageEntry?.help,
       oauthClient: setup.data?.oauthClient,
       actions: (provider.actions || []).map((action) => ({
         id: action.id,
@@ -173,6 +174,7 @@ export class ConnectorService {
       providerReference: entry.providerReference,
       license: entry.license,
       credentialValidation: entry.credentialValidation,
+      help: entry.help,
       enabled: entry.enabled,
       checksum: entry.checksum,
       installedAt: entry.installedAt,

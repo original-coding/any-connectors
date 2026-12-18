@@ -47,3 +47,8 @@
 - 企业微信复用内置 `wecom_mcp`（单 MCP URL + `list_tools`/`call_tool`）；也可用自定义 MCP 服务。二维码/到期/双 upstream/直出工具名增强未实现。
 - 无本地 MCP 客户端、无 stdio 子进程；测试使用假 HTTP MCP 服务（`test/mcp.test.js`），并验证不保留 runs。真实企业微信 URL/权限/授权到期未验证。
 - 实现提交 `cf8fc1f`，复核修复 `08589fe`。
+
+## 企业微信机器人补充
+
+- 新增内置可选包 `wecom_bot`（企业微信群机器人 + API 模式智能机器人，54 个动作），复用 OpenConnector 原始 Provider；真实接入仍为人工验证。
+- Provider 详情展示 `homepageUrl` 官网链接，以及字段说明/`help` 元数据中的官方接入链接。

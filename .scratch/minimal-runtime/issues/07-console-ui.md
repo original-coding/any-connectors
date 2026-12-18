@@ -59,3 +59,7 @@
 ## 代码审查后补充
 
 - 无校验器连接显示“未验证”；OAuth 客户端配置与授权入口保留，GitHub OAuth 作为人工验收门；设置页不增加网络开关展示。
+
+## 接入引导补充
+
+- Provider 详情右上角显示官网链接；认证字段说明中的 URL 自动转成可点击链接；`connector.json` 的 `help.description`/`help.docsUrl` 提供官方接入帮助。

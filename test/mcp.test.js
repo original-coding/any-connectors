@@ -129,6 +129,8 @@ test("企业微信复用 OpenConnector wecom_mcp：动作与单 MCP URL 凭据�
     assert.deepEqual(detail.data.actions.map((action) => action.name).sort(), ["call_tool", "list_tools"]);
     assert.equal(detail.data.authMethods[0].fields[0].key, "mcpUrl");
     assert.equal(detail.data.authMethods[0].fields[0].secret, true);
+    assert.equal(detail.data.homepageUrl, "https://work.weixin.qq.com");
+    assert.equal(detail.data.help.docsUrl, "https://open.work.weixin.qq.com/help2/pc/21676");
     // OpenConnector's built-in wecom_mcp validator intentionally refuses private/loopback
     // test endpoints. The reusable MCP execution path is covered by the custom MCP tests;
     // real WeCom URLs and permissions remain a documented manual gate.

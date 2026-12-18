@@ -102,6 +102,22 @@ test("安装未修改的 OpenConnector GitHub 复杂 Provider 后动作目录与
   } finally { await ctx.cleanup(); }
 });
 
+test("安装企业微信机器人 Provider：动作目录、鉴权方式、官网与接入帮助", async () => {
+  const ctx = await makeApp();
+  try {
+    await installBundled(ctx.app, ctx.request, "wecom_bot");
+    const detail = await ctx.json("/api/connectors/wecom_bot");
+    assert.equal(detail.response.status, 200);
+    assert.equal(detail.data.displayName, "企业微信机器人");
+    assert.equal(detail.data.actions.length, 54);
+    assert.equal(detail.data.authTypes.includes("api_key"), true);
+    assert.equal(detail.data.authTypes.includes("custom_credential"), true);
+    assert.equal(detail.data.homepageUrl, "https://work.weixin.qq.com");
+    assert.equal(detail.data.help.docsUrl, "https://developer.work.weixin.qq.com/document/path/91770");
+    assert.equal(detail.data.credentialValidation, true);
+  } finally { await ctx.cleanup(); }
+});
+
 test("Provider 包可禁用、启用与卸载，禁用后动作不可用", async () => {
   const ctx = await makeApp();
   try {

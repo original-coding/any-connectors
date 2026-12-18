@@ -22,6 +22,16 @@ function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
 }
 
+function linkify(value) {
+  const safe = esc(value);
+  return safe.replace(/https?:\/\/[^\s<]+/g, (match) => {
+    const trailing = /[.,;!?)\]]+$/.exec(match)?.[0] || "";
+    const url = trailing ? match.slice(0, -trailing.length) : match;
+    if (!url) return match;
+    return `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${trailing}`;
+  });
+}
+
 function toast(message, type = "") {
   const node = document.createElement("div");
   node.className = `toast ${type}`;
@@ -227,6 +237,7 @@ async function renderDetail() {
         </div>
       </div>
       <div class="page-actions">
+        ${detail.homepageUrl ? `<a class="button ghost" href="${esc(detail.homepageUrl)}" target="_blank" rel="noopener noreferrer">官网 ↗</a>` : ""}
         ${mcpInfo ? `<button class="button" id="disable">${disabled ? "启用服务" : "禁用服务"}</button><button class="button danger" id="delete-mcp">删除服务</button>` : ""}
         ${packageInfo ? `<button class="button" id="disable-package">${packageInfo.enabled ? "禁用包" : "启用包"}</button><button class="button danger" id="uninstall">卸载包</button>` : ""}
       </div>
@@ -312,7 +323,7 @@ function overviewHtml(detail) {
       <h3>鉴权方式</h3>
       <p class="panel-sub">${esc((detail.authTypes || []).join(", ") || "由 Provider 定义")}。Provider 必需 OAuth scope 由 Provider 协议保留。</p>
       <div class="row">${(detail.authTypes || []).map((type) => `<span class="tag">${esc(type)}</span>`).join("")}</div>
-      ${detail.description ? `<p class="small-text mt">${esc(detail.description)}</p>` : ""}
+      ${detail.description ? `<p class="small-text mt">${linkify(detail.description)}</p>` : ""}
     </div>`;
 }
 
@@ -349,7 +360,8 @@ function renderConnectionForm(detail) {
     const alreadyNoAuth = type === "no_auth" && Boolean(detail.connection?.configured);
     $("#auth-fields").innerHTML = isOAuth ? oauthFormHtml(detail, auth) : alreadyNoAuth ? `
       <p class="small-text">此 Provider 不需要凭据，虚拟连接已启用。</p>` : `
-      ${auth.description ? `<p class="small-text">${esc(auth.description)}</p>` : ""}
+      ${detail.help ? `<div class="alert warn">${detail.help.description ? linkify(detail.help.description) : ""}${detail.help.docsUrl ? `${detail.help.description ? " " : ""}<a href="${esc(detail.help.docsUrl)}" target="_blank" rel="noopener noreferrer">查看官方接入说明 ↗</a>` : ""}</div>` : ""}
+      ${auth.description ? `<p class="small-text">${linkify(auth.description)}</p>` : ""}
       ${type === "no_auth" ? `<p class="small-text">此 Provider 不需要凭据；启用后会创建虚拟连接。</p>` : ""}
       <p class="hint">${type === "no_auth" ? "" : detail.credentialValidation ? "Provider 声明了凭据校验能力：保存前会测试，失败不会覆盖旧连接。" : "此 Provider 未声明凭据校验器：允许保存，但连接会标记为未验证。"}</p>
       <div class="form-grid mt">
@@ -358,7 +370,7 @@ function renderConnectionForm(detail) {
           ${field.inputType === "textarea" || field.inputType === "json"
             ? `<textarea id="cred-${esc(field.key)}" data-cred="${esc(field.key)}" placeholder="${esc(field.placeholder || "")}"></textarea>`
             : `<input id="cred-${esc(field.key)}" class="input" data-cred="${esc(field.key)}" type="${field.secret ? "password" : "text"}" placeholder="${esc(field.placeholder || "")}" autocomplete="off">`}
-          ${field.description ? `<p class="help">${esc(field.description)}</p>` : ""}
+          ${field.description ? `<p class="help">${linkify(field.description)}</p>` : ""}
           ${field.secret ? `<p class="help">不会回显；更新时留空表示保留原值（如 Provider 支持）。</p>` : ""}
         </div>`).join("")}
       </div>
@@ -379,7 +391,7 @@ function oauthFormHtml(detail, auth) {
     <div class="form-grid mt">
       ${fields.map((field) => `<div class="field"><label for="oauth-${esc(field.key)}">${esc(field.label)}${field.required ? " *" : ""}</label>
         <input id="oauth-${esc(field.key)}" class="input" data-oauth="${esc(field.key)}" type="${field.secret ? "password" : "text"}" placeholder="${esc(field.placeholder || "")}" value="${field.key === "clientId" && client.clientId ? esc(client.clientId) : ""}" autocomplete="off">
-        ${field.description ? `<p class="help">${esc(field.description)}</p>` : ""}</div>`).join("")}
+        ${field.description ? `<p class="help">${linkify(field.description)}</p>` : ""}</div>`).join("")}
     </div>
     <div class="row mt">
       <button class="button" id="save-oauth-config">保存 OAuth 客户端配置</button>

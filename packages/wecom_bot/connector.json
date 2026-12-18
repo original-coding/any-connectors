@@ -1,0 +1,14 @@
+{
+  "service": "wecom_bot",
+  "displayName": "企业微信机器人",
+  "version": "1.0.0",
+  "builtinService": "wecom_bot",
+  "source": "OpenConnector 1.12.1 bundled provider (group webhook + API-mode smart bot)",
+  "providerReference": "@oomol-lab/open-connector@1.12.1 assets/open-connector/catalog/apps/wecom_bot.json + src/providers/wecom_bot/**; no provider code changes",
+  "credentialValidation": true,
+  "license": "Modified Apache-2.0 (OpenConnector); see NOTICE.md",
+  "help": {
+    "description": "群机器人使用 webhook 密钥；API 模式智能机器人使用 Bot ID 与 Secret。创建与授权方式见官方说明。",
+    "docsUrl": "https://developer.work.weixin.qq.com/document/path/91770"
+  }
+}

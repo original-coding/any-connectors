@@ -30,7 +30,7 @@
 | --- | --- |
 | GitHub 等 OpenConnector 内置 REST/MCP Provider | 直接原样复用 |
 | 通用远端 MCP | OpenConnector 自定义 MCP 服务或对应 MCP Provider |
-| 企业微信 | OpenConnector `wecom_mcp` 或自定义 MCP 服务；二维码/到期/双 upstream/直出工具名等增强默认不做，如保留只做最小控制面/UI 包装 |
+| 企业微信 | OpenConnector `wecom_bot`（机器人）、`wecom_mcp` 或自定义 MCP 服务；二维码/到期/双 upstream/直出工具名等增强默认不做，如保留只做最小控制面/UI 包装 |
 | 禅道 | 本项目自己的 OpenConnector REST Provider 包；只读；禅道 URL + 手动 token；不依赖外部 ZenTao MCP 服务 |
 | 本地 stdio MCP | 不支持 |
 

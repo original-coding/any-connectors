@@ -35,7 +35,7 @@ Any Connectors 是本地单用户连接器网关：用户把外部系统的 Prov
 
 - OpenConnector 内置的 REST Provider（如 GitHub）和 MCP Provider（如 `wecom_mcp`）直接复用，不迁移为其他格式。
 - **通用远端 MCP**：使用 OpenConnector 自定义 MCP 服务或对应 MCP Provider，不另写通用 MCP 客户端。
-- **企业微信**：使用 OpenConnector `wecom_mcp` 或自定义 MCP 服务；MCP 执行由 OpenConnector 运行时负责。
+- **企业微信**：使用 OpenConnector `wecom_bot`（机器人 webhook / API 模式智能机器人）、`wecom_mcp` 或自定义 MCP 服务；MCP 执行由 OpenConnector 运行时负责。
 - 企业微信的二维码/深链引导、到期提示、双 upstream、直接工具名等增强不在最小版本中默认实现；如确需，只允许作为控制面/UI 的薄包装补充，不改 MCP 执行代码。
 
 ### 4.2 禅道
@@ -99,6 +99,6 @@ Any Connectors 是本地单用户连接器网关：用户把外部系统的 Prov
 - Provider 核心：使用 OpenConnector 1.12.1 headless runtime，裁剪默认 Provider 代码与目录；未抽取核心。
 - Provider 包：`connector.json` + OpenConnector 兼容入口；内置 Provider 通过 `builtinService` 选择；详见 [connector-packages.md](connector-packages.md)。
 - Agent facade：控制面直接实现固定 4 元工具与 `/v1`，执行走 OpenConnector runtime；不直接暴露其管理/多连接 MCP 工具面。
-- 企业微信：复用 `wecom_mcp` 或自定义 MCP 服务；二维码、到期提示、双 upstream、直出工具名等增强不实现。
+- 企业微信：复用 `wecom_bot`、`wecom_mcp` 或自定义 MCP 服务；二维码、到期提示、双 upstream、直出工具名等增强不实现。
 - OAuth：保留 Provider OAuth 接入；GitHub OAuth 是当前人工验收门，客户端配置在控制台本地完成。
 - 未验证：真实企业微信 URL/权限/授权到期、真实禅道 21.7.9 字段/权限/Token TTL、真实 GitHub OAuth 授权流程；这些不得用假服务结果替代。
