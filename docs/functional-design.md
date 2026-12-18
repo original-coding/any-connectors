@@ -23,9 +23,9 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 - **目录与详情**：展示 Provider 实际提供的名称、描述、官网、分类、鉴权方式、动作数与动作列表；Provider 元数据以运行时目录为准。
 - **接入引导**：展示 setup 返回的全部鉴权方式与字段（标签、必填、占位、说明、secret 提示）、注册与帮助说明、官网/官方文档链接、OAuth 回调地址与缺失客户端配置提示；字段说明中的官方链接可点击；引导信息只来自 Provider 或官方来源。
 - **凭据接入**：支持 API Key、自定义凭据、OAuth、no-auth；保存前执行 Provider 凭据校验器；校验失败不覆盖已有连接并给出脱敏错误；“已校验/未验证”以 `connector.json` 的 `credentialValidation` 显式声明为准（未声明视为未验证；实际校验由 Provider 的 `credentialValidators` 执行）。
-- **OAuth 接入**：在控制台保存 OAuth 客户端配置，发起授权并打开 Provider 授权页，`/oauth/callback` 完成授权，连接状态回显。
+- **OAuth 接入**：在控制台保存 OAuth 客户端配置，发起授权并打开 Provider 授权页，`/oauth/callback` 完成授权，连接状态回显。已保存配置的 `clientId` 与 Provider 声明的非 secret 扩展字段（如 workspace）回显并预填；secret 不回显；只改 `clientId`/其他字段且不重填 secret 时保留已存配置（extra 不丢失）。
 - **扫码接入**：企业微信机器人支持本地扫码创建智能机器人；二维码本地生成、5 分钟有效；服务端轮询并一次性读取结果，直接保存为连接；Secret 不出服务端；失败/过期提供手动填写回退。
-- **自定义远端 MCP**：添加 Streamable HTTP / SSE 远端服务与鉴权（no-auth/headers/OAuth）；自动发现并同步工具为动作；支持测试、同步、更新、删除；同步失败保留上次工具集合并显示错误。
+- **自定义远端 MCP**：添加 Streamable HTTP / SSE 远端服务与鉴权（no-auth/headers/OAuth）；自动发现并同步工具为动作；支持测试、同步、更新显示名/启停、删除（端点、传输与鉴权创建后固定，不提供修改）；同步失败保留上次工具集合并显示错误。
 - **连接管理**：每个连接器一份配置/凭据（单连接）；状态为已连接 / 待配置 / 已禁用；支持启用、禁用、删除连接。
 - **动作**：目录、搜索、详情、指南（markdown + 完整输入/输出 schema）、调试执行；执行走真实执行路径，返回结果或脱敏错误。
 
@@ -41,16 +41,16 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 
 - **MCP**：`POST /mcp` 无状态 JSON-RPC（Streamable HTTP 兼容）；单一本地 Token；恰 4 个工具：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；`/mcp/tools` 提供工具摘要；支持 `initialize`、`ping`、`tools/list`、`tools/call`，不提供 `resources`/`prompts`。工具名称、描述、输入 schema、结果与错误语义沿用 OpenConnector 已验证的 MCP 实现；`get_action_guide` 返回完整输入/输出 schema，`execute_action` 不返回执行审计或连接元数据。
 - **发现顺序**：`list_apps` 找到连接器 → `search_actions` 找到工具 → `get_action_guide` 获取说明与 schema → `execute_action` 调用；搜索只返回摘要，schema 按需获取。
-- **HTTP 等价链路**：`/v1/health`、`/v1/providers`、`/v1/providers/:service/setup`、`/v1/actions`、`/v1/actions/search`、`/v1/actions/:actionId` 等；动作指南可通过 `/api/actions/:actionId/agent.md` 获取，与 MCP guide 同源；Provider OAuth 回调 `/oauth/callback`；成功响应 `meta:{}`、无审计与多连接字段。
+- **HTTP 等价链路**：`/v1/health`、`/v1/providers`、`/v1/providers/:service/setup`、`/v1/actions`、`/v1/actions/search`、`/v1/actions/:actionId` 等；动作指南可通过 `/api/actions/:actionId/agent.md` 获取，与 MCP guide 同源；Provider OAuth 回调 `/oauth/callback`；成功响应 `meta:{}`、无审计与多连接字段。动作 ID 为 `<service>.<tool>`（service `[a-z0-9_-]{1,100}`，tool `[A-Za-z0-9_.-]{1,128}`），含 `-`/`.` 的合法工具名（如自定义 MCP 的 `get-item`、`sum.v1`）在详情、指南、`/v1` 与调试中可用。
 - **OpenAPI**：`/openapi.json` 是公开发现文档（浏览器可直接打开；边缘注入本地 Token 后转发 runtime，Token 不进入 URL 或响应），内容恰为实际暴露的 23 条路径；`/v1/health` 需 Token，其余 `/v1`、`/mcp`、`/api/*` 均需 Token。
-- **认证与访问**：单一本地 Token，管理面与 Agent 共用；轮换/重置后旧 Token 立即失效；只监听本机回环；单连接使用默认连接；目标外与未知路径返回 404（未授权统一 401）。
+- **认证与访问**：单一本地 Token，管理面与 Agent 共用；轮换/重置后旧 Token 立即失效；只监听本机回环；单连接使用默认连接，非默认连接名/别名/连接 ID（`x-oo-connector-app-id`/`connectionId`）均不被接受（400 `unsupported_connection_name`）；目标外与未知路径返回 404（未授权统一 401）。
 
 ### 2.4 控制台
 
 - **页面**：连接器、Agent 接入、设置（极简）。
 - **连接器页**：搜索、状态筛选（全部/已连接/待配置/已禁用）、卡片与详情、接入表单（凭据/OAuth/扫码/自定义 MCP）、连接状态与启停/删除、动作浏览与调试、Provider 包管理（内置可选包、本机目录、zip、启停、卸载）。
 - **Agent 接入页**：MCP/HTTP/OpenAPI 地址、Token 查看/复制/轮换、客户端配置片段、4 个工具说明；配置片段与实际 `tools/list` 一致。
-- **设置页**：版本、数据目录、公开地址、遮蔽的运行时 Token（复制/轮换/跳转 Agent 页）、备份/恢复/重置与最小脱敏日志。
+- **设置页**：版本、数据目录、公开地址、遮蔽的运行时 Token（渲染不请求完整 Token；复制时按需读取并写入剪贴板、不展开；轮换、跳转 Agent 页）、备份/恢复/重置与最小脱敏日志。
 - **可用性**：沿用 OpenConnector 已验证的控制台语言与接入流程——浅色界面、字段引导、官网/帮助链接、状态徽章、失败与空态提示、动作调试、代码块与复制。
 
 ### 2.5 本地运行与安全
@@ -96,4 +96,4 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 6. **本地运行与安全**：回环监听、单 Token、单连接、凭据不回显、日志脱敏、数据目录可重置；最小披露。
 7. **人工验证项**：真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9、真实外部 MCP 在具备环境时验证并记录；自动化使用假服务，不冒充真实环境验证。
 
-验收执行与证据记录在 [acceptance-record.md](acceptance-record.md)；独立复核由集成者在验收后执行，结果记入后续修复提交。
+验收执行与证据记录在 [acceptance-record.md](acceptance-record.md)；独立复核由集成者在验收后执行，复核发现、修复提交与复跑结果见 [acceptance-record.md](acceptance-record.md) §8。

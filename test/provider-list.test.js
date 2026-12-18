@@ -7,20 +7,14 @@ import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { getConnectorAssetDirectory } from "@oomol-lab/open-connector";
+import { KEEP_PROVIDERS } from "../scripts/runtime-contract.mjs";
 
 const execFileAsync = promisify(execFile);
 const VENDOR = "vendor/open-connector";
-const EXPECTED_KEEP = ["github", "hackernews", "wecom_bot", "wecom_mcp"];
+const EXPECTED_KEEP = [...KEEP_PROVIDERS].sort();
 
 async function exists(path) {
   try { await access(path); return true; } catch { return false; }
-}
-
-async function readKeep() {
-  const source = await readFile("scripts/prune-runtime.mjs", "utf8");
-  const match = /const KEEP = \[([^\]]+)\];/s.exec(source);
-  assert.ok(match, "prune-runtime.mjs 缺少 KEEP 列表");
-  return [...match[1].matchAll(/"([^"]+)"/g)].map((entry) => entry[1]);
 }
 
 async function builtinServices() {
@@ -70,7 +64,7 @@ function upstreamManifest(markdown) {
 }
 
 test("内置 Provider 包与默认裁剪列表一致，且代码/目录只包含 KEEP", async () => {
-  const keep = await readKeep();
+  const keep = KEEP_PROVIDERS;
   assert.deepEqual([...keep].sort(), EXPECTED_KEEP);
   assert.deepEqual(await builtinServices(), [...keep].sort());
 
@@ -108,7 +102,7 @@ test("内置 Provider 包与默认裁剪列表一致，且代码/目录只包含
 });
 
 test("Provider 文件与 UPSTREAM.md 校验和清单逐字节一致", async () => {
-  const keep = await readKeep();
+  const keep = KEEP_PROVIDERS;
   const manifest = upstreamManifest(await readFile(join(VENDOR, "UPSTREAM.md"), "utf8"));
   const files = await vendorProviderFiles(keep);
   assert.deepEqual([...manifest.keys()].sort(), files, "UPSTREAM.md 校验和清单与 KEEP Provider 文件集合不一致");
@@ -126,7 +120,7 @@ test("npm file: 依赖链接到 vendored runtime，且 packages/zentao 可解析
 });
 
 test("prune-runtime 幂等：重复执行不改变 vendor 内容，也不改动 KEEP Provider 文件", async () => {
-  const keep = await readKeep();
+  const keep = KEEP_PROVIDERS;
   const vendor = join(VENDOR);
   const before = new Map();
   for (const file of await walk(vendor)) before.set(file, await sha256(join(vendor, file)));
@@ -151,7 +145,7 @@ function authValidatorKey(type) {
 }
 
 test("Provider 包清单记录 vendored 来源与偏差，credentialValidation 与实际校验器一致", async () => {
-  const keep = await readKeep();
+  const keep = KEEP_PROVIDERS;
   const packageDirs = (await readdir("packages", { withFileTypes: true }))
     .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
   assert.deepEqual(packageDirs, [...keep, "zentao"].sort(), "packages 目录应恰好包含 KEEP 内置包与禅道包");
@@ -208,7 +202,7 @@ test("vendored runtime 资产目录与 Provider API 解析到 vendor", async () 
   const assetDir = await realpath(getConnectorAssetDirectory());
   assert.equal(assetDir, await realpath(join(VENDOR, "assets", "open-connector")));
   const catalogApps = (await readdir(join(assetDir, "catalog", "apps"))).filter((name) => name.endsWith(".json")).sort();
-  assert.deepEqual(catalogApps, (await readKeep()).map((service) => `${service}.json`).sort());
+  assert.deepEqual(catalogApps, KEEP_PROVIDERS.map((service) => `${service}.json`).sort());
   const providerApi = await realpath(fileURLToPath(import.meta.resolve("@oomol-lab/open-connector/provider")));
   assert.equal(providerApi, await realpath(join(VENDOR, "src", "provider.js")));
 });

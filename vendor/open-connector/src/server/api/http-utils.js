@@ -109,5 +109,8 @@ export function readConnectionName(context, body) {
     if (optionalString(context.req.header("x-oo-connector-app-id")) !== undefined) {
         throw new HttpRequestError("unsupported_connection_name", "Only the default connection is supported.");
     }
+    if (optionalString(body?.connectionId) !== undefined || optionalString(context.req.query("connectionId")) !== undefined) {
+        throw new HttpRequestError("unsupported_connection_name", "Only the default connection is supported.");
+    }
     return requested;
 }

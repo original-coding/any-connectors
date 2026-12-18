@@ -8,6 +8,6 @@
   "license": "MIT",
   "help": {
     "description": "OAuth Probe 官方接入说明：在 Provider 控制台创建 OAuth 应用并登记回调地址。",
-    "docsUrl": "https://docs.example.test/oauth-probe/start"
+    "docsUrl": "https://docs.example.test/oauth-probe/start?ref=console&lang=zh"
   }
 }

@@ -8,39 +8,13 @@ import { join, relative, resolve, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createConnectorRuntime } from "../vendor/open-connector/src/server/connector-runtime.js";
 import { defineApiKeyProviderExecutors, defineProviderAction, defineProviderExecutors, s } from "../vendor/open-connector/src/provider.js";
+import { KEEP_PROVIDERS, MCP_BANNED, MCP_TOOLS, OPENAPI_PATHS } from "../scripts/runtime-contract.mjs";
 
 const TOKEN = "composition-token-0123456789";
 const ORIGIN = "http://127.0.0.1:4599";
 const VENDOR = resolve("vendor/open-connector");
-const KEEP = ["github", "hackernews", "wecom_bot", "wecom_mcp"];
-
-const MCP_BANNED = /list_connections|connectionName|redactInputPaths|executionId|auditPersisted|remoteExecutionId|Execution Policy|\bpolicy\b|multiple accounts|named connection|connection grants/i;
-
-const ALLOWED_OPENAPI_PATHS = [
-  "/health",
-  "/v1/health",
-  "/v1/providers",
-  "/v1/providers/{service}/setup",
-  "/v1/actions",
-  "/v1/actions/search",
-  "/v1/actions/{actionId}",
-  "/api/providers",
-  "/api/providers/{service}",
-  "/api/actions",
-  "/api/actions/search",
-  "/api/actions/{actionId}",
-  "/api/actions/{actionId}/agent.md",
-  "/api/connections",
-  "/api/connections/{service}",
-  "/api/oauth/configs",
-  "/api/oauth/configs/{service}",
-  "/api/oauth/authorizations",
-  "/api/custom-mcp",
-  "/api/custom-mcp/{service}",
-  "/api/custom-mcp/{service}/sync",
-  "/mcp",
-  "/mcp/tools",
-];
+const KEEP = KEEP_PROVIDERS;
+const ALLOWED_OPENAPI_PATHS = OPENAPI_PATHS;
 
 function lanAddress() {
   for (const addresses of Object.values(networkInterfaces())) {
@@ -318,7 +292,7 @@ test("MCP：恰 4 工具，指南含完整 schema，执行无审计/多连接元
     assert.deepEqual(initResult.serverInfo, { name: "oomol-connect", version: "0.1.0" });
     assert.deepEqual(Object.keys(initResult.capabilities), ["tools"]);
     assert.equal("resources" in initResult.capabilities, false);
-    for (const name of ["list_apps", "search_actions", "get_action_guide", "execute_action"]) {
+    for (const name of MCP_TOOLS) {
       assert.match(initResult.instructions, new RegExp(`\\b${name}\\b`));
     }
     assert.doesNotMatch(initResult.instructions, MCP_BANNED);
@@ -326,7 +300,7 @@ test("MCP：恰 4 工具，指南含完整 schema，执行无审计/多连接元
     const listed = await ctx.mcpRaw("tools/list", {});
     assert.equal(listed.status, 200, listed.text.slice(0, 500));
     const tools = listed.body.result.tools;
-    assert.deepEqual(tools.map((tool) => tool.name), ["list_apps", "search_actions", "get_action_guide", "execute_action"]);
+    assert.deepEqual(tools.map((tool) => tool.name), MCP_TOOLS);
     const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
     assert.deepEqual(Object.keys(byName.list_apps.inputSchema.properties).sort(), ["cursor", "limit", "query"]);
     assert.deepEqual(Object.keys(byName.search_actions.inputSchema.properties).sort(), ["limit", "query", "service"]);
@@ -754,6 +728,7 @@ test("单连接：只接受默认连接，命名/别名/连接 ID 被拒绝", as
     const rejectedBodies = [
       { authType: "api_key", values: { apiKey: "secret-key" }, connectionName: "other" },
       { authType: "api_key", values: { apiKey: "secret-key" }, alias: "other" },
+      { authType: "api_key", values: { apiKey: "secret-key" }, connectionId: "other" },
     ];
     for (const body of rejectedBodies) {
       const rejected = await ctx.json("/api/connections/probe_cred", { method: "PUT", body });
@@ -764,6 +739,7 @@ test("单连接：只接受默认连接，命名/别名/连接 ID 被拒绝", as
     const rejectedVariants = [
       { path: "/api/connections/probe_cred?connectionName=other", headers: {} },
       { path: "/api/connections/probe_cred?alias=other", headers: {} },
+      { path: "/api/connections/probe_cred?connectionId=other", headers: {} },
       { path: "/api/connections/probe_cred", headers: { "x-oo-connector-alias": "other" } },
       { path: "/api/connections/probe_cred", headers: { "x-oo-connector-app-id": "other" } },
     ];
@@ -829,6 +805,8 @@ test("单连接：只接受默认连接，命名/别名/连接 ID 被拒绝", as
       { body: { input: { message: "x" } }, headers: {}, path: "/v1/actions/probe_cred.whoami?alias=other" },
       { body: { input: { message: "x" } }, headers: { "x-oo-connector-alias": "other" }, path: "/v1/actions/probe_cred.whoami" },
       { body: { input: { message: "x" } }, headers: { "x-oo-connector-app-id": "other" }, path: "/v1/actions/probe_cred.whoami" },
+      { body: { input: { message: "x" }, connectionId: "other" }, headers: {}, path: "/v1/actions/probe_cred.whoami" },
+      { body: { input: { message: "x" } }, headers: {}, path: "/v1/actions/probe_cred.whoami?connectionId=other" },
     ];
     for (const variant of rejectedExecutions) {
       const rejected = await ctx.json(variant.path, { method: "POST", headers: variant.headers, body: variant.body });

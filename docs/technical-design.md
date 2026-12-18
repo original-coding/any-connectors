@@ -37,9 +37,9 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 | 能力 | 内容 |
 | --- | --- |
 | Provider 与包 | 目录与 setup、执行器加载、`customProviders` 注册、内置可选 Provider 打包、目录资产生成（`getConnectorBuildOptions`）、包安装后重建 runtime |
-| 连接 | 单连接默认连接、凭据校验、保存/删除、连接状态；非默认连接名/别名/连接 ID/查询参数/请求头一律拒绝（400 `unsupported_connection_name`） |
-| 授权 | Provider OAuth 客户端配置、授权发起、`/oauth/callback`；自定义远端 MCP 的 no-auth/headers/OAuth |
-| 自定义 MCP | `/api/custom-mcp` 增删改、同步/测试；工具同步为动作 |
+| 连接 | 单连接默认连接、凭据校验、保存/删除、连接状态；仅默认连接：非默认 `connectionName`/`alias`（body/query/`x-oo-connector-alias`）、`x-oo-connector-app-id` 与 `connectionId`（body/query）一律拒绝（400 `unsupported_connection_name`） |
+| 授权 | Provider OAuth 客户端配置（详情回显 `clientId` 与非 secret `extra`，secret 不回显；表单保存合并已有 extra 并只提交非空 secret）、授权发起、`/oauth/callback`；自定义远端 MCP 的 no-auth/headers/OAuth |
+| 自定义 MCP | `/api/custom-mcp` 新增、更新显示名/启停、同步/测试、删除；端点、传输与鉴权创建后固定；工具同步为动作 |
 | 动作 | 目录、搜索、详情、指南（`/api/actions/:actionId/agent.md`，与 MCP `get_action_guide` 同源，含完整输入/输出 schema）、执行（`POST /v1/actions/:actionId`，无审计元数据） |
 | MCP | `POST /mcp` 恰 4 工具：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；`GET /mcp/tools` 同源摘要；`GET/DELETE /mcp` 由 runtime 返回 405；无 `resources`/`prompts` |
 | Agent 访问 | `/mcp`、`/mcp/tools`、`/v1/health`、`/v1/providers`、`/v1/providers/:service/setup`、`/v1/actions*`、`/openapi.json`（边缘公开发现文档） |
@@ -56,7 +56,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 - **位置与引用**：运行时核心位于 `vendor/open-connector/`，保留包名 `@oomol-lab/open-connector` 与 `.`、`./build`、`./provider` 导出；根 `package.json` 以 `file:vendor/open-connector` 引用，安装后 `node_modules/@oomol-lab/open-connector` 链接到 vendor 目录，应用与 Provider 包继续按原包名解析。
 - **Provider 子集**：内置可选 Provider 固定为 `github`、`hackernews`、`wecom_bot`、`wecom_mcp`；`scripts/prune-runtime.mjs` 只保留该集合的 Provider 代码与 catalog，并重建 executor registry 与 catalog index；脚本幂等，可由 `npm install` 的 `postinstall` 重复执行，且只允许裁剪链接到 `vendor/open-connector/` 的目标。
 - **Provider 文件**：与上游 1.12.1 逐字节一致，SHA-256 清单与裁剪方式记录在 `vendor/open-connector/UPSTREAM.md`；`test/provider-list.test.js` 校验清单、KEEP 一致性、链接与幂等。
-- **目标外清理**：未挂载路由、OAuth AS、代理、文件、事件验证、Cloudflare、marketplace、SaaS、邮件与触发器实现已移除；SQLite 迁移（含 `runs` 等表，`runs` 保持 0 行）、最小运行时实际构造的 store 类与类型声明所需的 17 个模块保留；KEEP Provider 引用的 `triggers/common/*` 与签名模块保留。删除与保留清单见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 的 T08 清理结论。
+- **目标外清理**：未挂载路由、OAuth AS、代理、文件、事件验证、Cloudflare、marketplace、SaaS、邮件与触发器实现已移除；T09 进一步删除无调用方的目标外 store/类型模块。SQLite 迁移（含 `runs` 等表，`runs` 保持 0 行）、最小运行时实际构造的 store 类与导入图核对后仅剩的 13 个类型/兼容模块保留；KEEP Provider 引用的 `triggers/common/*` 与签名模块保留。删除与保留清单见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 的清理结论。
 - **修改记录**：运行时核心的每次修改在 `vendor/open-connector/UPSTREAM.md` 的修改记录中登记（文件、原因、基线对照）；Provider 文件不改写，差异仅限包入口/元数据/裁剪等最小适配。
 
 ## 4. 核心链路实现
@@ -83,14 +83,15 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 - 动作指南：`/api/actions/{actionId}/agent.md`（需 Token）与 MCP `get_action_guide` 同源，除 Execute 传输示例外一致；HTTP 传输示例为 curl/TS。
 - **OpenAPI**：runtime 生成裁剪后的 23 条路径文档：`/health`、`/v1/health`、`/v1/providers`、`/v1/providers/{service}/setup`、`/v1/actions`、`/v1/actions/search`、`/v1/actions/{actionId}`、`/api/providers`、`/api/providers/{service}`、`/api/actions`、`/api/actions/search`、`/api/actions/{actionId}`、`/api/actions/{actionId}/agent.md`、`/api/connections`、`/api/connections/{service}`、`/api/oauth/configs`、`/api/oauth/configs/{service}`、`/api/oauth/authorizations`、`/api/custom-mcp`、`/api/custom-mcp/{service}`、`/api/custom-mcp/{service}/sync`、`/mcp`、`/mcp/tools`。`/openapi.json` 是边缘公开的发现文档：浏览器可直接打开，边缘注入当前本地 Token 后转发 runtime（文档本身不写入 Token，也不进入 URL/响应）；runtime 直连 `/openapi.json` 仍需 Token。`GET /v1/health` 需 Token（与基线管理员/runtime 矩阵不同，目标为单一本地 Token）。
 - **鉴权与边界**：单一本地 Token 同时保护管理面与 Agent 入口，边缘读取最新设置（轮换/重置后旧 Token 立即 401）；公开路径仅 `/health`、控制台静态资源、`/oauth/callback*`、`/openapi.json`。`/v1/*` 401 使用原生信封 `{success:false,message:"A valid local bearer token is required.",data:null,errorCode:"unauthorized",meta:{}}`；`/mcp*`、`/api/*` 与其他需鉴权路径返回 `{error:{code:"unauthorized",message:...}}`，均附 `www-authenticate: Bearer`。`/v1` 白名单与 OpenAPI 列出的控制面路径之外一律 404（未授权 401）；`/docs`、`/.well-known/oauth-*`、`/oauth/mcp*`、`/oauth/jwks`、`/v1/proxy/*`、`/v1/apps*`、`/v1/connections*`、`/v1/providers/*/trigger-*`、`/api/runs*`、`/api/runtime-tokens*`、`/api/runtime-policy*`、`/api/scopes*`、`/api/files*`、`/api/trigger-subscriptions*`、`/api/oauth-clients*`、`/api/marketplace*` 等均不可达。
-- **转发语义**：边缘通过 `runtime.fetch` 原样转发方法、查询、多值请求头、请求体、状态码、响应头与响应体；MCP 响应不缓冲/不改写；`OPTIONS`/未知方法按 404/405 处理；编码路径穿越与非法静态资源名拒绝。
+- **转发语义**：边缘通过 `runtime.fetch` 原样转发方法、查询、多值请求头、请求体、状态码、响应头与响应体，并统一附加 `x-content-type-options: nosniff` 与 `referrer-policy: no-referrer` 两个安全头；MCP 响应不缓冲/不改写；`OPTIONS`/未知方法按 404/405 处理；编码路径穿越与非法静态资源名拒绝。
+- **标识符与控制面方法校验**：边缘与 runtime 使用同一语法——service `[a-z0-9_-]{1,100}`、action `<service>.<tool>`（tool `[A-Za-z0-9_.-]{1,128}`）；路径段先解码再校验，编码斜杠/点段穿越拒绝。边缘控制面方法白名单与 OpenAPI 一致：`/api/oauth/configs` 仅 `GET`，`/api/oauth/configs/:service` 仅 `PUT`/`DELETE`。
 - **控制面适配器**：`/api/status`、`/api/connectors*`（列表/详情/连接/OAuth/扫码/启停/同步适配）、`/api/packages*`、`/api/mcp-services*`、`/api/agent/token*`、`/api/settings`、`/api/backup`、`/api/restore`、`/api/reset`、`/api/logs*`；动作详情与 `agent.md` 直接转发 runtime；OpenAPI 列出的 runtime 控制面路径（providers/actions/connections/oauth configs+authorizations/custom-mcp）鉴权后原样转发，使 `/openapi.json` 与实际暴露一致。
 
 ### 4.3 连接与授权
 
 - 凭据：`GET /api/connections`、`PUT /api/connections/:service`（`authType` + `values`）、`DELETE /api/connections/:service`；单连接只接受默认连接；保存前由 Provider 凭据校验器（`credentialValidators`）验证，失败不覆盖旧连接；控制台“已校验/未验证”仅按 `connector.json` 的 `credentialValidation` 显式声明为 `true` 显示（未声明视为未验证，不按 `testAction` 推断；runtime setup 不暴露 `testAction`）。
-- OAuth：`PUT /api/oauth/configs/:service` 保存客户端配置（不回显 secret）；`POST /api/oauth/authorizations` 使用已保存配置生成授权链接；`/oauth/callback` 转发到 runtime 完成授权；状态通过连接查询回显。内联自定义客户端默认被 runtime 拒绝（`oauth_custom_app_not_allowed`）。
-- 自定义 MCP：`/api/custom-mcp` 新增、更新、同步/测试、删除；首次保存自动发现工具；同步失败保留上次工具集合并返回 `syncError`；`/api/mcp-services*` 为控制台适配。
+- OAuth：`PUT /api/oauth/configs/:service` 保存客户端配置（不回显 secret）；`GET /api/connectors/:service` 对 OAuth Provider 合并 runtime OAuth 配置摘要的安全字段（`configured`、`clientId`、`customClientAvailable`、`expectedRedirectUri`、`redirectUri`、`missingFields`、`requestedScopes` 与仅非 secret 的 `extra`），供表单回显与保留；`POST /api/oauth/authorizations` 使用已保存配置生成授权链接；`/oauth/callback` 转发到 runtime 完成授权；状态通过连接查询回显。表单预填 `clientId` 与非 secret extra，secret 不回显；保存时合并已有 extra，缺失的 secret 不提交（同 clientId 保留已存 secret）。内联自定义客户端默认被 runtime 拒绝（`oauth_custom_app_not_allowed`）。
+- 自定义 MCP：`/api/custom-mcp` 新增、更新显示名/启停、同步/测试、删除；端点、传输与鉴权创建后固定（与 OpenConnector 上游一致）；首次保存自动发现工具；同步失败保留上次工具集合并返回 `syncError`；非法/非本地 `connectionId` 同步返回 404 `connection_not_found`（不 500）；`/api/mcp-services*` 为控制台适配。
 - 扫码：控制面 `WecomScanService` 本地生成二维码、5 分钟有效、轮询扫码结果、一次性读取并调用 runtime 连接保存；Secret 不返回浏览器、不写日志；失败/过期回退手动填写；`wecom_bot` 扫码与 `wecom_mcp` 不混用。
 - setup：`/v1/providers/:service/setup?locale=zh-CN` 提供鉴权方式、字段元数据、帮助与回调信息，不返回已存秘密；`/api/providers/:service` 保留原始 `auth` 定义供控制台展示 `auth.description`。
 
@@ -107,7 +108,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 - 原生 HTML/CSS/JS 最小实现，页面：连接器、Agent 接入、设置；沿用 OpenConnector 已验证的视觉语言、字段引导、状态徽章、错误/空态与动作调试交互。
 - 连接器页覆盖：列表/搜索/状态筛选、详情、凭据/OAuth/扫码/自定义 MCP 接入、连接状态与启停/删除、动作浏览与调试（指南走 `agent.md`、调试走 `POST /v1/actions/:id`）、Provider 包管理（内置/目录/zip、启停、卸载）。
 - Agent 接入页覆盖：MCP/HTTP/OpenAPI 地址（OpenAPI 为 `publicOrigin` 绝对地址并在新窗口打开）、Token 查看/复制/轮换、仅含 URL 与 Bearer Token 的 MCP 配置片段、4 工具说明（直接读取 `/mcp/tools` 与真实 `tools/list` 对齐）。
-- 设置页：版本、数据目录、公开地址、遮蔽的运行时 Token（复制/轮换/跳转 Agent 页）、备份/恢复/重置与最小脱敏日志。
+- 设置页：版本、数据目录、公开地址、遮蔽的运行时 Token（渲染不请求完整 Token，复制时按需读取写入剪贴板、轮换、跳转 Agent 页）、备份/恢复/重置与最小脱敏日志。
 
 ## 5. 数据、安全与运行
 
@@ -126,16 +127,16 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 - 直接依赖：`@oomol-lab/open-connector`（`file:vendor/open-connector`，runtime 核心）、`fflate`（zip 包与导入）、`qrcode-svg`（本地生成扫码二维码）；根 `devDependencies` 含 `@modelcontextprotocol/client`（测试与基线脚本）。
 - 内置 Provider 只保留选定集合；运行时不加载全量 Provider 目录；vendor `package.json` 声明 11 个直接依赖。
 - 实测记录（Node v24.22.1，2026-12-18；`node scripts/measure-runtime.mjs` 可复测，完整数据与复现步骤见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [acceptance-record.md](acceptance-record.md)）：
-  - vendored runtime：`du -sh` 约 2.9M，文件内容合计 1,826,284 bytes（1.74 MiB）、361 个文件（KEEP Provider 源码 40 个、catalog 4 个、SQLite 迁移 24 个、`UPSTREAM.md` 等）；完整上游 1.12.1 解包 175M、9,949 个文件。
+  - vendored runtime：`du -sh` 约 2.8M，文件内容合计 1,769,505 bytes（1.69 MiB）、351 个文件（KEEP Provider 源码 40 个、catalog 4 个、SQLite 迁移 24 个、`UPSTREAM.md` 等）；完整上游 1.12.1 解包 175M、9,949 个文件。
   - 安装后 `node_modules`：92 个包、`du -sh` 40M、内容合计 29,639,067 bytes（28.3 MiB，含传递依赖）；相对完整上游依赖树 366 包 / 78.0 MiB 大幅收敛。
-  - 启动（默认 4 个内置 Provider）：冷启动约 16ms、RSS 约 78.5 → 84.6 → 91.4MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。
+  - 启动（默认 4 个内置 Provider）：冷启动约 17ms、RSS 约 78.3 → 84.4 → 91.0MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。
 - 原生基线脚本（`scripts/baseline.mjs`）在 `tmp/baseline/native/package/` 内单独安装完整上游依赖（首次需网络），不属于交付运行时依赖。
 - 体积与启动内存随依赖树和机器负载变化，以实测记录为准；新增依赖须说明用途、替代方案与体积代价。
 
 ## 7. 测试与验收
 
 - **基线对照**：以 OpenConnector 1.12.1 原生实现为基准，`scripts/baseline.mjs` 重新捕获 fixture（原生 5 工具 → 目标 4 工具、58 → 23 条 OpenAPI 路径、无审计、guide 完整输入/输出 schema 适配）；复现说明见 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
-- **自动化**：`npm test`（57 项，含真实 MCP 客户端端到端、`/v1` 等价、鉴权/越界/单连接/无审计、OpenAPI、Provider 包、禅道假 REST、企业微信扫码、生命周期/备份恢复、组成契约）；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 额外执行真实 Hacker News 外网动作。
+- **自动化**：`npm test`（58 项，含真实 MCP 客户端端到端、`/v1` 等价、鉴权/越界/单连接/无审计、OpenAPI、Provider 包、禅道假 REST、企业微信扫码、生命周期/备份恢复、组成契约、Action ID 边缘对齐与 OAuth 配置回显/合并）；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 额外执行真实 Hacker News 外网动作。
 - **脚本**：`node scripts/check-docs.mjs`（文档与 ticket 链接）、`node scripts/acceptance.mjs`（独立端口 4515 / `data/acceptance`）、`node scripts/ui-check.mjs`（19 组无头检查 / `data/acceptance-ui`，Chrome/Playwright 缺失时明确跳过）、`npm run verify`（上述串联）、`node scripts/measure-runtime.mjs`、`node scripts/baseline.mjs`。
 - **接入链路**：7 环节与接入标准逐项证据见 [core-chain-checklist.md](core-chain-checklist.md)；自动化使用假禅道 REST、LAN 假 MCP、浏览器层模拟扫码与假 gitHub OAuth 配置。
 - **人工验证项**：真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9、真实外部 MCP；自动化不冒充真实环境，步骤与通过标准见 [core-chain-checklist.md](core-chain-checklist.md) 第 4 节。

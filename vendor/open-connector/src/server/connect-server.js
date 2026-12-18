@@ -52,7 +52,7 @@ export class ConnectServer {
                 finally {
                     logger.info({
                         method: context.req.method,
-                        path: loggableRequestPath(context.req.path),
+                        path: context.req.path,
                         status: context.res.status,
                         cancelled: context.req.raw.signal.aborted,
                         timings: getExecutionTimings(),
@@ -62,12 +62,9 @@ export class ConnectServer {
         });
         app.use("*", async (context, next) => {
             await next();
-            const cachePolicy = getResponseCachePolicy(context.req.method, context.req.path, context.res.status, context.req.query("locale") !== undefined, this.options.customMcp !== undefined);
+            const cachePolicy = getResponseCachePolicy(context.req.method, context.req.path, context.res.status, this.options.customMcp !== undefined);
             if (cachePolicy) {
                 context.header("Cache-Control", cachePolicy.cacheControl);
-                if (cachePolicy.cloudflareCdnCacheControl) {
-                    context.header("Cloudflare-CDN-Cache-Control", cachePolicy.cloudflareCdnCacheControl);
-                }
                 if (cachePolicy.vary) {
                     context.header("Vary", cachePolicy.vary);
                 }
@@ -163,7 +160,7 @@ export class ConnectServer {
             this.options.logger?.error({
                 err: error,
                 method: context.req.method,
-                path: loggableRequestPath(context.req.path),
+                path: context.req.path,
             }, "request failed");
             if (context.req.path.startsWith("/v1/")) {
                 return writeRuntimeFailure(context, {
@@ -176,7 +173,4 @@ export class ConnectServer {
         });
         return app;
     }
-}
-function loggableRequestPath(path) {
-    return path;
 }

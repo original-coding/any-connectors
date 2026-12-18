@@ -28,19 +28,6 @@ export function createLocalAuthMiddleware(options = {}) {
         return jsonError(context, 401, "unauthorized", "A valid local bearer token is required.");
     };
 }
-/**
- * Retained as a no-op for modules that are no longer mounted by the minimal
- * runtime: scoped runtime grants do not exist in the single-token composition.
- */
-export function readRuntimeGrant() {
-    return undefined;
-}
-export function hasAdminBearer() {
-    return false;
-}
-export function hasAdminAuth() {
-    return false;
-}
 function isPublicPath(path) {
     return path === "/health" || path === "/oauth/callback" || path.startsWith("/oauth/callback/");
 }

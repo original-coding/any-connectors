@@ -21,7 +21,7 @@
 OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-connector`）：
 
 - 版本 1.12.1；要求 Node.js `^22.23.4 || ^24.22.1 || >=26.12.1` 或 Bun 1.4.4+；本项目选择 Node.js（实测 v24.22.1）。
-- 本项目的运行时副本位于 `vendor/open-connector/`；根 `package.json` 以 `file:vendor/open-connector` 引用，安装后 `node_modules/@oomol-lab/open-connector` 链接到 vendor，`@oomol-lab/open-connector` 及其 `./provider`、`./build` 导出均由该副本提供。Provider 子集裁剪、运行时修改与 T08 清理结论见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。
+- 本项目的运行时副本位于 `vendor/open-connector/`；根 `package.json` 以 `file:vendor/open-connector` 引用，安装后 `node_modules/@oomol-lab/open-connector` 链接到 vendor，`@oomol-lab/open-connector` 及其 `./provider`、`./build` 导出均由该副本提供。Provider 子集裁剪、运行时修改与 T08/T09 清理结论见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。
 - 职责：Provider、授权、凭据与存储、Provider 目录、`/v1` 与 `/mcp` HTTP 边界。
 - 宿主负责 HTTP server、配置与进程生命周期；`connector.fetch(request)` 是运行时 HTTP 边界。
 - API 包括 `createConnectorRuntime`、`customProviders`、`getConnectorAssetDirectory`、`@oomol-lab/open-connector/provider` authoring helpers；构建 helper `getConnectorBuildOptions({ providers })` 按选定 Provider 生成目录资产与迁移目录。
@@ -39,7 +39,7 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 | Guide | `capability` 含 `policy`/`connection`，无 schema；markdown 只有参数表、无输出 schema | `capability` 去 `policy`、增 `inputSchema`/`outputSchema`；markdown 含 `## Input Schema`/`## Output Schema`；MCP 与 HTTP `agent.md` 除 Execute 传输示例外同源 |
 | 执行与审计 | `executionId`/`auditPersisted`/`remoteExecutionId`/`connection`；写入 runs | 无审计/运行历史；成功 `{ok:true,data}` / `meta:{}`，失败 `{ok:false,error}` / `meta:{actionId}`；`runs` 表 0 行；`/api/runs` 404 |
 | 鉴权 | admin/runtime 双 Token、cookie 会话、scoped token、OAuth AS | 单一本地 Token；`/health`、`/oauth/callback*`、`/openapi.json`（边缘公开发现并注入 Token）公开；`/v1/health`、`/mcp*`、`/api/*` 需 Token；401 形状对齐原生 |
-| 连接 | 多连接/命名连接/别名/虚拟连接 | 单连接默认连接；非默认名称/别名/查询/头 400 `unsupported_connection_name` |
+| 连接 | 多连接/命名连接/别名/虚拟连接 | 单连接默认连接；非默认名称/别名/查询/头及 `connectionId` 均 400 `unsupported_connection_name` |
 | 路由与 OpenAPI | 58 条路径 + `/docs` + proxy/trigger/file/marketplace/SaaS/OAuth AS | 23 条路径（见 [技术设计](../technical-design.md) 4.2）；`/docs`、`/api/runs*`、`/api/files*`、`/api/trigger-*`、`/api/marketplace*`、`/api/oauth-clients*`、`/v1/proxy/*`、`/oauth/mcp*` 等 404 |
 | 存储与可选后端 | SQLite 或 PostgreSQL（`OOMOL_CONNECT_DATABASE_URL`） | 仅 SQLite；移除 `pg` 与 `postgresql/*.sql`；SQLite 迁移与保留 store 类不变 |
 | 文件/触发器/市场/代理 | transit files、trigger 执行与事件验证、marketplace、proxy | 全部移除；依赖 transit files 的 Provider 动作不可用（Provider 代码不改）；KEEP Provider 引用的 `triggers/common/*` 与签名模块保留 |
@@ -56,10 +56,10 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 ### 体积观察与 vendored 事实
 
 - 完整 npm 包：tarball 14,663,299 bytes；解包约 175M（`du -sh`）、9,949 个文件。
-- 本项目 vendored（KEEP：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`；T08 清理后）：`vendor/open-connector/` 1,826,284 bytes（1.74 MiB，含 `UPSTREAM.md`）、361 个文件（KEEP Provider 源码 40 个、catalog 4 个、SQLite 迁移 24 个；其余为运行时模块与声明）；`du -sh` 约 2.9M。KEEP Provider 源码与 catalog 与上游逐字节一致，SHA-256 清单见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。
+- 本项目 vendored（KEEP：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`；T08/T09 清理后）：`vendor/open-connector/` 1,769,505 bytes（1.69 MiB，含 `UPSTREAM.md`）、351 个文件（158 个 `.js`、158 个 `.d.ts`、29 个资产文件、6 个 JSON；KEEP Provider 源码 40 个、catalog 4 个、SQLite 迁移 24 个）；`du -sh` 约 2.8M。KEEP Provider 源码与 catalog 与上游逐字节一致，SHA-256 清单见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。
 - 内置可选包（`packages/`）合计 18,223 bytes（0.02 MiB）、7 个文件：5 个 `connector.json` 与禅道入口/Provider 文件；Provider 行为代码全部来自 vendor 或自定义包自身。
 - 依赖：根 `package.json` 直接依赖 3 个（`@oomol-lab/open-connector` 的 `file:vendor/open-connector`、`fflate`、`qrcode-svg`）；vendor `package.json` 声明 11 个直接依赖；安装后 `node_modules` 92 个包（含传递依赖）、29,639,067 bytes（28.3 MiB）、`du -sh` 40M。
-- 启动（Node v24.22.1，默认 4 个内置 Provider，`node scripts/measure-runtime.mjs`）：冷启动约 16ms、RSS 约 78.5 → 84.6 → 91.4MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）；单次实测，随机器负载波动。
+- 启动（Node v24.22.1，默认 4 个内置 Provider，`node scripts/measure-runtime.mjs`）：冷启动约 17ms、RSS 约 78.3 → 84.4 → 91.0MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）；单次实测，随机器负载波动。
 - 复测：`node scripts/measure-runtime.mjs` 输出 vendor 体积/文件数/Provider 文件数/catalog 数、`packages/` 体积与包清单、依赖数量/体积与启动数据；`--providers=a,b` 可测子集，`--providers=` 测空 Provider 集。
 - 完整 Docker 镜像约 445MB；因此运行时按选定 Provider 裁剪/打包，不带入全量 Provider 生态。
 - 详细数据、校验和、清理结论与复现步骤见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。
@@ -77,7 +77,8 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 ## 6. 复用范围与限制
 
 - OpenConnector 内置 Provider（GitHub、Hacker News、企业微信 `wecom_bot`、`wecom_mcp`）直接复用；通用远端 MCP 复用其自定义 MCP 服务；禅道按同一 Provider 包格式实现。
-- 核心链路（目录/setup、连接与凭据、OAuth、自定义 MCP、动作搜索/指南/执行、MCP、`/v1`、OpenAPI）沿用其已验证的实现与契约；按目标组成做最小适配（4 工具、单连接、单 Token、无审计、guide schema、23 条路径）。
+- 核心链路（目录/setup、连接与凭据、OAuth、自定义 MCP、动作搜索/指南/执行、MCP、`/v1`、OpenAPI）沿用其已验证的实现与契约；按目标组成做最小适配（4 工具、单连接、单 Token、无审计、guide schema、23 条路径、OAuth 配置安全回显与保留、自定义 MCP 更新仅显示名/启停）。
+- 目标外清理（T08 删除未引用路由/能力模块与 PostgreSQL；T09 删除无调用方 store/类型模块并收敛 README、OAuth 摘要与自定义 MCP 错误映射）不改变上述 Provider 与核心链路契约；路径语法、OpenAPI 方法集与单连接拒绝语义在边缘与 runtime 保持一致。
 - 移除能力：多连接/apps、策略/令牌/scope、runs 审计、transit files、触发器、marketplace、代理、入站 OAuth AS/SaaS、MCP resources、`/docs`、PostgreSQL。依赖 transit files 的 Provider 动作不可用；KEEP Provider 引用的 trigger 公共模块与签名模块保留但不暴露触发器能力。
 - 依赖保持最小：Provider 包不新增运行时依赖，仅使用根 `package.json` 中已记录的 3 个直接依赖。
 

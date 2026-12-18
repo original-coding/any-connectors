@@ -43,7 +43,15 @@ export const provider = {
         label: "工作区 ID",
         inputType: "text",
         required: false,
-        description: "可选的工作区标识，获取方式见 https://docs.example.test/oauth-probe/workspace 。",
+        description: "可选的工作区标识，获取方式见 https://docs.example.test/oauth-probe/workspace?source=console&lang=zh 。",
+      }, {
+        key: "signingSecret",
+        label: "签名密钥",
+        inputType: "password",
+        required: false,
+        secret: true,
+        location: "secretExtra",
+        description: "可选的签名密钥，仅用于验证 secretExtra 不回显与保留语义。",
       }],
       clientSetup: {
         docsUrl: "https://docs.example.test/oauth-probe/register",

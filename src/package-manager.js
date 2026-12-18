@@ -8,11 +8,11 @@ import { basename, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { unzipSync } from "fflate";
 import { getConnectorAssetDirectory } from "@oomol-lab/open-connector";
+import { SERVICE_ID } from "./identifiers.js";
 
 const MANIFEST = "connector.json";
 const INSTALLED = ".installed.json";
 const REQUIRED = ["service", "displayName", "version", "source", "providerReference", "license"];
-const SERVICE = /^[a-z0-9][a-z0-9_-]{0,99}$/;
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 function packageError(status, code, message) {
@@ -28,6 +28,11 @@ function invalidPackage(message) {
 
 async function exists(path) {
   try { await access(path, fsConstants.F_OK); return true; } catch { return false; }
+}
+
+/** True only when `candidate` is the root itself or a path inside it. */
+function isWithin(root, candidate) {
+  return candidate === root || candidate.startsWith(`${root}${sep}`);
 }
 
 async function treeChecksum(directory) {
@@ -57,7 +62,7 @@ function validateManifest(manifest, directory) {
   for (const field of REQUIRED) {
     if (typeof manifest[field] !== "string" || !manifest[field].trim()) throw invalidPackage(`connector.json 缺少 ${field}。`);
   }
-  if (!SERVICE.test(manifest.service)) throw invalidPackage("connector.json service 必须是小写 Provider 标识。");
+  if (!SERVICE_ID.test(manifest.service)) throw invalidPackage("connector.json service 必须是小写 Provider 标识。");
   if (manifest.credentialValidation !== undefined && typeof manifest.credentialValidation !== "boolean") {
     throw invalidPackage("connector.json credentialValidation 必须是布尔值。");
   }
@@ -67,7 +72,7 @@ function validateManifest(manifest, directory) {
     if (manifest.help.docsUrl !== undefined && typeof manifest.help.docsUrl !== "string") throw invalidPackage("connector.json help.docsUrl 必须是字符串。");
   }
   if (manifest.builtinService !== undefined) {
-    if (typeof manifest.builtinService !== "string" || !SERVICE.test(manifest.builtinService)) {
+    if (typeof manifest.builtinService !== "string" || !SERVICE_ID.test(manifest.builtinService)) {
       throw invalidPackage("connector.json builtinService 必须是小写 Provider 标识。");
     }
     if (manifest.entry !== undefined) throw invalidPackage("Provider 包只能声明 builtinService 或 entry 之一。");
@@ -80,7 +85,7 @@ function validateManifest(manifest, directory) {
     }
     const entry = resolve(directory, manifest.entry);
     const root = resolve(directory);
-    if (!(entry === root || entry.startsWith(`${root}${sep}`))) throw invalidPackage("connector.json entry 不能逃出包目录。");
+    if (!isWithin(root, entry)) throw invalidPackage("connector.json entry 不能逃出包目录。");
   }
   return manifest;
 }
@@ -107,14 +112,14 @@ async function resolveEntryFile(directory, entry) {
   } catch {
     throw invalidPackage("Provider 包目录无法读取。");
   }
-  if (!(candidate === root || candidate.startsWith(`${root}${sep}`))) throw invalidPackage("connector.json entry 不能逃出包目录。");
+  if (!isWithin(root, candidate)) throw invalidPackage("connector.json entry 不能逃出包目录。");
   let realEntry;
   try {
     realEntry = await realpath(candidate);
   } catch {
     throw invalidPackage("connector.json entry 不存在。");
   }
-  if (!(realEntry === root || realEntry.startsWith(`${root}${sep}`))) throw invalidPackage("connector.json entry 不能逃出包目录。");
+  if (!isWithin(root, realEntry)) throw invalidPackage("connector.json entry 不能逃出包目录。");
   const info = await stat(realEntry);
   if (!info.isFile()) throw invalidPackage("connector.json entry 必须指向包内文件。");
   return realEntry;
@@ -130,7 +135,7 @@ export class PackageManager {
   }
 
   installedDir(service) {
-    if (!SERVICE.test(service)) throw packageError(400, "invalid_input", "Provider 服务标识无效。");
+    if (!SERVICE_ID.test(service)) throw packageError(400, "invalid_input", "Provider 服务标识无效。");
     return join(this.root, service);
   }
 
@@ -306,7 +311,7 @@ export class PackageManager {
         const relative = prefix ? name.slice(prefix.length) : name;
         if (!relative) continue;
         const target = resolve(directory, relative);
-        if (!target.startsWith(`${resolve(directory)}${sep}`)) continue;
+        if (!isWithin(resolve(directory), target)) continue;
         await mkdir(join(target, ".."), { recursive: true });
         await writeFile(target, content);
       }

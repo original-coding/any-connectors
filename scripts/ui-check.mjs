@@ -114,11 +114,26 @@ const fakeMcpServer = createServer(async (request, response) => {
           annotations: { readOnlyHint: true },
           inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
         },
+        {
+          name: "get-item",
+          description: "Get one item (hyphen tool name).",
+          annotations: { readOnlyHint: true },
+          inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
+        },
+        {
+          name: "sum.v1",
+          description: "Sum one number (dot tool name).",
+          annotations: { readOnlyHint: true },
+          inputSchema: { type: "object", properties: { a: { type: "number" } }, required: ["a"], additionalProperties: false },
+        },
       ],
     });
   }
   if (message.method === "tools/call") {
-    return send({ content: [{ type: "text", text: `echo:${message.params?.arguments?.text ?? ""}` }], isError: false });
+    const toolName = message.params?.name;
+    const args = message.params?.arguments ?? {};
+    const text = toolName === "get-item" ? `item:${args.id ?? ""}` : toolName === "sum.v1" ? `sum:${args.a ?? ""}` : `echo:${args.text ?? ""}`;
+    return send({ content: [{ type: "text", text }], isError: false });
   }
   response.writeHead(200, { "content-type": "application/json" });
   response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not found" } }));
@@ -577,13 +592,48 @@ try {
   await page.fill("#package-path", "test/fixtures/oauth_probe");
   await page.click("#install-path");
   await page.waitForFunction(() => document.querySelector(".detail-head h1")?.textContent === "OAuth Probe", undefined, { timeout: 20_000 });
-  await page.waitForSelector('a[href="https://docs.example.test/oauth-probe/start"]');
-  await page.waitForSelector('a[href="https://docs.example.test/oauth-probe/register"]');
+  await page.waitForSelector('#auth-fields a[href^="https://docs.example.test/oauth-probe/start"]');
+  await page.waitForSelector('#auth-fields a[href="https://docs.example.test/oauth-probe/register"]');
   await waitText("打开 Provider 控制台并创建 OAuth 应用。");
   await waitText("把控制台显示的回调地址登记到应用中。");
   await waitText("OAuth Probe 用于验证 OAuth 引导展示");
-  await page.waitForSelector('#auth-fields a[href="https://docs.example.test/oauth-probe/auth"]');
-  await page.waitForSelector('#auth-fields a[href="https://docs.example.test/oauth-probe/workspace"]');
+  await page.waitForSelector('#auth-fields a[href^="https://docs.example.test/oauth-probe/auth"]');
+  await page.waitForSelector('#auth-fields a[href^="https://docs.example.test/oauth-probe/workspace"]');
+  // 含 `&` 的字段说明/帮助链接：href 恰好一次转义、文本不出现 `&amp;`，可点击（http/https + 新窗口）。
+  const ampLinks = [
+    {
+      selector: '#auth-fields a[href^="https://docs.example.test/oauth-probe/workspace"]',
+      href: "https://docs.example.test/oauth-probe/workspace?source=console&lang=zh",
+      text: "https://docs.example.test/oauth-probe/workspace?source=console&lang=zh",
+    },
+    {
+      selector: '#auth-fields a[href^="https://docs.example.test/oauth-probe/start"]',
+      href: "https://docs.example.test/oauth-probe/start?ref=console&lang=zh",
+      text: "查看官方接入说明",
+    },
+    {
+      selector: '#provider-help a[href^="https://docs.example.test/oauth-probe/start"]',
+      href: "https://docs.example.test/oauth-probe/start?ref=console&lang=zh",
+      text: "查看官方接入说明",
+    },
+  ];
+  for (const link of ampLinks) {
+    const anchor = await page.$(link.selector);
+    if (!anchor) throw new Error(`缺少含 & 的引导链接：${link.selector}`);
+    if ((await page.getAttribute(link.selector, "href")) !== link.href) throw new Error(`含 & 的链接 href 不正确：${link.selector}`);
+    const label = (await anchor.textContent()) || "";
+    if (!label.includes(link.text)) throw new Error(`含 & 的链接文本不正确：${label}`);
+    const outer = await page.evaluate((selector) => document.querySelector(selector)?.outerHTML || "", link.selector);
+    if (outer.includes("&amp;amp;")) throw new Error(`链接出现双重转义：${outer}`);
+    if (!outer.includes('target="_blank"') || !outer.includes("noopener")) throw new Error(`引导链接应在新窗口打开：${outer}`);
+    const clickable = await anchor.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return node.tagName === "A" && style.pointerEvents !== "none" && style.visibility !== "hidden";
+    });
+    if (!clickable) throw new Error(`引导链接不可点击：${link.selector}`);
+  }
+  const oauthText = await bodyText();
+  if (oauthText.includes("&amp;")) throw new Error("OAuth 引导文本出现重复转义的 &amp;。");
   await waitText(`${origin}/oauth/callback`);
   await waitText("缺少 OAuth 客户端配置");
   await page.waitForSelector('[data-auth-option="extra"]');
@@ -598,23 +648,46 @@ try {
   await page.fill("#oauth-clientId", "");
   await page.click("#save-oauth-config");
   await page.waitForFunction(() => document.querySelector("#oauth-error")?.textContent?.includes("clientId"), undefined, { timeout: 5_000 });
-  addSensitive("probe-client", "probe-secret", "ui-workspace");
+  addSensitive("probe-client", "probe-client-2", "probe-secret", "probe-secret-2", "ui-workspace", "ui-workspace-2", "ui-signing-secret");
   await page.fill("#oauth-clientId", "probe-client");
   await page.fill("#oauth-clientSecret", "probe-secret");
   await page.fill("#oauth-workspace", "ui-workspace");
+  await page.fill("#oauth-signingSecret", "ui-signing-secret");
   await page.click("#save-oauth-config");
   await waitToast("OAuth 客户端配置已保存");
   await page.waitForFunction(() => document.querySelector("#oauth-status")?.textContent?.includes("已配置"), undefined, { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelector("#oauth-workspace")?.value === "ui-workspace", undefined, { timeout: 10_000 });
   if (await page.$("#oauth-missing")) throw new Error("OAuth 配置保存后不应继续显示缺失配置提示。");
   if ((await page.inputValue("#oauth-clientSecret")) !== "") throw new Error("OAuth client secret 不应回显。");
-  await assertNoText(["probe-secret"], "OAuth 配置保存后");
-  // 选择授权选项并发起授权：授权 URL 携带选项 scope、回调地址与 client_id。
+  if ((await page.inputValue("#oauth-signingSecret")) !== "") throw new Error("OAuth secretExtra 字段不应回显。");
+  if ((await page.inputValue("#oauth-clientId")) !== "probe-client") throw new Error("OAuth clientId 应回显。");
+  await assertNoText(["probe-secret", "ui-signing-secret"], "OAuth 配置保存后");
+  // 仅改非 secret 的 workspace 并保存：不重填任何 secret，workspace 更新且 secret 不回显。
+  await page.fill("#oauth-workspace", "ui-workspace-2");
+  await clearToasts();
+  await page.click("#save-oauth-config");
+  await waitToast("OAuth 客户端配置已保存");
+  await page.waitForFunction(() => document.querySelector("#oauth-workspace")?.value === "ui-workspace-2", undefined, { timeout: 10_000 });
+  if ((await page.inputValue("#oauth-clientId")) !== "probe-client") throw new Error("仅改 workspace 后 clientId 应保留。");
+  if ((await page.inputValue("#oauth-clientSecret")) !== "" || (await page.inputValue("#oauth-signingSecret")) !== "") throw new Error("仅改 workspace 后 secret 不应回显。");
+  // 仅改 clientId（重填 clientSecret）并保存：不重填 workspace，保存后 workspace 仍保留。
+  await page.fill("#oauth-clientId", "probe-client-2");
+  await page.fill("#oauth-clientSecret", "probe-secret-2");
+  await clearToasts();
+  await page.click("#save-oauth-config");
+  await waitToast("OAuth 客户端配置已保存");
+  await page.waitForFunction(() => document.querySelector("#oauth-clientId")?.value === "probe-client-2", undefined, { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelector("#oauth-status")?.textContent?.includes("probe-client-2"), undefined, { timeout: 10_000 });
+  if ((await page.inputValue("#oauth-workspace")) !== "ui-workspace-2") throw new Error("更新 clientId 后已有 workspace 应保留并回显。");
+  if ((await page.inputValue("#oauth-clientSecret")) !== "" || (await page.inputValue("#oauth-signingSecret")) !== "") throw new Error("更新 clientId 后 secret 不应回显。");
+  await assertNoText(["probe-secret", "probe-secret-2", "ui-signing-secret"], "OAuth 更新保存后");
+  // 选择授权选项并发起授权：授权 URL 携带选项 scope、回调地址与更新后的 client_id。
   await page.check('[data-auth-option="extra"]');
   await page.click("#start-oauth");
   await page.waitForSelector('.modal a[href^="https://auth.example.test/authorize"]');
   const probeAuthHref = await page.getAttribute('.modal a[href^="https://auth.example.test/authorize"]', "href");
   const probeAuthUrl = new URL(probeAuthHref);
-  if (probeAuthUrl.searchParams.get("client_id") !== "probe-client") throw new Error("授权 URL 缺少 client_id。");
+  if (probeAuthUrl.searchParams.get("client_id") !== "probe-client-2") throw new Error("授权 URL 缺少更新后的 client_id。");
   if (probeAuthUrl.searchParams.get("redirect_uri") !== `${origin}/oauth/callback`) throw new Error("授权 URL 回调地址与配置不一致。");
   if (!probeAuthUrl.searchParams.get("scope")?.includes("extra")) throw new Error("授权选项未进入授权 URL scope。");
   await page.waitForSelector("#refresh-oauth");
@@ -793,6 +866,24 @@ try {
   await openTab("actions");
   await page.waitForSelector('[data-debug="ui_fake_mcp.echo"]');
   await page.waitForSelector('[data-debug="ui_fake_mcp.lookup"]');
+  await page.waitForSelector('[data-debug="ui_fake_mcp.get-item"]');
+  await page.waitForSelector('[data-debug="ui_fake_mcp.sum.v1"]');
+  // 含 `-`/`.` 的合法 Action ID：调试加载、指南与真实执行均可用。
+  await openDebugModal({ search: "get-item", actionId: "ui_fake_mcp.get-item" });
+  await page.click("#open-guide");
+  await page.waitForFunction(() => {
+    const text = document.querySelector("#modal-root .modal")?.textContent || "";
+    return text.includes("ui_fake_mcp.get-item") && text.includes("## Input Schema") && text.includes("## Output Schema");
+  }, undefined, { timeout: 15_000 });
+  await clearModal();
+  await runAction({ search: "get-item", actionId: "ui_fake_mcp.get-item", input: { id: "42" }, exampleIncludes: '"id"' });
+  await page.waitForFunction(() => (document.querySelector("#action-output")?.textContent || "").includes("item:42"), undefined, { timeout: 15_000 });
+  await page.waitForSelector("#action-feedback.ok");
+  await clearModal();
+  await runAction({ search: "sum.v1", actionId: "ui_fake_mcp.sum.v1", input: { a: 2 }, exampleIncludes: '"a"' });
+  await page.waitForFunction(() => (document.querySelector("#action-output")?.textContent || "").includes("sum:2"), undefined, { timeout: 15_000 });
+  await page.waitForSelector("#action-feedback.ok");
+  await clearModal();
   await openTab("overview");
   // 改名（PATCH /api/custom-mcp/:service）。
   await page.click("#rename-mcp");
@@ -1094,6 +1185,16 @@ try {
   // -------------------------------------------------------------------------
   // 9. 设置页：版本/数据目录/公开地址、运行时 Token（遮蔽/复制/轮换）、备份恢复、重置入口、日志脱敏与无死链
   // -------------------------------------------------------------------------
+  // 设置页渲染不请求完整 Token；复制时才按需读取。监听 /api/agent/token 的请求。
+  const agentTokenRequests = [];
+  const trackAgentToken = (request) => {
+    try {
+      if (new URL(request.url()).pathname === "/api/agent/token") agentTokenRequests.push(request.method());
+    } catch { /* ignore */ }
+  };
+  page.on("request", trackAgentToken);
+  const settingsTokenBefore = token;
+  addSensitive(settingsTokenBefore);
   await page.click('.nav-item[data-page="settings"]');
   await page.waitForSelector("#backup");
   await page.waitForSelector("#reset");
@@ -1102,9 +1203,9 @@ try {
   await waitText("公开地址");
   await waitText("运行时 Token");
   await waitText("重置全部本地状态");
+  if (agentTokenRequests.some((method) => method === "GET")) throw new Error("设置页渲染不应请求完整 Token。");
+  await assertNoText([settingsTokenBefore], "设置页渲染");
   // Token 仅以遮蔽形式展示：页面/日志不出现完整 Token；复制与轮换可用。
-  const settingsTokenBefore = token;
-  addSensitive(settingsTokenBefore);
   const maskedValue = await page.inputValue("#settings-token-masked");
   if (maskedValue === settingsTokenBefore || !maskedValue.includes("•") || !maskedValue.startsWith(settingsTokenBefore.slice(0, 3))) throw new Error(`设置页 Token 应仅为遮蔽值：${maskedValue}`);
   const settingsLink = await page.getAttribute("#settings-agent-link", "href");
@@ -1115,6 +1216,8 @@ try {
   await waitToast("Token 已复制");
   const copiedSettingsToken = await waitClipboard(settingsTokenBefore);
   if (copiedSettingsToken !== settingsTokenBefore) throw new Error("设置页复制 Token 的内容不正确。");
+  if (agentTokenRequests.filter((method) => method === "GET").length !== 1) throw new Error("设置页复制 Token 应按需请求一次完整 Token。");
+  await assertNoText([settingsTokenBefore], "设置页复制后");
   await clearToasts();
   await page.click("#rotate-settings-token");
   await page.click(".modal [data-ok]");
@@ -1131,6 +1234,7 @@ try {
   if (newSettingsTokenCheck.status !== 200) throw new Error("设置页轮换后新 Token 应可继续使用。");
   const maskedAfterRotate = await page.inputValue("#settings-token-masked");
   if (maskedAfterRotate === settingsRotatedToken || !maskedAfterRotate.includes("•")) throw new Error("设置页轮换后 Token 仍应以遮蔽形式展示。");
+  if (agentTokenRequests.filter((method) => method === "GET").length !== 1) throw new Error("设置页轮换重渲染不应再次请求完整 Token。");
   await checkLinks("设置页");
   await page.waitForSelector(".log-shell");
   await assertNoText([token, settingsTokenBefore, oldAgentToken, fakeToken, wrongToken, headerSecret, "ui-header-secret", "ui-oauth-secret", "ui-test-secret", "probe-secret", "ui-scan-secret", "ui-upstream"], "设置页与最小日志");
@@ -1151,7 +1255,9 @@ try {
   const afterRestore = await authedJson("/api/connectors");
   if (!afterRestore.data.connectors.some((entry) => entry.service === "oauth_probe")) throw new Error("恢复备份后 oauth_probe 应重新出现。");
   if (afterRestore.data.connectors.find((entry) => entry.service === "hackernews")?.status !== "connected") throw new Error("恢复备份后 Hacker News 连接状态应保留。");
+  if (agentTokenRequests.filter((method) => method === "GET").length !== 1) throw new Error("设置页恢复重渲染不应再次请求完整 Token。");
   await captureScreenshot("08-settings.png", { fullPage: true });
+  page.off("request", trackAgentToken);
   pass("设置页版本/数据目录/公开地址、运行时 Token 遮蔽/复制/轮换与旧 Token 失效、备份恢复状态还原、重置入口、日志脱敏与无死链");
 
   // -------------------------------------------------------------------------

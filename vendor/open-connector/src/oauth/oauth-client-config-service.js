@@ -215,10 +215,8 @@ export class OAuthClientConfigService {
             auth,
             requestedScopes: config?.requestedScopes ?? null,
             effectiveScopes: resolveRequestedOAuthScopes(auth, config?.requestedScopes),
-            // An environment client never lists a secret field; a stored config lists `extra` as it always has.
-            extra: source === "environment"
-                ? omitSecretClientConfigFields(auth.clientConfigFields, config?.extra ?? {})
-                : (config?.extra ?? {}),
+            // Never expose a field the provider declares secret, regardless of where the config came from.
+            extra: omitSecretClientConfigFields(auth.clientConfigFields, config?.extra ?? {}),
             configSource: source,
         };
     }

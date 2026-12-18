@@ -11,7 +11,7 @@
 | 项 | 值 |
 | --- | --- |
 | 日期 | 2026-12-18（Asia/Shanghai） |
-| Node | v24.22.1（`/home/lightning/work/any-connectors/.tools/node24/bin/node`） |
+| Node | v24.22.1（仓库 `.tools/node24/bin`，或 nvm/系统 Node 24） |
 | 原生包 | `@oomol-lab/open-connector@1.12.1`，从完整 tarball 解出到 `tmp/baseline/native/package`（不用被 prune 的 `node_modules` 副本） |
 | Tarball | `oomol-lab-open-connector-1.12.1.tgz`（主工作区 `tmp/phase0/`） |
 | Tarball SHA-256 | `265c43d2e97914cbc717bbbbd41dce9af1f28a2ec691eb9d32b1f045d6232e44` |
@@ -24,11 +24,11 @@
 **复现命令**（在仓库根或 worktree 根执行）：
 
 ```bash
-export PATH=/home/lightning/work/any-connectors/.tools/node24/bin:$PATH
+export PATH="$PWD/.tools/node24/bin:$PATH"   # 使用仓库自带的 Node 24；也可用 nvm/系统 Node 24
 export npm_config_cache=$PWD/tmp/npm-cache   # 可写 npm cache；未设置时脚本默认用仓库 tmp/npm-cache
 node scripts/baseline.mjs                    # 首次会联网安装原生包完整上游依赖；之后复用
 # worktree 中若找不到默认 tarball，可显式指定：
-# node scripts/baseline.mjs --tarball=/home/lightning/work/any-connectors/tmp/phase0/oomol-lab-open-connector-1.12.1.tgz
+# node scripts/baseline.mjs --tarball="$PWD/tmp/phase0/oomol-lab-open-connector-1.12.1.tgz"
 # 或使用环境变量 BASELINE_NATIVE_TARBALL / BASELINE_PACKAGE_DIR；--help 查看全部选项。
 sha256sum test/fixtures/native-baseline-1.12.1.json   # 复跑后 fixture 应与仓库版本一致
 node --test tmp/baseline/baseline-contract.test.mjs   # 临时契约测试（被忽略的 tmp；write scope 不含 test/*.test.js）

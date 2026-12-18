@@ -1,6 +1,22 @@
+import { isServiceId } from "./identifiers.js";
 
 function authLabel(auth) {
   return ({ no_auth: "无需凭据", api_key: "API Key / Token", oauth2: "OAuth", custom_credential: "自定义凭据" })[auth] || auth;
+}
+
+/** Keep only declared non-secret `clientConfigFields` from the runtime OAuth summary. */
+function safeOAuthExtra(auth, extra) {
+  if (!extra || typeof extra !== "object" || Array.isArray(extra)) return {};
+  const fields = new Map((auth?.clientFields || [])
+    .filter((field) => field.key !== "clientId" && field.key !== "clientSecret")
+    .map((field) => [field.key, field]));
+  const safe = {};
+  for (const [key, value] of Object.entries(extra)) {
+    const field = fields.get(key);
+    if (!field || field.secret || (field.location ?? "extra") !== "extra") continue;
+    if (typeof value === "string") safe[key] = value;
+  }
+  return safe;
 }
 
 export class ConnectorService {
@@ -108,7 +124,7 @@ export class ConnectorService {
   }
 
   async detail(service) {
-    if (!/^[a-z0-9][a-z0-9_-]{0,99}$/.test(service)) throw this.httpError(404, "connector_not_found", "连接器不存在。");
+    if (!isServiceId(service)) throw this.httpError(404, "connector_not_found", "连接器不存在。");
     const { installed, customMcp, names } = await this.availableServices();
     const source = names.get(service);
     const packageEntry = installed.find((entry) => entry.service === service || entry.builtinService === service);
@@ -144,6 +160,31 @@ export class ConnectorService {
         requiresClientConfig: auth.type === "oauth2",
       };
     });
+    let oauthClient = setup.data?.oauthClient;
+    if (authMethods.some((auth) => auth.type === "oauth2")) {
+      try {
+        // Setup omits saved client fields; merge the runtime summary (which never
+        // contains secrets) so the console can prefill clientId and non-secret extras.
+        const configs = await this.runtime.json("/api/oauth/configs");
+        const config = Array.isArray(configs) ? configs.find((entry) => entry.service === service) : undefined;
+        if (config) {
+          const oauthAuth = authMethods.find((auth) => auth.type === "oauth2");
+          oauthClient = {
+            ...(oauthClient || {}),
+            configured: Boolean(config.configured),
+            customClientAvailable: Boolean(config.customClientAvailable),
+            expectedRedirectUri: config.expectedRedirectUri || oauthClient?.expectedRedirectUri,
+            missingFields: Array.isArray(config.missingFields) ? config.missingFields : (oauthClient?.missingFields || []),
+            clientId: typeof config.clientId === "string" ? config.clientId : null,
+            redirectUri: typeof config.redirectUri === "string" ? config.redirectUri : null,
+            requestedScopes: Array.isArray(config.requestedScopes) ? config.requestedScopes : null,
+            extra: safeOAuthExtra(oauthAuth, config.extra),
+          };
+        }
+      } catch (error) {
+        this.logger?.warn("oauth_config_summary_unavailable", { service, errorCode: error?.code });
+      }
+    }
     return {
       service,
       displayName: provider.displayName || packageEntry?.displayName || service,
@@ -158,7 +199,7 @@ export class ConnectorService {
       // capability the runtime may not have.
       credentialValidation: Boolean(!mcp && packageEntry?.credentialValidation === true),
       help: packageEntry?.help,
-      oauthClient: setup.data?.oauthClient,
+      oauthClient,
       actions: (provider.actions || []).map((action) => ({
         id: action.id,
         name: action.name,
@@ -232,8 +273,14 @@ export class ConnectorService {
     if (requested !== undefined && requested !== "default") {
       throw this.httpError(400, "unsupported_connection_name", "当前版本仅支持单连接，不接受连接名。");
     }
+    // Connection IDs are not part of the single-connection contract either: the
+    // header and explicit `connectionId` selectors are both rejected.
     if (read(request?.headers.get("x-oo-connector-app-id") ?? undefined) !== undefined) {
       throw this.httpError(400, "unsupported_connection_name", "当前版本仅支持单连接，不接受连接名。");
+    }
+    const connectionId = [read(body?.connectionId), read(query?.get("connectionId") ?? undefined)].find((value) => value !== undefined);
+    if (connectionId !== undefined) {
+      throw this.httpError(400, "unsupported_connection_name", "当前版本仅支持单连接，不接受连接 ID。");
     }
   }
 
