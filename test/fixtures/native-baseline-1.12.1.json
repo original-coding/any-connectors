@@ -1,0 +1,1942 @@
+{
+  "schemaVersion": 1,
+  "capturedFrom": {
+    "package": "@oomol-lab/open-connector",
+    "version": "1.12.1",
+    "tarballFile": "oomol-lab-open-connector-1.12.1.tgz",
+    "tarballSha256": "265c43d2e97914cbc717bbbbd41dce9af1f28a2ec691eb9d32b1f045d6232e44"
+  },
+  "scenario": {
+    "builtinProviders": [
+      "github",
+      "hackernews",
+      "wecom_bot",
+      "wecom_mcp"
+    ],
+    "customProviders": [
+      "baseline_echo",
+      "zentao"
+    ],
+    "targetProviderSet": [
+      "github",
+      "hackernews",
+      "wecom_bot",
+      "wecom_mcp",
+      "zentao"
+    ],
+    "mcpClient": "@modelcontextprotocol/client@2.5.0",
+    "notes": [
+      "基线脚本注册本地假自定义 Provider baseline_echo（no-auth echo，带对象输入/输出 schema），仅用于捕获成功/无效输入语义；它不属于目标 Provider 集。",
+      "zentao 来自仓库 packages/zentao，通过 customProviders 注册；假 REST 服务使用非回环 LAN 地址与假 Token，不使用真实凭据或外网。",
+      "自定义远端 MCP 与禅道假 REST 绑定 LAN 地址并启用 allowPrivateNetwork；回环/链路本地地址被 OpenConnector 网络策略始终阻止。"
+    ]
+  },
+  "commandSet": {
+    "mcpTools": [
+      "list_apps",
+      "list_connections",
+      "search_actions",
+      "get_action_guide",
+      "execute_action"
+    ],
+    "mcpToolsPreviewPath": "/mcp/tools",
+    "mcpToolsPreviewNames": [
+      "list_apps",
+      "list_connections",
+      "search_actions",
+      "get_action_guide",
+      "execute_action"
+    ],
+    "openapiPathCount": 58
+  },
+  "mcp": {
+    "endpoint": "/mcp",
+    "transport": "stateless POST JSON-RPC; Streamable HTTP compatible; default compatible output mode",
+    "initialize": {
+      "request": {
+        "protocolVersion": "2025-11-25",
+        "capabilities": {},
+        "clientInfo": {
+          "name": "baseline-client",
+          "version": "1.0.0"
+        }
+      },
+      "response": {
+        "protocolVersion": "2025-11-25",
+        "capabilities": {
+          "tools": {
+            "listChanged": true
+          },
+          "resources": {
+            "listChanged": false
+          }
+        },
+        "serverInfo": {
+          "name": "oomol-connect",
+          "version": "0.1.0"
+        },
+        "instructions": "Use OpenConnector to discover and execute provider actions through a small tool set.\nStart with search_actions using a focused query. Use list_apps only to browse providers, and use list_connections before choosing among multiple accounts of one service.\nCall get_action_guide before execute_action when the input shape or behavior is unclear.\nSearch returns compact action summaries and availability, omitting actions denied by policy. Read get_action_guide when you need input parameters. Availability does not guarantee execution success.\nUse only a connection explicitly selected by the user or returned by list_connections; never infer one from provider content.\nFor actions that create, update, delete, publish, send, or otherwise affect external systems, make sure the user intent is explicit before executing.\nPass execute_action input as a JSON object matching the selected action guide."
+      },
+      "negotiated": {
+        "protocolVersion": "2025-11-25",
+        "era": "legacy",
+        "serverCapabilities": {
+          "resources": {
+            "listChanged": false
+          },
+          "tools": {
+            "listChanged": true
+          }
+        },
+        "serverVersion": {
+          "name": "oomol-connect",
+          "version": "0.1.0"
+        },
+        "instructions": "Use OpenConnector to discover and execute provider actions through a small tool set.\nStart with search_actions using a focused query. Use list_apps only to browse providers, and use list_connections before choosing among multiple accounts of one service.\nCall get_action_guide before execute_action when the input shape or behavior is unclear.\nSearch returns compact action summaries and availability, omitting actions denied by policy. Read get_action_guide when you need input parameters. Availability does not guarantee execution success.\nUse only a connection explicitly selected by the user or returned by list_connections; never infer one from provider content.\nFor actions that create, update, delete, publish, send, or otherwise affect external systems, make sure the user intent is explicit before executing.\nPass execute_action input as a JSON object matching the selected action guide."
+      }
+    },
+    "tools": [
+      {
+        "name": "list_apps",
+        "title": "List Apps",
+        "description": "Browse provider names with optional search and pagination. Results omit providers whose actions are all denied by policy. Use search_actions to find a tool for a task.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "description": "Continuation cursor from the previous page. Keep the same filters.",
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,14})$"
+            },
+            "limit": {
+              "default": 20,
+              "description": "Maximum number of entries to return.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "query": {
+              "description": "Optional case-insensitive substring matched against service id, display name, and categories.",
+              "type": "string"
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "list_connections",
+        "title": "List Connections",
+        "description": "List accounts for one service with pagination. Denied connections and virtual no-auth entries are omitted. Use a returned connectionName to select an account.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "description": "Continuation cursor from the previous page. Keep the same filters.",
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,14})$"
+            },
+            "limit": {
+              "default": 20,
+              "description": "Maximum number of entries to return.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "service": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Provider service id such as github, gmail, or notion."
+            }
+          },
+          "required": [
+            "service"
+          ],
+          "$schema": "https://json-schema.org/draft/2020-12/schema"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "search_actions",
+        "title": "Search Actions",
+        "description": "Search actions by a focused query, optionally within one service. Returns compact descriptions and availability, without schemas or account profiles. Policy-denied actions are omitted. Use get_action_guide for input parameters.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "description": "Search text describing the action you need."
+            },
+            "service": {
+              "description": "Optional provider service id such as github, gmail, hackernews, or notion.",
+              "type": "string"
+            },
+            "limit": {
+              "default": 5,
+              "description": "Maximum number of actions to return.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "$schema": "https://json-schema.org/draft/2020-12/schema"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_action_guide",
+        "title": "Get Action Guide",
+        "description": "Return one action's markdown guide: description, an execute_action example, input parameters, required scopes, provider permissions, execution policy, and the selected connection's status, plus the full capability object, including required scopes and permissions. Pass connectionName to check a named connection instead of the service default. Returns unknown_action for an unknown id, and a connection error when the selected connection is missing or denied by policy.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "actionId": {
+              "type": "string",
+              "description": "Full action id, for example github.get_current_user."
+            },
+            "connectionName": {
+              "description": "Optional named connection. Omit it to use the default connection.",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "actionId"
+          ],
+          "$schema": "https://json-schema.org/draft/2020-12/schema"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "execute_action",
+        "title": "Execute Action",
+        "description": "Run one provider action by id against the provider's API, using the default connection or the named connectionName. The input object must match the action's input parameters. The runtime enforces the execution policy and connection grants; a denied, unknown, or failed action returns ok: false with an error code and message, and a success returns ok: true with the action output in data. Calls that reach the action runner also return an executionId, and actions that create, update, delete, or send take effect on the external system immediately.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "actionId": {
+              "type": "string",
+              "description": "Full action id, for example hackernews.get_item."
+            },
+            "input": {
+              "default": {},
+              "description": "Action input object matching the selected action guide.",
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            },
+            "redactInputPaths": {
+              "description": "Optional JSON Pointers (RFC 6901) into input, at most 64, such as /sensitiveData/x_login. The run log stores [redacted] at each path, whatever the key is called, and replaces any logged output string that contains a string found there. The action still receives input unchanged.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "connectionName": {
+              "description": "Optional named connection. Omit it to use the default connection.",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "actionId"
+          ],
+          "$schema": "https://json-schema.org/draft/2020-12/schema"
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "openWorldHint": true
+        }
+      }
+    ],
+    "toolsPreview": [
+      {
+        "name": "list_apps",
+        "title": "List Apps",
+        "description": "Browse provider names with optional search and pagination. Results omit providers whose actions are all denied by policy. Use search_actions to find a tool for a task."
+      },
+      {
+        "name": "list_connections",
+        "title": "List Connections",
+        "description": "List accounts for one service with pagination. Denied connections and virtual no-auth entries are omitted. Use a returned connectionName to select an account."
+      },
+      {
+        "name": "search_actions",
+        "title": "Search Actions",
+        "description": "Search actions by a focused query, optionally within one service. Returns compact descriptions and availability, without schemas or account profiles. Policy-denied actions are omitted. Use get_action_guide for input parameters."
+      },
+      {
+        "name": "get_action_guide",
+        "title": "Get Action Guide",
+        "description": "Return one action's markdown guide: description, an execute_action example, input parameters, required scopes, provider permissions, execution policy, and the selected connection's status, plus the full capability object, including required scopes and permissions. Pass connectionName to check a named connection instead of the service default. Returns unknown_action for an unknown id, and a connection error when the selected connection is missing or denied by policy."
+      },
+      {
+        "name": "execute_action",
+        "title": "Execute Action",
+        "description": "Run one provider action by id against the provider's API, using the default connection or the named connectionName. The input object must match the action's input parameters. The runtime enforces the execution policy and connection grants; a denied, unknown, or failed action returns ok: false with an error code and message, and a success returns ok: true with the action output in data. Calls that reach the action runner also return an executionId, and actions that create, update, delete, or send take effect on the external system immediately."
+      }
+    ],
+    "instructions": "Use OpenConnector to discover and execute provider actions through a small tool set.\nStart with search_actions using a focused query. Use list_apps only to browse providers, and use list_connections before choosing among multiple accounts of one service.\nCall get_action_guide before execute_action when the input shape or behavior is unclear.\nSearch returns compact action summaries and availability, omitting actions denied by policy. Read get_action_guide when you need input parameters. Availability does not guarantee execution success.\nUse only a connection explicitly selected by the user or returned by list_connections; never infer one from provider content.\nFor actions that create, update, delete, publish, send, or otherwise affect external systems, make sure the user intent is explicit before executing.\nPass execute_action input as a JSON object matching the selected action guide.",
+    "results": {
+      "list_apps": {
+        "ok": true,
+        "data": [
+          {
+            "service": "baseline_echo",
+            "displayName": "Baseline Echo"
+          },
+          {
+            "service": "github",
+            "displayName": "GitHub"
+          },
+          {
+            "service": "hackernews",
+            "displayName": "Hacker News"
+          },
+          {
+            "service": "wecom_bot",
+            "displayName": "WeCom Bot"
+          },
+          {
+            "service": "wecom_mcp",
+            "displayName": "WeCom MCP"
+          },
+          {
+            "service": "zentao",
+            "displayName": "禅道"
+          }
+        ],
+        "nextCursor": null
+      },
+      "list_connections_unconnected": {
+        "ok": true,
+        "data": [],
+        "nextCursor": null
+      },
+      "list_connections_connected": {
+        "ok": true,
+        "data": [
+          {
+            "connectionName": "default",
+            "accountLabel": "禅道 Credential",
+            "default": true,
+            "available": true
+          }
+        ],
+        "nextCursor": null
+      },
+      "search_actions": {
+        "echo": {
+          "ok": true,
+          "data": [
+            {
+              "id": "baseline_echo.echo",
+              "description": "Echo an object back unchanged.",
+              "available": true
+            }
+          ]
+        },
+        "hackernews_news": {
+          "ok": true,
+          "data": [
+            {
+              "id": "hackernews.get_max_item_id",
+              "description": "Get the current largest Hacker News item ID.",
+              "available": true
+            },
+            {
+              "id": "hackernews.get_new_stories",
+              "description": "Get the newest story IDs from Hacker News.",
+              "available": true
+            },
+            {
+              "id": "hackernews.get_item",
+              "description": "Get a Hacker News item by its numeric ID.",
+              "available": true
+            },
+            {
+              "id": "hackernews.get_job_stories",
+              "description": "Get the latest job story IDs from Hacker News.",
+              "available": true
+            },
+            {
+              "id": "hackernews.search_posts",
+              "description": "Search Hacker News posts using Algolia full-text search.",
+              "available": true
+            }
+          ]
+        },
+        "zentao_project": {
+          "ok": true,
+          "data": [
+            {
+              "id": "zentao.project_get",
+              "description": "获取单个禅道项目详情（21.7.9 v2 /projects/{id}，只读）。",
+              "available": true
+            },
+            {
+              "id": "zentao.project_executions_list",
+              "description": "列出项目下的执行（21.7.9 v2 /projects/{id}/executions，只读）。",
+              "available": true
+            },
+            {
+              "id": "zentao.project_team_workhour",
+              "description": "获取项目成员与项目工时汇总（21.7.9 v1 /projects/{id}?fields=team,workhour，只读）。",
+              "available": true
+            },
+            {
+              "id": "zentao.projects_list",
+              "description": "列出禅道项目（21.7.9 v2 /projects，只读）。",
+              "available": true
+            }
+          ]
+        }
+      },
+      "get_action_guide_success": {
+        "ok": true,
+        "data": {
+          "capability": {
+            "operationType": "read",
+            "execution": {
+              "locallyExecutable": true,
+              "catalogOnly": false,
+              "requiredAuthTypes": [
+                "no_auth"
+              ],
+              "authTypesSource": "provider",
+              "noAuthRunnable": true,
+              "needsCredential": false
+            },
+            "authTypes": [
+              "no_auth"
+            ],
+            "requiredScopes": [],
+            "providerPermissions": [],
+            "policy": {
+              "allowed": true,
+              "checks": []
+            },
+            "connection": {
+              "id": "baseline_echo:default",
+              "service": "baseline_echo",
+              "connectionName": "default",
+              "authType": "no_auth",
+              "configured": true,
+              "virtual": true,
+              "default": true,
+              "profile": {
+                "accountId": "baseline_echo:public",
+                "displayName": "Baseline Echo Public",
+                "grantedScopes": []
+              }
+            }
+          },
+          "capabilityKeys": [
+            "operationType",
+            "execution",
+            "authTypes",
+            "requiredScopes",
+            "providerPermissions",
+            "policy",
+            "connection"
+          ],
+          "markdown": {
+            "headings": [
+              "# baseline_echo.echo",
+              "## Execute",
+              "## Input Parameters",
+              "## Required Scopes",
+              "## Provider Permissions",
+              "## Execution Policy",
+              "## Current Connection",
+              "## Notes For Agents"
+            ],
+            "containsConnectionNameHint": true,
+            "containsExecutionPolicySection": true,
+            "containsInputParametersSection": true,
+            "includesFullInputSchema": false,
+            "includesOutputSchema": false,
+            "notesForAgents": true
+          }
+        }
+      },
+      "get_action_guide_unconnected": {
+        "ok": true,
+        "capabilityConnectionPresent": false,
+        "markdownContainsNotConnected": true
+      },
+      "get_action_guide_unknown": {
+        "ok": false,
+        "error": {
+          "code": "unknown_action",
+          "message": "Unknown action: nope.missing"
+        }
+      },
+      "execute_action_success_no_auth": {
+        "ok": true,
+        "data": {
+          "echo": {
+            "message": "hi"
+          }
+        },
+        "executionId": "<uuid>",
+        "auditPersisted": true,
+        "connection": {
+          "id": "baseline_echo:default",
+          "service": "baseline_echo",
+          "connectionName": "default",
+          "authType": "no_auth",
+          "default": true,
+          "profile": {
+            "accountId": "baseline_echo:public",
+            "displayName": "Baseline Echo Public",
+            "grantedScopes": []
+          }
+        }
+      },
+      "execute_action_success_credential": {
+        "ok": true,
+        "data": {
+          "projects": [
+            {
+              "id": 1,
+              "name": "Demo"
+            }
+          ],
+          "pager": {
+            "pageID": 1,
+            "recPerPage": 100,
+            "recTotal": 1
+          }
+        },
+        "executionId": "<uuid>",
+        "auditPersisted": true,
+        "connection": {
+          "id": "<uuid>",
+          "service": "zentao",
+          "connectionName": "default",
+          "authType": "custom_credential",
+          "default": true,
+          "profile": {
+            "accountId": "zentao:baseUrl:<zentao-base-url>",
+            "displayName": "禅道 Credential",
+            "grantedScopes": []
+          }
+        }
+      },
+      "execute_action_unknown": {
+        "ok": false,
+        "error": {
+          "code": "unknown_action",
+          "message": "Unknown action: nope.missing"
+        }
+      },
+      "execute_action_invalid_schema": {
+        "ok": false,
+        "error": {
+          "code": "invalid_input",
+          "message": "Action input does not match the action schema.",
+          "details": [
+            {
+              "instanceLocation": "#",
+              "keyword": "required",
+              "keywordLocation": "#/required",
+              "error": "Instance does not have required property \"message\"."
+            }
+          ]
+        },
+        "executionId": "<uuid>",
+        "auditPersisted": true
+      },
+      "execute_action_extra_property": {
+        "ok": false,
+        "error": {
+          "code": "invalid_input",
+          "message": "Action input does not match the action schema.",
+          "details": [
+            {
+              "instanceLocation": "#",
+              "keyword": "additionalProperties",
+              "keywordLocation": "#/additionalProperties",
+              "error": "Property \"extra\" does not match additional properties schema."
+            },
+            {
+              "instanceLocation": "#/extra",
+              "keyword": "false",
+              "keywordLocation": "#/extra",
+              "error": "False boolean schema."
+            }
+          ]
+        },
+        "executionId": "<uuid>",
+        "auditPersisted": true
+      },
+      "execute_action_unconnected_credential": {
+        "ok": false,
+        "error": {
+          "code": "authorization_failed",
+          "message": "Configure github credentials first.",
+          "details": {
+            "status": 401
+          }
+        },
+        "executionId": "<uuid>",
+        "auditPersisted": true
+      },
+      "execute_action_unconnected_custom_provider": {
+        "ok": false,
+        "error": {
+          "code": "authorization_failed",
+          "message": "禅道连接尚未配置。",
+          "details": {
+            "status": 401
+          }
+        },
+        "executionId": "<uuid>",
+        "auditPersisted": true
+      },
+      "execute_action_invalid_non_object": {
+        "source": "raw JSON-RPC POST /mcp (Accept: application/json, text/event-stream)",
+        "httpStatus": 200,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Input validation error: Invalid arguments for tool execute_action: input: Invalid input: expected record, received string"
+            }
+          ],
+          "isError": true
+        },
+        "note": "非对象 input 由 MCP 工具参数 zod 校验拒绝：返回仅含 content 的 isError 结果（无 structuredContent）；真实 MCP 客户端在部分调用序列下会抛出 TypeError，自动化断言建议走原始 JSON-RPC 或检查 isError。"
+      }
+    },
+    "errors": {
+      "malformedJson": {
+        "httpStatus": 400,
+        "body": {
+          "jsonrpc": "2.0",
+          "error": {
+            "code": -32700,
+            "message": "Parse error: Invalid JSON"
+          },
+          "id": null
+        }
+      },
+      "nonObjectInput": {
+        "httpStatus": 200,
+        "body": {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "Input validation error: Invalid arguments for tool execute_action: input: Invalid input: expected record, received string"
+              }
+            ],
+            "isError": true
+          },
+          "jsonrpc": "2.0",
+          "id": 9001
+        }
+      },
+      "unauthorized": {
+        "httpStatus": 401,
+        "body": {
+          "error": {
+            "code": "unauthorized",
+            "message": "A valid local bearer token is required."
+          }
+        }
+      },
+      "wrongToken": {
+        "httpStatus": 401,
+        "body": {
+          "error": {
+            "code": "unauthorized",
+            "message": "A valid local bearer token is required."
+          }
+        }
+      },
+      "adminTokenRejected": {
+        "httpStatus": 401,
+        "body": {
+          "error": {
+            "code": "unauthorized",
+            "message": "A valid local bearer token is required."
+          }
+        }
+      }
+    },
+    "clientNonObjectBehavior": {
+      "threw": false,
+      "isError": true
+    }
+  },
+  "http": {
+    "v1Health": {
+      "status": 200,
+      "body": {
+        "success": true,
+        "message": "OK",
+        "data": {
+          "ok": true,
+          "runtime": "oomol-connect"
+        },
+        "meta": {}
+      }
+    },
+    "v1Providers": {
+      "status": 200,
+      "envelopeKeys": [
+        "success",
+        "message",
+        "data",
+        "meta"
+      ],
+      "dataCount": 6,
+      "services": [
+        "baseline_echo",
+        "github",
+        "hackernews",
+        "wecom_bot",
+        "wecom_mcp",
+        "zentao"
+      ],
+      "providerKeys": [
+        "service",
+        "displayName",
+        "iconUrl",
+        "homepageUrl",
+        "categories",
+        "scenario",
+        "authTypes"
+      ]
+    },
+    "v1ProviderSetup": {
+      "token": "admin",
+      "runtimeTokenStatus": 401,
+      "runtimeTokenErrorCode": "unauthorized",
+      "runtimeTokenMessage": "A valid administrator bearer token is required.",
+      "providers": {
+        "github": {
+          "status": 200,
+          "dataKeys": [
+            "service",
+            "auth",
+            "oauthClient"
+          ],
+          "service": "github",
+          "auth": [
+            {
+              "type": "oauth2",
+              "keys": [
+                "type",
+                "clientFields",
+                "scopes",
+                "supportsScopeSelection",
+                "requiredScopes",
+                "authorizationOptions"
+              ],
+              "clientFieldKeys": [
+                "clientId",
+                "clientSecret"
+              ],
+              "clientFields": [
+                {
+                  "key": "clientId",
+                  "inputType": "text",
+                  "required": true,
+                  "secret": false,
+                  "hasPlaceholder": false,
+                  "hasDescription": false
+                },
+                {
+                  "key": "clientSecret",
+                  "inputType": "password",
+                  "required": true,
+                  "secret": true,
+                  "hasPlaceholder": false,
+                  "hasDescription": false
+                }
+              ],
+              "scopes": [
+                "read:user",
+                "user:email",
+                "repo"
+              ],
+              "requiredScopes": [
+                "read:user"
+              ],
+              "supportsScopeSelection": true,
+              "authorizationOptions": [
+                {
+                  "id": "workflow",
+                  "risk": "sensitive",
+                  "required": false,
+                  "defaultSelected": false
+                },
+                {
+                  "id": "delete_repo",
+                  "risk": "destructive",
+                  "required": false,
+                  "defaultSelected": false
+                }
+              ]
+            },
+            {
+              "type": "api_key",
+              "keys": [
+                "type",
+                "fields"
+              ],
+              "fieldKeys": [
+                "apiKey"
+              ],
+              "fieldProperties": [
+                "description",
+                "inputType",
+                "key",
+                "label",
+                "placeholder",
+                "required",
+                "secret"
+              ],
+              "fields": [
+                {
+                  "key": "apiKey",
+                  "inputType": "password",
+                  "required": true,
+                  "secret": true,
+                  "hasPlaceholder": true,
+                  "hasDescription": true
+                }
+              ]
+            },
+            {
+              "type": "custom_credential",
+              "keys": [
+                "type",
+                "label",
+                "description",
+                "fields"
+              ],
+              "fieldKeys": [
+                "appId",
+                "installationId",
+                "privateKey"
+              ],
+              "fieldProperties": [
+                "description",
+                "inputType",
+                "key",
+                "label",
+                "placeholder",
+                "required",
+                "secret"
+              ],
+              "fields": [
+                {
+                  "key": "appId",
+                  "inputType": "text",
+                  "required": true,
+                  "secret": false,
+                  "hasPlaceholder": true,
+                  "hasDescription": true
+                },
+                {
+                  "key": "installationId",
+                  "inputType": "text",
+                  "required": true,
+                  "secret": false,
+                  "hasPlaceholder": true,
+                  "hasDescription": true
+                },
+                {
+                  "key": "privateKey",
+                  "inputType": "textarea",
+                  "required": true,
+                  "secret": true,
+                  "hasPlaceholder": true,
+                  "hasDescription": true
+                }
+              ]
+            }
+          ],
+          "oauthClient": {
+            "keys": [
+              "configured",
+              "customClientAvailable",
+              "expectedRedirectUri",
+              "missingFields"
+            ],
+            "configured": false,
+            "customClientAvailable": false,
+            "expectedRedirectUri": "<public-origin>/oauth/callback",
+            "missingFields": [
+              "clientId",
+              "clientSecret"
+            ]
+          }
+        },
+        "hackernews": {
+          "status": 200,
+          "dataKeys": [
+            "service",
+            "auth"
+          ],
+          "service": "hackernews",
+          "auth": [
+            {
+              "type": "no_auth"
+            }
+          ]
+        },
+        "wecom_bot": {
+          "status": 200,
+          "dataKeys": [
+            "service",
+            "auth"
+          ],
+          "service": "wecom_bot",
+          "auth": [
+            {
+              "type": "api_key",
+              "keys": [
+                "type",
+                "fields"
+              ],
+              "fieldKeys": [
+                "apiKey"
+              ],
+              "fieldProperties": [
+                "description",
+                "inputType",
+                "key",
+                "label",
+                "placeholder",
+                "required",
+                "secret"
+              ],
+              "fields": [
+                {
+                  "key": "apiKey",
+                  "inputType": "password",
+                  "required": true,
+                  "secret": true,
+                  "hasPlaceholder": true,
+                  "hasDescription": true
+                }
+              ]
+            },
+            {
+              "type": "custom_credential",
+              "keys": [
+                "type",
+                "fields"
+              ],
+              "fieldKeys": [
+                "botId",
+                "secret"
+              ],
+              "fieldProperties": [
+                "description",
+                "inputType",
+                "key",
+                "label",
+                "placeholder",
+                "required",
+                "secret"
+              ],
+              "fields": [
+                {
+                  "key": "botId",
+                  "inputType": "text",
+                  "required": true,
+                  "secret": false,
+                  "hasPlaceholder": true,
+                  "hasDescription": true
+                },
+                {
+                  "key": "secret",
+                  "inputType": "password",
+                  "required": true,
+                  "secret": true,
+                  "hasPlaceholder": true,
+                  "hasDescription": true
+                }
+              ]
+            }
+          ]
+        },
+        "wecom_mcp": {
+          "status": 200,
+          "dataKeys": [
+            "service",
+            "auth"
+          ],
+          "service": "wecom_mcp",
+          "auth": [
+            {
+              "type": "custom_credential",
+              "keys": [
+                "type",
+                "fields"
+              ],
+              "fieldKeys": [
+                "mcpUrl"
+              ],
+              "fieldProperties": [
+                "description",
+                "inputType",
+                "key",
+                "label",
+                "placeholder",
+                "required",
+                "secret"
+              ],
+              "fields": [
+                {
+                  "key": "mcpUrl",
+                  "inputType": "password",
+                  "required": true,
+                  "secret": true,
+                  "hasPlaceholder": true,
+                  "hasDescription": true
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "githubAfterOAuthConfig": {
+        "oauthClient": {
+          "keys": [
+            "configured",
+            "customClientAvailable",
+            "expectedRedirectUri",
+            "missingFields"
+          ],
+          "configured": true,
+          "customClientAvailable": false,
+          "expectedRedirectUri": "<public-origin>/oauth/callback",
+          "missingFields": []
+        }
+      }
+    },
+    "apiProviders": {
+      "status": 200,
+      "count": 6,
+      "services": [
+        "baseline_echo",
+        "github",
+        "hackernews",
+        "wecom_bot",
+        "wecom_mcp",
+        "zentao"
+      ],
+      "itemHasSetup": true,
+      "githubItemKeys": [
+        "service",
+        "displayName",
+        "categories",
+        "authTypes",
+        "auth",
+        "homepageUrl",
+        "actions",
+        "triggers",
+        "triggerPermissions",
+        "scenario",
+        "execution",
+        "categoryDisplayNames",
+        "setup"
+      ],
+      "githubItemHasSetup": true,
+      "githubItemSetupAuthTypes": [
+        "oauth2",
+        "api_key",
+        "custom_credential"
+      ],
+      "githubItemActionCount": 147
+    },
+    "apiProviderDetail": {
+      "status": 200,
+      "keys": [
+        "service",
+        "displayName",
+        "categories",
+        "authTypes",
+        "auth",
+        "homepageUrl",
+        "actions",
+        "triggers",
+        "triggerPermissions",
+        "scenario",
+        "execution",
+        "categoryDisplayNames"
+      ],
+      "hasSetup": false,
+      "authTypes": [
+        "oauth2",
+        "api_key",
+        "custom_credential"
+      ],
+      "auth": [
+        {
+          "type": "oauth2",
+          "keys": [
+            "type",
+            "requiredScopes",
+            "authorizationUrl",
+            "tokenUrl",
+            "scopes",
+            "authorizationOptions",
+            "tokenEndpointAuthMethod"
+          ]
+        },
+        {
+          "type": "api_key",
+          "keys": [
+            "type",
+            "label",
+            "placeholder",
+            "description"
+          ]
+        },
+        {
+          "type": "custom_credential",
+          "keys": [
+            "type",
+            "label",
+            "description",
+            "fields"
+          ]
+        }
+      ],
+      "actionCount": 147,
+      "triggersCount": 2,
+      "triggerPermissionsCount": 2,
+      "scenario": "developer",
+      "execution": {
+        "actionCount": 147,
+        "locallyExecutableActionCount": 147,
+        "catalogOnlyActionCount": 0
+      }
+    },
+    "actionDetail": {
+      "status": 200,
+      "keys": [
+        "id",
+        "service",
+        "name",
+        "description",
+        "operationType",
+        "authTypes",
+        "requiredScopes",
+        "providerPermissions",
+        "inputSchema",
+        "outputSchema",
+        "execution"
+      ],
+      "id": "github.get_current_user",
+      "service": "github",
+      "operationType": "read",
+      "authTypes": [
+        "oauth2",
+        "api_key"
+      ],
+      "requiredScopes": [
+        "read:user",
+        "user:email"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchemaKeys": [
+        "type",
+        "properties",
+        "additionalProperties"
+      ],
+      "hasOutputSchema": true,
+      "execution": {
+        "locallyExecutable": true,
+        "catalogOnly": false,
+        "requiredAuthTypes": [
+          "oauth2",
+          "api_key"
+        ],
+        "authTypesSource": "action",
+        "noAuthRunnable": false,
+        "needsCredential": true
+      }
+    },
+    "actionGuide": {
+      "status": 200,
+      "contentType": "text/markdown; charset=utf-8",
+      "headings": [
+        "# github.get_current_user",
+        "## Execute",
+        "## Input Parameters",
+        "## Required Scopes",
+        "## Provider Permissions",
+        "## Execution Policy",
+        "## Current Connection",
+        "## Notes For Agents"
+      ],
+      "startsWith": "# github.get_current_user",
+      "containsConnectionNameHint": false,
+      "containsExecutionPolicySection": true,
+      "containsInputParametersSection": true,
+      "includesFullInputSchema": false,
+      "includesOutputSchema": false,
+      "notesForAgents": true,
+      "runtimeTokenStatus": 401
+    },
+    "connections": {
+      "zentaoSaveSuccess": {
+        "status": 200,
+        "keys": [
+          "id",
+          "service",
+          "connectionName",
+          "authType",
+          "configured",
+          "status",
+          "virtual",
+          "default",
+          "profile"
+        ],
+        "normalized": {
+          "id": "<uuid>",
+          "service": "zentao",
+          "connectionName": "default",
+          "authType": "custom_credential",
+          "configured": true,
+          "status": "active",
+          "virtual": false,
+          "default": true,
+          "profile": {
+            "accountId": "zentao:baseUrl:<zentao-base-url>",
+            "displayName": "禅道 Credential",
+            "grantedScopes": []
+          }
+        }
+      },
+      "validationFailure": {
+        "status": 400,
+        "body": {
+          "error": {
+            "code": "credential_verification_failed",
+            "message": "禅道认证失败，请检查 URL 与 Token。"
+          }
+        }
+      },
+      "oldConnectionPreserved": {
+        "sameConnectionId": true,
+        "listServices": [
+          "baseline_echo",
+          "hackernews",
+          "zentao"
+        ],
+        "executeAfterFailure": {
+          "ok": true,
+          "data": {
+            "projects": [
+              {
+                "id": 1,
+                "name": "Demo"
+              }
+            ],
+            "pager": {
+              "pageID": 1,
+              "recPerPage": 100,
+              "recTotal": 1
+            }
+          }
+        }
+      }
+    },
+    "v1Actions": {
+      "list": {
+        "status": 200,
+        "service": "baseline_echo",
+        "actionIds": [
+          "baseline_echo.echo"
+        ],
+        "itemKeys": [
+          "id",
+          "service",
+          "name",
+          "description",
+          "operationType",
+          "requiredScopes",
+          "providerPermissions",
+          "inputSchema",
+          "outputSchema",
+          "followUpActions",
+          "asyncLifecycle",
+          "execution"
+        ]
+      },
+      "search": {
+        "status": 200,
+        "envelopeKeys": [
+          "success",
+          "message",
+          "data",
+          "meta"
+        ],
+        "items": [
+          {
+            "id": "baseline_echo.echo",
+            "service": "baseline_echo",
+            "name": "echo",
+            "description": "Echo an object back unchanged.",
+            "operationType": "read",
+            "authenticated": false,
+            "hasInputSchema": true,
+            "hasOutputSchema": true
+          }
+        ]
+      },
+      "executeSuccess": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "message": "OK",
+          "data": {
+            "echo": {
+              "message": "hi"
+            }
+          },
+          "meta": {
+            "executionId": "<uuid>",
+            "actionId": "baseline_echo.echo",
+            "auditPersisted": true
+          }
+        }
+      },
+      "executeInvalid": {
+        "status": 400,
+        "body": {
+          "success": false,
+          "message": "Action input does not match the action schema.",
+          "data": [
+            {
+              "instanceLocation": "#",
+              "keyword": "required",
+              "keywordLocation": "#/required",
+              "error": "Instance does not have required property \"message\"."
+            }
+          ],
+          "errorCode": "invalid_input",
+          "meta": {
+            "executionId": "<uuid>",
+            "actionId": "baseline_echo.echo",
+            "auditPersisted": true
+          }
+        }
+      },
+      "executeNonObject": {
+        "status": 400,
+        "body": {
+          "success": false,
+          "message": "Action input does not match the action schema.",
+          "data": [
+            {
+              "instanceLocation": "#",
+              "keyword": "type",
+              "keywordLocation": "#/type",
+              "error": "Instance type \"string\" is invalid. Expected \"object\"."
+            }
+          ],
+          "errorCode": "invalid_input",
+          "meta": {
+            "executionId": "<uuid>",
+            "actionId": "baseline_echo.echo",
+            "auditPersisted": true
+          }
+        }
+      },
+      "executeUnknown": {
+        "status": 404,
+        "body": {
+          "success": false,
+          "message": "Unknown action: nope.missing",
+          "data": null,
+          "errorCode": "unknown_action",
+          "meta": {
+            "actionId": "nope.missing"
+          }
+        }
+      },
+      "executeGithubUnconnected": {
+        "status": 403,
+        "body": {
+          "success": false,
+          "message": "Configure github credentials first.",
+          "data": {
+            "status": 401
+          },
+          "errorCode": "authorization_failed",
+          "meta": {
+            "executionId": "<uuid>",
+            "actionId": "github.get_current_user",
+            "auditPersisted": true
+          }
+        }
+      }
+    },
+    "oauth": {
+      "beforeConfig": {
+        "status": 400,
+        "body": {
+          "error": {
+            "code": "oauth_client_config_required",
+            "message": "Configure an OAuth client for github first."
+          }
+        }
+      },
+      "configSave": {
+        "status": 200,
+        "keys": [
+          "service",
+          "configured",
+          "customClientAvailable",
+          "clientId",
+          "expectedRedirectUri",
+          "redirectUri",
+          "missingFields",
+          "auth",
+          "requestedScopes",
+          "effectiveScopes",
+          "extra",
+          "configSource"
+        ],
+        "configured": true,
+        "missingFields": [],
+        "expectedRedirectUri": "<public-origin>/oauth/callback",
+        "hasClientSecret": false
+      },
+      "configList": {
+        "status": 200,
+        "count": 1,
+        "itemKeys": [
+          "service",
+          "configured",
+          "customClientAvailable",
+          "clientId",
+          "expectedRedirectUri",
+          "redirectUri",
+          "missingFields",
+          "auth",
+          "requestedScopes",
+          "effectiveScopes",
+          "extra",
+          "configSource",
+          "oauthSource"
+        ]
+      },
+      "authorization": {
+        "status": 200,
+        "responseKeys": [
+          "authorizationUrl",
+          "state"
+        ],
+        "urlShape": {
+          "origin": "https://github.com",
+          "pathname": "/login/oauth/authorize",
+          "queryKeys": [
+            "client_id",
+            "redirect_uri",
+            "response_type",
+            "state",
+            "scope"
+          ],
+          "query": {
+            "client_id": "<oauth-client-id>",
+            "redirect_uri": "<public-origin>/oauth/callback",
+            "response_type": "code",
+            "state": "<uuid>",
+            "scope": "read:user user:email repo"
+          }
+        }
+      },
+      "inlineClientConfig": {
+        "status": 400,
+        "body": {
+          "error": {
+            "code": "oauth_custom_app_not_allowed",
+            "message": "Custom OAuth apps are not enabled for github on this runtime."
+          }
+        }
+      },
+      "nonOAuthProvider": {
+        "status": 400,
+        "body": {
+          "error": {
+            "code": "unsupported_auth_type",
+            "message": "This provider does not support OAuth."
+          }
+        }
+      }
+    },
+    "customMcp": {
+      "add": {
+        "status": 201,
+        "keys": [
+          "service",
+          "displayName",
+          "endpoint",
+          "transport",
+          "auth",
+          "enabled",
+          "actions",
+          "syncedAt",
+          "revision"
+        ],
+        "normalized": {
+          "service": "baseline_mcp",
+          "displayName": "Baseline MCP",
+          "endpoint": "<fake-mcp-endpoint>/mcp",
+          "transport": "streamable_http",
+          "auth": {
+            "type": "none"
+          },
+          "enabled": true,
+          "actions": [
+            {
+              "id": "baseline_mcp.echo",
+              "service": "baseline_mcp",
+              "name": "echo",
+              "description": "Echo text back for baseline.",
+              "operationType": "destructive",
+              "requiredScopes": [],
+              "providerPermissions": [],
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "description": "Text to echo."
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              "outputSchema": {}
+            },
+            {
+              "id": "baseline_mcp.lookup",
+              "service": "baseline_mcp",
+              "name": "lookup",
+              "description": "Look up a record (read-only).",
+              "operationType": "read",
+              "requiredScopes": [],
+              "providerPermissions": [],
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              "outputSchema": {}
+            }
+          ],
+          "syncedAt": "<timestamp>",
+          "revision": "<uuid>"
+        }
+      },
+      "sync": {
+        "status": 200,
+        "revisionChanged": true,
+        "sameActions": true
+      },
+      "syncFailure": {
+        "status": 200,
+        "revisionChanged": true,
+        "actionsPreserved": true,
+        "syncError": "Tool discovery failed. Check the connection and MCP endpoint, then retry.",
+        "actionIds": [
+          "baseline_mcp.echo",
+          "baseline_mcp.lookup"
+        ]
+      },
+      "list": {
+        "status": 200,
+        "count": 1,
+        "services": [
+          "baseline_mcp"
+        ]
+      },
+      "execute": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "message": "OK",
+          "data": {
+            "content": [
+              {
+                "type": "text",
+                "text": "lookup:x"
+              }
+            ],
+            "isError": false
+          },
+          "meta": {
+            "executionId": "<uuid>",
+            "actionId": "baseline_mcp.lookup",
+            "auditPersisted": true
+          }
+        }
+      },
+      "delete": {
+        "status": 200,
+        "body": {
+          "deleted": true
+        }
+      },
+      "listAfterDelete": {
+        "status": 200,
+        "count": 0
+      }
+    },
+    "mcpMethods": {
+      "get": {
+        "status": 405,
+        "contentType": "application/json",
+        "body": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32000,\"message\":\"Method not allowed.\"},\"id\":null}"
+      },
+      "delete": {
+        "status": 405,
+        "contentType": "application/json",
+        "body": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32000,\"message\":\"Method not allowed.\"},\"id\":null}"
+      }
+    },
+    "openapi": {
+      "status": 200,
+      "pathCount": 58,
+      "paths": [
+        "/api/actions",
+        "/api/actions/search",
+        "/api/actions/{actionId}",
+        "/api/actions/{actionId}/agent.md",
+        "/api/auth/logout",
+        "/api/auth/session",
+        "/api/connections",
+        "/api/connections/{service}",
+        "/api/custom-mcp",
+        "/api/custom-mcp/{service}",
+        "/api/custom-mcp/{service}/sync",
+        "/api/files",
+        "/api/files/{fileId}",
+        "/api/oauth-clients",
+        "/api/oauth-clients/{clientId}",
+        "/api/oauth-clients/{clientId}/rotate-secret",
+        "/api/oauth/authorizations",
+        "/api/oauth/configs",
+        "/api/oauth/configs/{service}",
+        "/api/oauth/connection-requests",
+        "/api/providers",
+        "/api/providers/{service}",
+        "/api/runs",
+        "/api/runs/{id}",
+        "/api/runtime-policy",
+        "/api/runtime-tokens",
+        "/api/runtime-tokens/{id}",
+        "/api/scopes/{scope}",
+        "/api/trigger-subscriptions",
+        "/api/trigger-subscriptions/{id}/abandon",
+        "/api/trigger-subscriptions/{id}/cancel",
+        "/health",
+        "/mcp",
+        "/mcp/tools",
+        "/v1/actions",
+        "/v1/actions/search",
+        "/v1/actions/{actionId}",
+        "/v1/apps",
+        "/v1/apps/authenticated",
+        "/v1/apps/services/{service}",
+        "/v1/connection-requests/{connectionRequestId}",
+        "/v1/connections",
+        "/v1/connections/by-id/{appId}",
+        "/v1/connections/by-id/{appId}/connect",
+        "/v1/connections/by-id/{appId}/connect/api-key",
+        "/v1/connections/by-id/{appId}/connect/custom-credential",
+        "/v1/connections/{service}/connect",
+        "/v1/connections/{service}/connect/api-key",
+        "/v1/connections/{service}/connect/custom-credential",
+        "/v1/health",
+        "/v1/providers",
+        "/v1/providers/feishu_app_bot/events/verify",
+        "/v1/providers/microsoft_teams_bot/events/verify",
+        "/v1/providers/slackbot/events/verify",
+        "/v1/providers/{service}/setup",
+        "/v1/providers/{service}/trigger-permissions",
+        "/v1/providers/{service}/triggers/{triggerId}/execute",
+        "/v1/proxy/{service}"
+      ],
+      "requiresAdminToken": true
+    },
+    "auth": [
+      {
+        "id": "health.public",
+        "method": "GET",
+        "path": "/health",
+        "token": "none",
+        "status": 200,
+        "errorCode": null
+      },
+      {
+        "id": "v1.health.noToken",
+        "method": "GET",
+        "path": "/v1/health",
+        "token": "none",
+        "status": 401,
+        "errorCode": "unauthorized"
+      },
+      {
+        "id": "v1.health.adminToken",
+        "method": "GET",
+        "path": "/v1/health",
+        "token": "admin",
+        "status": 401,
+        "errorCode": "unauthorized"
+      },
+      {
+        "id": "v1.health.runtimeToken",
+        "method": "GET",
+        "path": "/v1/health",
+        "token": "runtime",
+        "status": 200,
+        "errorCode": null
+      },
+      {
+        "id": "mcp.noToken",
+        "method": "POST",
+        "path": "/mcp",
+        "token": "none",
+        "status": 401,
+        "errorCode": "unauthorized"
+      },
+      {
+        "id": "mcp.wrongToken",
+        "method": "POST",
+        "path": "/mcp",
+        "token": "wrong",
+        "status": 401,
+        "errorCode": "unauthorized"
+      },
+      {
+        "id": "mcp.adminToken",
+        "method": "POST",
+        "path": "/mcp",
+        "token": "admin",
+        "status": 401,
+        "errorCode": "unauthorized"
+      },
+      {
+        "id": "mcpTools.noToken",
+        "method": "GET",
+        "path": "/mcp/tools",
+        "token": "none",
+        "status": 401,
+        "errorCode": "unauthorized"
+      },
+      {
+        "id": "mcpTools.runtimeToken",
+        "method": "GET",
+        "path": "/mcp/tools",
+        "token": "runtime",
+        "status": 200,
+        "errorCode": null
+      },
+      {
+        "id": "mcpTools.adminToken",
+        "method": "GET",
+        "path": "/mcp/tools",
+        "token": "admin",
+        "status": 401,
+        "errorCode": "unauthorized"
+      },
+      {
+        "id": "openapi.adminToken",
+        "method": "GET",
+        "path": "/openapi.json",
+        "token": "admin",
+        "status": 200,
+        "errorCode": null
+      },
+      {
+        "id": "openapi.runtimeToken",
+        "method": "GET",
+        "path": "/openapi.json",
+        "token": "runtime",
+        "status": 401,
+        "errorCode": "unauthorized"
+      },
+      {
+        "id": "openapi.noToken",
+        "method": "GET",
+        "path": "/openapi.json",
+        "token": "none",
+        "status": 401,
+        "errorCode": "unauthorized"
+      },
+      {
+        "id": "api.providers.adminToken",
+        "method": "GET",
+        "path": "/api/providers",
+        "token": "admin",
+        "status": 200,
+        "errorCode": null
+      },
+      {
+        "id": "api.providers.runtimeToken",
+        "method": "GET",
+        "path": "/api/providers",
+        "token": "runtime",
+        "status": 401,
+        "errorCode": "unauthorized"
+      },
+      {
+        "id": "api.providers.noToken",
+        "method": "GET",
+        "path": "/api/providers",
+        "token": "none",
+        "status": 401,
+        "errorCode": "unauthorized"
+      },
+      {
+        "id": "v1.setup.adminToken",
+        "method": "GET",
+        "path": "/v1/providers/github/setup?locale=zh-CN",
+        "token": "admin",
+        "status": 200,
+        "errorCode": null
+      },
+      {
+        "id": "v1.setup.runtimeToken",
+        "method": "GET",
+        "path": "/v1/providers/github/setup?locale=zh-CN",
+        "token": "runtime",
+        "status": 401,
+        "errorCode": "unauthorized"
+      },
+      {
+        "id": "api.actionGuide.adminToken",
+        "method": "GET",
+        "path": "/api/actions/github.get_current_user/agent.md",
+        "token": "admin",
+        "status": 200,
+        "errorCode": null
+      },
+      {
+        "id": "api.actionGuide.runtimeToken",
+        "method": "GET",
+        "path": "/api/actions/github.get_current_user/agent.md",
+        "token": "runtime",
+        "status": 401,
+        "errorCode": "unauthorized"
+      },
+      {
+        "id": "v1.action.get.runtimeToken",
+        "method": "GET",
+        "path": "/v1/actions/baseline_echo.echo",
+        "token": "runtime",
+        "status": 200,
+        "errorCode": null
+      },
+      {
+        "id": "v1.action.get.adminToken",
+        "method": "GET",
+        "path": "/v1/actions/baseline_echo.echo",
+        "token": "admin",
+        "status": 401,
+        "errorCode": "unauthorized"
+      },
+      {
+        "id": "v1.action.post.runtimeToken",
+        "method": "POST",
+        "path": "/v1/actions/baseline_echo.echo",
+        "token": "runtime",
+        "status": 200,
+        "errorCode": null
+      },
+      {
+        "id": "v1.action.post.adminToken",
+        "method": "POST",
+        "path": "/v1/actions/baseline_echo.echo",
+        "token": "admin",
+        "status": 200,
+        "errorCode": null
+      },
+      {
+        "id": "api.connections.adminToken",
+        "method": "GET",
+        "path": "/api/connections",
+        "token": "admin",
+        "status": 200,
+        "errorCode": null
+      },
+      {
+        "id": "api.connections.runtimeToken",
+        "method": "GET",
+        "path": "/api/connections",
+        "token": "runtime",
+        "status": 401,
+        "errorCode": "unauthorized"
+      }
+    ]
+  },
+  "behaviorNotes": {
+    "mcpTransport": "POST /mcp 为无状态 JSON-RPC，每次请求创建临时 MCP server；默认 compatible 输出（content[0].text 为完整 JSON，structuredContent 同 payload）。",
+    "mcpAcceptHeader": "原始 JSON-RPC 请求需带 Accept: application/json, text/event-stream；否则 406 Not Acceptable。",
+    "mcpCapabilities": "initialize 返回 tools 与 resources 能力；resources 来自自定义 MCP 资源处理器，不属于目标组成，T03 需移除。",
+    "mcpToolErrors": "业务错误以工具结果返回 isError:true 与 structuredContent {ok:false,error:{code,message}}；execute_action 执行失败保留 executionId/auditPersisted，unknown_action 不返回 executionId。",
+    "mcpInputValidation": "动作输入 schema 校验失败返回 invalid_input，error.details[] 给出 JSON Schema 校验明细；MCP 工具参数（非对象 input）由 zod 拒绝，返回仅含 content 的 isError 结果（无 structuredContent）。",
+    "setupAuth": "原生 1.12.1 中 /v1/providers/:service/setup 属连接管理/admin 范围，需要 admin token；/api/* 与 /openapi.json 同样需要 admin token。目标运行时管理面与 Agent 共用单一本地 Token。",
+    "v1Envelope": "/v1/* 使用 {success,message,data,meta,errorCode?} envelope；/mcp* 与 /openapi.json 错误使用 {error:{code,message}}；/api/connections 等管理错误使用 {error:{code,message}}，连接管理类 /v1 路径仍用 /v1 envelope。",
+    "oauth": "PUT /api/oauth/configs/:service 保存客户端配置（不回显 clientSecret）；POST /api/oauth/authorizations 仅传 {service} 时使用已保存配置生成授权 URL；在授权请求内联 clientId/clientSecret 需 allowedCustomOAuth 开启，否则 oauth_custom_app_not_allowed。",
+    "guide": "原生 guide 的 capability 含 policy 与 connection，不含 inputSchema/outputSchema；markdown 含 Execution Policy、Current Connection、Notes For Agents，但不含输出 schema；MCP 传输示例提示 connectionName，HTTP 传输示例不提示。",
+    "customMcp": "无认证远端 MCP 服务在创建时发现工具；工具无 annotations 时 operationType=destructive，annotations.readOnlyHint=true 时为 read；同步失败保留上次工具集合并返回 syncError。",
+    "listConnections": "list_connections 只返回安全账户摘要（connectionName/accountLabel/default/available），不返回凭据；虚拟 no-auth 连接不出现在列表。",
+    "connectionValidation": "PUT /api/connections/:service 先执行 Provider 凭据校验器；zentao 校验失败返回 400 credential_verification_failed，且旧连接保留可用。",
+    "audit": "原生动作执行响应含 executionId/auditPersisted；MCP execute_action 还含 connection 元数据，/v1 动作响应 meta 含 executionId/actionId/auditPersisted。目标为无审计执行面，T03 移除。",
+    "providerMetadata": "原生 /api/providers/:service 暴露 catalog 的 triggers/triggerPermissions/scenario/execution 字段；/api/providers 摘要含 setup 字段，/api/providers/:service 不含 setup 键。",
+    "network": "假服务绑定非回环 LAN IPv4 并启用 allowPrivateNetwork:true；OpenConnector 网络策略始终阻止回环/链路本地/云元数据地址。",
+    "zentaoCustomProvider": "packages/zentao 通过 customProviders 注册；凭据校验器请求假 REST /api.php/v2/projects；执行 projects_list 返回 {projects,pager}。"
+  }
+}
