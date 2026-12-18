@@ -50,7 +50,7 @@
 ## Resolution
 
 - 状态：已实现并验证（2026-12-18，Asia/Shanghai；Node v24.22.1、npm 11.19.1）。
-- 提交：实现 `aaca5c0`（`T05：对齐接入引导与可用性并补齐核心链路验收清单`）；本 ticket 关闭记录单独提交；未 push。
+- 提交：实现 `aaca5c0`（`T05：对齐接入引导与可用性并补齐核心链路验收清单`）与 `be4393a`（`T05：补充 OAuth 客户端字段说明链接覆盖`）；本 ticket 关闭记录单独提交；未 push。
 - 分支/worktree：`ticket/T05-onboarding` / `.worktrees/T05`（基于 `feature/minimal-runtime-v2` 的 `a81e7f4`）。
 - 集成分支：`git merge feature/minimal-runtime-v2 --no-edit` 为 `Already up to date`（集成分支仍为 `a81e7f4`，无新提交/冲突），无新代码变更；`feature/minimal-runtime-v2` 是 HEAD 祖先，`ticket/T05-onboarding` 已包含集成分支最新提交，待 lead 合并。
 - 写作用域：`docs/core-chain-checklist.md`、`public/**`、`src/connector-service.js`、`scripts/ui-check.mjs`、新增 `test/onboarding.test.js` 与 `test/fixtures/{oauth_probe,unverified_probe}/`、本 ticket。未修改 `vendor/**`、`packages/**`、`src/app.js`、`src/wecom-scan-service.js`（审计后无需改动）；未触碰 `tmp/acceptance`。
@@ -62,7 +62,7 @@
 - `node scripts/ui-check.mjs`：**17 组通过**；`data/acceptance-ui` 隔离并清理；`data/acceptance-ui-result.png` 截图已生成；无 pageerror / JS console 错误；仅 11 条预期失败请求的浏览器资源日志被过滤；`checkLinks` 校验站内链接与 OpenAPI 可达。
 - `node scripts/check-docs.mjs`：通过（24 个 Markdown）。
 - `node scripts/acceptance.mjs`：通过（独立端口 4515 / `data/acceptance`）。
-- `npm run verify`：通过（上述测试 + 文档检查 + 独立验收 + UI 无头检查）；合并 `feature/minimal-runtime-v2` 后（无新提交）复跑关键验证通过。
+- `npm run verify`：通过（上述测试 + 文档检查 + 独立验收 + UI 无头检查）；`be4393a` 后在最终工作树复跑通过；合并 `feature/minimal-runtime-v2` 后（无新提交/冲突）关键验证保持通过。
 
 ### checklist 摘要（[docs/core-chain-checklist.md](../../../docs/core-chain-checklist.md)）
 
