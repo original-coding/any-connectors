@@ -33,12 +33,29 @@ if [ "$#" -gt 0 ]; then shift; fi
 die() { echo "错误: $*" >&2; exit 1; }
 note() { echo "$*"; }
 require_cmd() { command -v "$1" >/dev/null 2>&1 || die "缺少命令: $1"; }
+health_ok() {
+  curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1
+}
+# Find the process listening on the acceptance port. This also recognizes a server
+# started from another shell/process namespace (for example a managed background job),
+# where the recorded PID is local to that namespace.
+listener_pid() {
+  local pid=""
+  if command -v ss >/dev/null 2>&1; then
+    pid="$(ss -ltnp 2>/dev/null | grep -E "[:.]$PORT[[:space:]]" | sed -n 's/.*pid=\([0-9][0-9]*\).*/\1/p' | head -n 1 || true)"
+  fi
+  if [ -z "$pid" ] && command -v lsof >/dev/null 2>&1; then
+    pid="$(lsof -ti "tcp:$PORT" -sTCP:LISTEN 2>/dev/null | head -n 1 || true)"
+  fi
+  if [ -z "$pid" ] && command -v fuser >/dev/null 2>&1; then
+    pid="$(fuser "$PORT/tcp" 2>/dev/null | tr -s ' ' '\n' | grep -E '^[0-9]+$' | head -n 1 || true)"
+  fi
+  [[ "$pid" =~ ^[0-9]+$ ]] && printf '%s\n' "$pid"
+}
 is_running() {
-  [ -f "$TARGET/server.pid" ] || return 1
-  local pid
-  pid="$(cat "$TARGET/server.pid" 2>/dev/null || true)"
-  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
-  kill -0 "$pid" 2>/dev/null
+  # Health is the source of truth: a PID file can be stale or belong to another
+  # process namespace, while the listening service is unambiguous.
+  health_ok
 }
 validate_port() {
   [[ "$PORT" =~ ^[0-9]+$ ]] || die "端口必须是数字。"
@@ -120,23 +137,44 @@ load_target() {
   [ -n "$APP_DIR" ] || die "deploy.env 缺少 DEPLOY_APP。"
 }
 stop_running() {
-  [ -f "$TARGET/server.pid" ] || return 0
+  local pids=""
   local pid
-  pid="$(cat "$TARGET/server.pid" 2>/dev/null || true)"
-  if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
-    kill "$pid" 2>/dev/null || true
-    for _ in $(seq 1 50); do
-      kill -0 "$pid" 2>/dev/null || break
+  if [ -f "$TARGET/server.pid" ]; then
+    pid="$(cat "$TARGET/server.pid" 2>/dev/null || true)"
+    if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then pids="$pids $pid"; fi
+  fi
+  pid="$(listener_pid || true)"
+  if [ -n "$pid" ]; then pids="$pids $pid"; fi
+  if [ -z "${pids// /}" ]; then
+    rm -f "$TARGET/server.pid"
+    return 0
+  fi
+  # shellcheck disable=SC2086
+  kill $pids 2>/dev/null || true
+  for _ in $(seq 1 50); do
+    health_ok || break
+    sleep 0.1
+  done
+  if health_ok; then
+    # shellcheck disable=SC2086
+    kill -9 $pids 2>/dev/null || true
+    for _ in $(seq 1 20); do
+      health_ok || break
       sleep 0.1
     done
-    kill -9 "$pid" 2>/dev/null || true
   fi
   rm -f "$TARGET/server.pid"
 }
 start_target() {
   [ -f "$APP_DIR/src/server.js" ] || die "未找到应用快照: $APP_DIR"
   check_node
-  if is_running; then note "人工验收环境已在运行，PID $(cat "$TARGET/server.pid")。"; return 0; fi
+  if is_running; then
+    local running_pid
+    running_pid="$(listener_pid || true)"
+    [ -n "$running_pid" ] || running_pid="$(cat "$TARGET/server.pid" 2>/dev/null || echo '?')"
+    note "人工验收环境已在运行，PID $running_pid。"
+    return 0
+  fi
   mkdir -p "$DATA_DIR" "$TARGET/logs"
   (
     cd "$APP_DIR"
@@ -317,8 +355,10 @@ TARGET_DATA="$DATA_DIR"
 case "$COMMAND" in
   status)
     if is_running; then
-      note "运行中 (PID $(cat "$TARGET/server.pid")): http://127.0.0.1:$PORT/"
-      curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 && note "健康检查: 通过" || note "健康检查: 失败"
+      status_pid="$(listener_pid || true)"
+      [ -n "$status_pid" ] || status_pid="$(cat "$TARGET/server.pid" 2>/dev/null || echo '?')"
+      note "运行中 (PID $status_pid): http://127.0.0.1:$PORT/"
+      note "健康检查: 通过"
     else
       note "已停止: http://127.0.0.1:$PORT/（数据目录 $DATA_DIR）"
     fi
