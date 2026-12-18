@@ -25,7 +25,8 @@
 - `search_actions`：参数 `query`（必填）、`service`、`limit`（沿用原生）；结果 `{ok:true,data:[{id,description,available}]}`，不含 schema。
 - `get_action_guide`：参数仅 `{actionId}`；结果 `{ok:true,data:{capability,markdown}}`。
   - `capability` 沿用原生 `operationType`/`execution`/`authTypes`/`requiredScopes`/`providerPermissions`/`connection`，**移除 `policy`**，并补充 `inputSchema`、`outputSchema`（满足功能设计的“完整输入/输出 schema”；在 T01 对照中记录为目标适配）。
-  - `markdown` 沿用原生指南结构，移除多连接/策略内容：去掉 `connectionName` 提示、`Execution Policy` 段；保留输入参数表、Required Scopes、Provider Permissions、Current Connection（默认单连接）、Notes For Agents。MCP 传输示例只出现 `execute_action` + `actionId`/`input`。
+  - `markdown` 沿用原生指南结构，移除多连接/策略内容：去掉 `connectionName` 提示、`Execution Policy` 段；保留输入参数表、Required Scopes、Provider Permissions、Current Connection（默认单连接）、Notes For Agents；**新增完整输入/输出 schema 段**（例如 `## Input Schema` / `## Output Schema`，JSON 代码块，输出 schema 与 `GET /api/actions/:actionId` 一致），满足功能设计“指南（markdown + 完整输入/输出 schema）”。MCP 传输示例只出现 `execute_action` + `actionId`/`input`。
+  - HTTP 指南 `GET /api/actions/:actionId/agent.md` 使用同一 `renderActionMarkdown`：同样含完整输入/输出 schema、无 `connectionName` 提示、无 `Execution Policy` 段；与 MCP `get_action_guide` 的 `markdown` 除 Execute 传输示例（MCP 工具调用 vs curl/TS）外保持同源一致；两者均不得出现多连接/策略/审计措辞。
   - 未知动作/连接错误沿用原生错误码与结构（`{ok:false,error:{code,message}}`）。
 - `execute_action`：参数仅 `{actionId, input}`；成功 `{ok:true,data}`，失败 `{ok:false,error:{code,message}}`；**不返回** `executionId`、`remoteExecutionId`、`auditPersisted`、`connection` 等审计/多连接元数据。`content`/`structuredContent`/`isError` 沿用原生语义（失败 `isError:true`）。
 - `initialize`：`serverInfo` 沿用；`instructions` 改写为 4 工具、默认单连接、无策略/审计；capabilities 只含 `tools`；不注册 MCP `resources`/`prompts`（删除自定义 MCP resource handlers 与 capability）。
@@ -55,6 +56,7 @@
 - **单连接**：`api/connections` 与 `v1` 执行路径只接受默认连接。`readConnectionName` 读到非 `default` 的名称（body `connectionName`/`alias`、query、`x-oo-connector-alias`）时返回 400（如 `unsupported_connection_name`）；`x-oo-connector-app-id` 与非默认连接 ID 被拒绝/忽略（不得选出第二个连接）；MCP 不暴露命名连接参数。保存连接只写默认连接；`GET /api/connections` 只暴露默认连接。
 - **无审计执行面**：`ActionRunner` 不再写 runs 审计（执行后 SQLite `runs` 表计数为 0）；`/v1/actions/:actionId` 返回 `{success,message,data,meta:{}}`（错误 `{success:false,message,data,errorCode,meta:{actionId}}`），不出现 `executionId`/`auditPersisted`/`remoteExecutionId`；去掉 `Idempotency-Key` 语义；错误状态映射与脱敏沿用原生。
 - `/v1/actions/search` 保持原生 HTTP 返回（含 action 元数据/schema），MCP `search_actions` 保持紧凑摘要（与原生一致）；`/v1/providers/:service/setup` 与 `/api/providers*` 结构保持不变。
+- **Provider 元数据**：`/api/providers*` 与 `/v1/providers*` 保持结构兼容（Provider catalog 文件不改），但不暴露目标组成外的触发器元数据：序列化时移除 `triggers`、`triggerPermissions` 等触发器字段（`/api/providers/:service` 与 `/v1/providers` 均不出现）；动作/鉴权/setup/官网/分类等字段保留。
 - **OpenAPI 裁剪**：`/openapi.json` 只列出实际暴露的路径与目标 tag/安全方案；`/mcp` 描述与 `/mcp/tools` 呈 4 工具；不出现 `list_connections`、`connectionName`、`redactInputPaths`、runs/files/triggers/proxy/scopes/tokens/OAuth AS/多连接；`/v1/actions/{actionId}` 响应 schema 与无审计 meta 一致；`/v1/health` 标注需要 Bearer。保持 schema 引用有效。
 
 ### 3. 记录与测试
