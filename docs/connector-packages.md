@@ -1,6 +1,6 @@
 # Provider 包规范
 
-> OpenConnector Provider 是实现与分发的基础：已有 Provider 包直接复用，自定义 Provider 以同一格式编写。当前参考版本为 `@oomol-lab/open-connector@1.12.1`。
+> OpenConnector Provider 是实现与分发的基础：已有 Provider 包直接复用，自定义 Provider 以同一格式编写。当前参考版本为 `@oomol-lab/open-connector@1.12.1`；本项目由 vendored runtime（`vendor/open-connector/`）提供 Provider-facing API 与运行时，来源与校验和见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)。
 
 ## 1. 包形态
 
@@ -40,8 +40,8 @@ Provider definition 中的认证方式、字段、action schema、读写提示�
 - 安装后包被启用，runtime 重建并注册 Provider，同时写入 `.installed.json` 校验和；重复安装同一 service 即更新。
 - 禁用包修改 `.installed.json` 并重建 runtime，保留包文件与连接；卸载删除包目录并删除对应本地连接。
 - 安装/加载前验证清单字段、service 格式、入口不得逃出包目录；内置选择须在当前裁剪后的 OpenConnector 目录中存在；自定义 Provider 入口加载失败不替换现有包。
-- 包可以自带 `node_modules`；安装、启用与运行都保留自带依赖。未自带时，安装器在包目录创建指向宿主 `node_modules` 的符号链接，以解析 `@oomol-lab/open-connector/provider`；禅道包依赖宿主运行时。
-- 内置可选 Provider 由构建裁剪限定：默认构建只保留可选包对应的内置 Provider 代码与目录；运行时通过 `getConnectorBuildOptions({ providers })` 为已启用包生成目录资产；不在裁剪集合中的内置 Provider 安装会被拒绝。
+- 包可以自带 `node_modules`；安装、启用与运行都保留自带依赖。未自带时，安装器在包目录创建指向宿主 `node_modules` 的符号链接，以解析 `@oomol-lab/open-connector/provider`；宿主通过根 `package.json` 的 `file:vendor/open-connector` 把 `@oomol-lab/open-connector` 解析到 vendored runtime，包依赖解析仍走宿主 `node_modules`；禅道包依赖宿主运行时。
+- 内置可选 Provider 由 `vendor/open-connector/` 裁剪与 `scripts/prune-runtime.mjs` 限定：只保留可选包对应的内置 Provider 代码与目录；运行时通过 `getConnectorBuildOptions({ providers })` 为已启用包生成目录资产；不在裁剪集合中的内置 Provider 安装会被拒绝。
 
 ## 3. 入口与加载契约
 
@@ -71,7 +71,7 @@ export const provider = {
 - 定义中的 action id 以 `<service>.` 开头；运行时负责执行器与 action 的匹配。
 - 执行器通过传入的 `fetcher` / `signal` 发起请求，使用 `ProviderRequestError` 表达上游错误；私有网络访问使用 `isPrivateNetworkAccessAllowed`。
 - 凭据校验器（`credentialValidators.customCredential` 等）用于保存前测试；没有校验器时 OpenConnector 仍保存连接，控制面显示“未验证”。
-- 自定义 Provider 包保持 OpenConnector provider-facing API 不变；接入适配放在入口（薄包装）与控制面。
+- 自定义 Provider 包保持 OpenConnector provider-facing API 不变；该 API 由 vendored runtime 的 `@oomol-lab/open-connector/provider` 导出提供；接入适配放在入口（薄包装）与控制面。
 
 ## 4. 禅道 Provider 包
 
@@ -85,4 +85,4 @@ export const provider = {
 - 人工安装的 Provider 包可执行代码，安装即表示信任其来源；包来源、版本与校验和可见。
 - Provider 必需的 OAuth scope 属于 Provider 协议；访问权限由本地单 Token 与网络策略约束。
 - 包输出保持最小披露：不输出凭据或完整敏感请求/响应；日志与错误脱敏。
-- 复用 OpenConnector 代码与 Provider 时保留其 `LICENSE.txt`、`LICENSE-APACHE-2.0.txt`、`NOTICE.md`；本地自用，不提供托管服务。
+- 复用 OpenConnector 代码与 Provider 时在 `vendor/open-connector/` 保留其 `LICENSE.txt`、`LICENSE-APACHE-2.0.txt`、`NOTICE.md`；本地自用，不提供托管服务。

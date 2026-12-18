@@ -6,7 +6,7 @@
 
 **核心链路采用 OpenConnector 已验证的实现；最小运行时只负责本地壳、接入体验、控制台与产品边界。**
 
-- 运行时核心（Provider 目录与执行器、连接与凭据、OAuth、自定义 MCP、动作、MCP、`/v1`、OpenAPI）以 vendored/patched 形式维护，基于 `@oomol-lab/open-connector@1.12.1`，只包含目标组成。
+- 运行时核心（Provider 目录与执行器、连接与凭据、OAuth、自定义 MCP、动作、MCP、`/v1`、OpenAPI）以 vendored 形式维护在 `vendor/open-connector/`，基于 `@oomol-lab/open-connector@1.12.1`，只包含目标组成；来源、裁剪范围、Provider 校验和与修改记录见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)。
 - 连接器包复用 OpenConnector Provider 实现，保持 Provider 格式、执行语义与 provider-facing API 兼容；允许最小的入口、元数据、引导与裁剪适配。
 - 接入体验与控制台可用性对标 OpenConnector 已验证的流程与信息架构。
 
@@ -43,7 +43,12 @@ OpenAPI /openapi.json ────────┘        ├── 本地壳：�
 | 控制面 | 控制台所需 `/api/*`：providers、connections、oauth、custom-mcp、actions、packages 等 |
 | 基础能力 | 单 Token Bearer 鉴权、回环、SQLite 迁移、加密存储、网络策略、最小脱敏日志 |
 
-运行时来源、版本与修改记录随 vendored 包维护；Provider 文件保持上游实现，差异仅限包入口/元数据/裁剪等最小适配。
+运行时来源、结构与维护方式：
+
+- **位置与引用**：运行时核心位于 `vendor/open-connector/`，保留包名 `@oomol-lab/open-connector` 与 `.`、`./build`、`./provider` 导出；根 `package.json` 以 `file:vendor/open-connector` 引用，安装后 `node_modules/@oomol-lab/open-connector` 链接到 vendor 目录，应用与 Provider 包继续按原包名解析。
+- **Provider 子集**：内置可选 Provider 固定为 `github`、`hackernews`、`wecom_bot`、`wecom_mcp`；`scripts/prune-runtime.mjs` 只保留该集合的 Provider 代码与 catalog，并重建 executor registry 与 catalog index；脚本幂等，可由 `npm install` 的 `postinstall` 重复执行，且只允许裁剪链接到 `vendor/open-connector/` 的目标。
+- **Provider 文件**：与上游 1.12.1 逐字节一致，SHA-256 清单与裁剪方式记录在 `vendor/open-connector/UPSTREAM.md`；`test/provider-list.test.js` 校验清单、KEEP 一致性、链接与幂等。
+- **修改记录**：运行时核心的每次修改在 `vendor/open-connector/UPSTREAM.md` 的修改记录中登记（文件、原因、基线对照）；Provider 文件不改写，差异仅限包入口/元数据/裁剪等最小适配。
 
 ## 4. 核心链路实现
 
@@ -81,7 +86,7 @@ OpenAPI /openapi.json ────────┘        ├── 本地壳：�
 ### 4.4 Provider 包与人工分发
 
 - 包格式与加载见 [connector-packages.md](connector-packages.md)。
-- 内置可选 Provider 集：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`；由 `scripts/prune-runtime.mjs` 与构建裁剪限定，随 runtime 提供。
+- 内置可选 Provider 集：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`；由 `vendor/open-connector/` 的裁剪与 `scripts/prune-runtime.mjs` 限定，随 runtime 提供。
 - 人工分发：仓库内置可选包、本机目录、zip；安装到 `dataDir/packages/<service>/`，写入 `.installed.json`（启用状态、校验和、时间）；启用/禁用/卸载后重建 runtime 并加载。
 - 自定义 Provider（禅道）：`packages/zentao` 以 OpenConnector 兼容入口导出 `CustomProvider`，通过 `customProviders` 注册；只读 10 个动作，URL + 手动 Token，带凭据校验器。
 - 包自带依赖保留；未自带时使用宿主运行时解析 `@oomol-lab/open-connector/provider`。
@@ -101,13 +106,17 @@ OpenAPI /openapi.json ────────┘        ├── 本地壳：�
 - 本地运行：Node.js 单进程，只监听回环；`ANY_CONNECTORS_*` 环境变量配置端口、数据目录、公开地址与初始 Token。
 - 重置：停止服务并删除数据目录后重新启动即生成新的 Token 与主密钥。
 - 人工安装的 Provider 包可执行代码，安装即信任；包来源、版本与校验和可见。
-- 复用 OpenConnector 代码保留其 `LICENSE.txt`、`LICENSE-APACHE-2.0.txt`、`NOTICE.md`；本地自用、不提供托管服务。
+- 复用 OpenConnector 代码在 `vendor/open-connector/` 保留其 `LICENSE.txt`、`LICENSE-APACHE-2.0.txt`、`NOTICE.md`；本地自用、不提供托管服务。
 
 ## 6. 依赖与体积
 
-- 直接依赖：`@oomol-lab/open-connector`（runtime 核心，vendored/裁剪）、`fflate`（zip 包与导入）、`qrcode-svg`（本地生成扫码二维码）。
+- 直接依赖：`@oomol-lab/open-connector`（`file:vendor/open-connector`，runtime 核心）、`fflate`（zip 包与导入）、`qrcode-svg`（本地生成扫码二维码）。
 - 内置 Provider 只保留选定集合；运行时不加载全量 Provider 目录。
-- 体积与启动内存按实施阶段实测记录；新增依赖须说明用途、替代方案与体积代价。
+- 实测基线（Node v24.22.1，2026-12-18；`node scripts/measure-runtime.mjs` 可复测，完整数据见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)）：
+  - vendored runtime：约 4.9M（文件内容合计 3.07 MiB）、568 个文件（上游保留 567 个：KEEP Provider 源码 40 个、catalog 4 个；另含 `UPSTREAM.md`）；完整上游 1.12.1 解包 175M、9,949 个文件。
+  - 依赖：vendor `package.json` 声明 33 个直接依赖，随运行时组成收敛同步裁剪；安装后 `node_modules` 约 128M、366 个包（含传递依赖）。
+  - 启动（默认 4 个内置 Provider）：冷启动约 18ms、RSS 约 90–95MB、217 个动作。
+- 体积与启动内存随依赖树和实现阶段变化，以实测记录为准；新增依赖须说明用途、替代方案与体积代价。
 
 ## 7. 测试与验收
 

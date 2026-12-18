@@ -4,7 +4,7 @@
 
 ## 1. 参考基准
 
-**当前参考固定为 `@oomol-lab/open-connector@1.12.1`（npm 包）。** 每个 Provider 包的参考来源与偏差记录在 `connector.json` 的 `providerReference` 中；版本升级须记录并重新对照 Provider 行为。
+**当前参考固定为 `@oomol-lab/open-connector@1.12.1`（npm 包）。** 本项目以该版本为来源维护 vendored runtime（`vendor/open-connector/`）；来源 tarball、SHA-256、裁剪范围、Provider 文件校验和与修改记录见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。每个 Provider 包的参考来源与偏差记录在 `connector.json` 的 `providerReference` 中；版本升级须记录并重新对照 Provider 行为。
 
 ## 2. 已观察到的实现
 
@@ -20,17 +20,21 @@
 OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-connector`）：
 
 - 版本 1.12.1；要求 Node.js `^22.23.4 || ^24.22.1 || >=26.12.1` 或 Bun 1.4.4+；本项目选择 Node.js。
+- 本项目的运行时副本位于 `vendor/open-connector/`；根 `package.json` 以 `file:vendor/open-connector` 引用，安装后 `node_modules/@oomol-lab/open-connector` 链接到 vendor，`@oomol-lab/open-connector` 及其 `./provider`、`./build` 导出均由该副本提供。Provider 子集裁剪与运行时修改记录见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。
 - 职责：Provider、授权、凭据与存储、Provider 目录、`/v1` 与 `/mcp` HTTP 边界。
 - 宿主负责 HTTP server、配置与进程生命周期；`connector.fetch(request)` 是运行时 HTTP 边界。
 - API 包括 `createConnectorRuntime`、`customProviders`、`@oomol-lab/open-connector/provider` authoring helpers；构建 helper `getConnectorBuildOptions({ providers })` 用于按选定 Provider 裁剪目录资产。
 - 运行时提供 MCP 工具面（`list_apps`、`list_connections`、`search_actions`、`get_action_guide`、`execute_action`）、`/mcp/tools`、`/v1`、`/openapi.json`、`/oauth/callback` 与管理 API。
 - 运行时支持 Provider 的 OAuth / 自定义凭据、连接管理、自定义远端 MCP、凭据校验器与网络策略。
 
-### 体积观察
+### 体积观察与 vendored 事实
 
-- npm 包解包约 148MB、约 9,930 个文件；裁剪到选定 Provider 后约 4.7MB。
+- 完整 npm 包：tarball 14,663,299 bytes；解包约 175M（`du -sh`）、9,949 个文件。
+- 本项目 vendored 裁剪（KEEP：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`）：约 4.9M（文件内容合计 3.07 MiB）、568 个文件（上游保留 567 个：Provider 源码 40 个、catalog 4 个；另含 `UPSTREAM.md`）；仅移除其余 1,784 个 Provider 的源码与 catalog，Provider 文件与上游逐字节一致。
+- 依赖：vendor `package.json` 声明 33 个直接依赖，随运行时组成收敛同步裁剪；安装后 `node_modules` 约 128M、366 个包（含传递依赖）。
+- 启动（Node v24.22.1，默认 4 个内置 Provider，`node scripts/measure-runtime.mjs`）：冷启动约 18ms、RSS 约 90–95MB、217 个动作；单次实测，随机器负载波动。
 - 完整 Docker 镜像约 445MB；因此运行时按选定 Provider 裁剪/打包，不带入全量 Provider。
-- 体积与内存以实施阶段实测结果为准。
+- 详细数据、校验和与复现步骤见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。
 
 ## 4. Provider 包与自定义 Provider
 
