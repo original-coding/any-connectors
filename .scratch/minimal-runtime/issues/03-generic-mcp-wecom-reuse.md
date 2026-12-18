@@ -52,3 +52,7 @@
 
 - 新增内置可选包 `wecom_bot`（企业微信群机器人 + API 模式智能机器人，54 个动作），复用 OpenConnector 原始 Provider；真实接入仍为人工验证。
 - Provider 详情展示 `homepageUrl` 官网链接，以及字段说明/`help` 元数据中的官方接入链接。
+
+## 企业微信机器人扫码补充
+
+- `wecom_bot` 支持本地扫码创建 API 模式智能机器人：控制面调用与官方 `wecom-cli` 同源的扫码服务，本地生成二维码，服务端轮询并一次性读取 Bot ID/Secret，随后保存连接；Secret 不返回浏览器。不使用本地 CLI/子进程，不改 Provider 执行代码；失败/过期/保存失败保留手动填写回退。

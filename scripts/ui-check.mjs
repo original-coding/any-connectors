@@ -151,6 +151,7 @@ try {
   await page.waitForSelector(".detail-head h1");
   await page.waitForSelector('a[href="https://work.weixin.qq.com"]');
   await page.waitForSelector('a[href*="developer.work.weixin.qq.com/document/path/91770"]');
+  await page.waitForSelector('#start-wecom-scan');
   // WeCom MCP package exposes the official setup help link.
   await page.click("#back");
   await page.waitForSelector("#install-package");
@@ -182,7 +183,7 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll(".toast")].some((node) => node.textContent.includes("恢复成功")), undefined, { timeout: 20_000 });
   await page.screenshot({ path: "data/acceptance-ui-result.png", fullPage: true });
   if (errors.length) throw new Error(`页面错误：${errors.join(" | ")}`);
-  console.log("UI 无头检查通过：登录、安装/禁用/启用包、凭据连接保存/删除、已校验标记、GitHub OAuth 配置/授权入口、企业微信官网/帮助链接、动作调试真实执行、Token 轮换、备份恢复。");
+  console.log("UI 无头检查通过：登录、安装/禁用/启用包、凭据连接保存/删除、已校验标记、GitHub OAuth 配置/授权入口、企业微信官网/帮助链接与扫码入口、动作调试真实执行、Token 轮换、备份恢复。");
 } catch (error) {
   failed = true;
   console.error(error.message);

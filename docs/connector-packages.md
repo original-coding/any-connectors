@@ -33,7 +33,7 @@ Provider definition 中的认证方式、字段、action schema、读写提示�
 | --- | --- | --- | --- |
 | `packages/github` | `github` | `builtinService` | 复用 GitHub REST Provider（OAuth/API key/自定义凭据） |
 | `packages/hackernews` | `hackernews` | `builtinService` | 复用公开 Hacker News Provider |
-| `packages/wecom_bot` | `wecom_bot` | `builtinService` | 复用企业微信机器人（群 webhook + API 模式智能机器人） |
+| `packages/wecom_bot` | `wecom_bot` | `builtinService` | 复用企业微信机器人（群 webhook + API 模式智能机器人；控制面提供本地扫码创建） |
 | `packages/wecom_mcp` | `wecom_mcp` | `builtinService` | 复用企业微信单 MCP URL Provider |
 | `packages/zentao` | `zentao` | `entry` | 本项目 REST Provider 包，URL + 手动 Token，10 个只读动作 |
 

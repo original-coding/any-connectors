@@ -8,7 +8,7 @@
 | D2 | 以 OpenConnector 兼容 Provider 运行时为后端基础 | Accepted | 使用 Node.js 22.23.4+/24.22.1+/26.12.1+ 或 Bun 1.4.4+；复用 OpenConnector Provider 运行时/provider-facing API；不使用 Go |
 | D3 | OpenConnector Provider 代码直接复用 | Accepted | Provider 的 definition/actions/executors 与 Provider-facing API 保持兼容；Provider 包只使用 OpenConnector 兼容格式；适配只发生在最小控制面和包加载层 |
 | D4 | 不支持本地 stdio MCP | Accepted | 不捆绑、不拉起本地 MCP 子进程；不使用 `zentao-mcp`；不实现 stdio transport |
-| D5 | Provider 复用范围 | Accepted | OpenConnector 内置 REST/MCP Provider（含 GitHub、`wecom_bot`、`wecom_mcp`）直接复用；通用远端 MCP 使用其自定义 MCP 服务/对应 Provider；二维码/到期/双 upstream/直出工具名等增强默认不做；如保留只做最小控制面/UI 包装；禅道按 D6 自写 Provider |
+| D5 | Provider 复用范围 | Accepted | OpenConnector 内置 REST/MCP Provider（含 GitHub、`wecom_bot`、`wecom_mcp`）直接复用；通用远端 MCP 使用其自定义 MCP 服务/对应 Provider；二维码扫码创建保留为控制面薄包装；双 upstream/直出工具名等剩余增强默认不做；禅道按 D6 自写 Provider |
 | D6 | 禅道以 OpenConnector REST Provider 包实现 | Accepted | `service: zentao`；自定义凭据（禅道 URL + 手动 token）；只读动作沿用禅道接口参考；直接调用 REST，不依赖外部 MCP 服务、本地进程或 `zentao-mcp`；真实禅道环境验证另行记录 |
 | D7 | 一个连接器一份配置/凭据 | Accepted | 不提供命名连接、多账号、多实例切换；Agent 使用唯一连接 |
 | D8 | 不做运行时权限治理 | Accepted | 不做运行时 Token 多 scope/授权分层、动作策略、连接/动作授权、JWT、PostgreSQL；保留 Provider 必需的 OAuth 协议 scope |
@@ -36,3 +36,4 @@
 | D30 | 企业微信人工验证，依赖树限制接受 | Accepted | 内置 `wecom_bot`/`wecom_mcp` 由人工真实接入验证；通用 MCP 自动化；接受 701 节点/约128MB 运行时依赖，聚焦核心功能。 |
 | D31 | 开发、自动化验收与人工验收环境隔离 | Accepted | 开发/自动验收使用当前工作区与 data/default、data/acceptance、data/acceptance-ui；人工验收环境为独立提交快照部署，默认 tmp/acceptance、端口 4320，不随开发提交自动更新，未明确要求不得创建/启动/更新/重置。 |
 | D32 | 内置企业微信机器人包与接入引导 | Accepted | 新增 `wecom_bot` 可选包（54 个动作），保留 `wecom_mcp`；Provider 详情展示官网、字段说明中的可点击链接、`help` 接入帮助；帮助元数据不覆盖 Provider 行为。 |
+| D33 | 企业微信机器人本地扫码连接 | Accepted | 复用企业微信官方 CLI 使用的扫码服务：本地生成二维码、服务端轮询、结果只读取一次并保存到 `wecom_bot` 自定义凭据；Secret 不返回浏览器；不依赖本地 CLI/子进程，不修改 Provider 执行代码；保留手动填写回退。 |

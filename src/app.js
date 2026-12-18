@@ -10,6 +10,7 @@ import { McpHandler } from "./mcp.js";
 import { PackageManager } from "./package-manager.js";
 import { RuntimeManager } from "./runtime-manager.js";
 import { SettingsStore } from "./settings.js";
+import { WecomScanService } from "./wecom-scan-service.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "..", "public");
@@ -62,6 +63,7 @@ export class App {
     this.backups = new BackupService({
       config, settings: this.settings, runtime: this.runtime, logger: this.logger, packages: this.packages,
     });
+    this.wecomScan = new WecomScanService({ connectors: this.connectors, logger: this.logger });
   }
 
   async start() {
@@ -194,6 +196,9 @@ export class App {
       if (method === "POST" && rest === "disable") return json(await this.connectors.disableConnector(service));
       if (method === "POST" && rest === "sync") return json(await this.connectors.syncMcpService(service));
       if (method === "POST" && rest === "test") return json(await this.connectors.syncMcpService(service, { test: true }));
+      if (method === "POST" && rest === "scan" && service === "wecom_bot") return json(await this.wecomScan.startScan());
+      const scan = /^scan\/([^/]+)$/.exec(rest);
+      if (method === "GET" && scan && service === "wecom_bot") return json(await this.wecomScan.poll(decodeURIComponent(scan[1])));
     }
     const action = /^\/api\/actions\/([^/]+)(?:\/(execute))?$/.exec(pathname);
     if (action) {

@@ -44,7 +44,7 @@
 
 ## Resolution
 
-- 已固化 Node.js 运行时 + 依赖形态；`npm start`、`npm run token`、`npm test`（20 例）、`npm run check`、`npm run verify`、`npm run test:ui`、`npm run prepare-runtime` 写入 runbook。
+- 已固化 Node.js 运行时 + 依赖形态；`npm start`、`npm run token`、`npm test`（25 例）、`npm run check`、`npm run verify`、`npm run test:ui`、`npm run prepare-runtime` 写入 runbook。
 - `npm run verify` 使用独立端口 4515 与 `data/acceptance`，从干净数据开始，检查健康、鉴权、包安装、Agent 搜索、MCP 4 元工具；失败非零；不打印 Token；完成后清理。
 - 体积/启动内存与依赖记录见 Phase 0 报告与验收记录；默认构建仅保留 3 个可选 Provider 的代码/目录；npm 依赖树 701 节点约 128MB 的容量限制已记录。
 - 实现提交 `cf8fc1f`，复核修复 `08589fe`。

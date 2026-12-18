@@ -42,7 +42,7 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 查看该环境 Token
 
 **保留**
 
-- OpenConnector 内置 Provider 原样复用：GitHub（OAuth/API key/自定义凭据，动作目录）、Hacker News（无需凭据）、企业微信机器人 `wecom_bot`（群 webhook + API 模式智能机器人 54 个动作）、企业微信 `wecom_mcp`（单 MCP URL + `list_tools`/`call_tool`）；
+- OpenConnector 内置 Provider 原样复用：GitHub（OAuth/API key/自定义凭据，动作目录）、Hacker News（无需凭据）、企业微信机器人 `wecom_bot`（群 webhook + API 模式智能机器人 54 个动作，支持本地扫码创建机器人）、企业微信 `wecom_mcp`（单 MCP URL + `list_tools`/`call_tool`）；
 - 通用远端 MCP：通过 OpenConnector 自定义 MCP 服务添加、鉴权、同步工具、调用；
 - 禅道：本项目 OpenConnector REST Provider 包，只读 10 个动作，URL + 手动 Token，假 REST 测试；
 - 单运行时 Token、单连接配置、本地 Provider 包安装/禁用/卸载；
@@ -65,6 +65,7 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 查看该环境 Token
 - **默认构建**：`npm install` 后自动执行 `scripts/prune-runtime.mjs`，把 OpenConnector 包裁剪到 GitHub、Hacker News、企业微信机器人、企业微信 MCP 四个可选 Provider；其余 Provider 代码/目录不进入默认运行时。OpenConnector 自身依赖树仍然由 npm 安装（体积记录见 Phase 0 报告），未抽取 Provider 核心。
 - **Provider 包**：人工分发的目录/zip，`connector.json` 包装清单 + OpenConnector 兼容入口；仓库内置可选包位于 `packages/`。详见 [Provider 包规范](docs/connector-packages.md)。
 - **存储**：数据目录内含 `runtime/connect.sqlite`（OpenConnector 运行时数据库）、`packages/`、`settings.json`、`master.key`、`logs/app.log`。凭据由 OpenConnector 加密存储；`runLimit: 0`，不保留 runs。
+- **接入体验**：Provider 详情显示官网、字段说明链接和官方接入帮助；企业微信机器人支持本地浏览器扫码创建并绑定，扫码结果由服务端一次性读取，Secret 不返回浏览器。
 - **安全边界**：只监听回环；单一运行时 Token 同时保护管理面和 Agent 入口；Provider 网络默认允许内网（本项目决定）；沿用 OpenConnector 的 `OOMOL_CONNECT_*` 环境变量语义，显式设为非真值可关闭内网访问（回环/链路本地/云元数据始终阻止）；日志与错误不回显凭据，不保存请求/响应正文。
 
 ## 文档

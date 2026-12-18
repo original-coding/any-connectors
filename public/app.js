@@ -350,7 +350,8 @@ function renderConnectionForm(detail) {
   const methods = detail.authMethods || [];
   if (!methods.length) { container.innerHTML = `<p class="small-text">Provider 未声明可用的连接方式。</p>`; return; }
   const select = methods.length > 1 ? `<div class="field"><label for="auth-type">连接方式</label><select id="auth-type">${methods.map((auth) => `<option value="${esc(auth.type)}">${esc(auth.label || auth.type)}</option>`).join("")}</select></div>` : "";
-  container.innerHTML = `${select}<div id="auth-fields"></div>`;
+  container.innerHTML = `${wecomScanHtml(detail)}${select}<div id="auth-fields"></div>`;
+  $("#start-wecom-scan")?.addEventListener("click", () => openWecomScanModal());
   const typeSelect = $("#auth-type", container);
   const drawFields = () => {
     const type = typeSelect ? typeSelect.value : methods[0].type;
@@ -380,6 +381,64 @@ function renderConnectionForm(detail) {
   };
   typeSelect?.addEventListener("change", drawFields);
   drawFields();
+}
+
+function wecomScanHtml(detail) {
+  if (detail.service !== "wecom_bot") return "";
+  return `<div class="alert warn">
+    <strong>扫码连接企业微信机器人</strong>
+    <p class="hint" style="margin:5px 0 10px">用企业微信扫描二维码，自动创建并绑定一个 API 模式智能机器人。二维码由企业微信生成，扫码结果只在服务端读取一次，Secret 不会返回浏览器；也可以切换到「自定义」手动填写 Bot ID 和 Secret。</p>
+    <button class="button primary" id="start-wecom-scan" type="button">生成二维码</button>
+  </div>`;
+}
+
+async function openWecomScanModal() {
+  let scan;
+  try {
+    scan = await api("/api/connectors/wecom_bot/scan", { method: "POST", body: {} });
+  } catch (error) { toast(error.message, "error"); return; }
+  let timer;
+  const modal = openModal(`
+    <h2>扫码连接企业微信机器人</h2>
+    <p class="modal-sub">使用企业微信扫描二维码，在手机端创建并绑定一个 API 模式智能机器人。扫码成功后会自动保存连接，Secret 不会显示在浏览器中。</p>
+    <img id="wecom-scan-qr" src="${esc(scan.qrImage)}" alt="企业微信机器人扫码二维码" style="display:block;width:280px;height:280px;margin:14px auto;border:1px solid var(--line);border-radius:12px;background:#fff">
+    <p class="hint" style="text-align:center">有效期至 ${esc(formatTime(scan.expiresAt))}；二维码过期后请重新生成。</p>
+    <p id="wecom-scan-status" class="small-text" style="text-align:center">等待扫码…</p>
+    <p class="hint" style="text-align:center"><a href="${esc(scan.pageUrl)}" target="_blank" rel="noopener noreferrer">在浏览器中打开扫码页面</a></p>
+    <p class="hint">如果扫码结果无人读取、二维码过期或保存失败，企业微信中可能已经创建了机器人；请在企业微信管理端找到它，再手动填写 Bot ID 和 Secret。</p>
+    <div class="modal-actions"><button class="button" data-close>取消</button></div>
+  `, { wide: false });
+  const status = $("#wecom-scan-status", modal);
+  const cleanup = () => { if (timer) clearInterval(timer); timer = undefined; };
+  $("[data-close]", modal).addEventListener("click", () => { cleanup(); closeModal(); });
+  timer = setInterval(async () => {
+    if (!document.querySelector("#wecom-scan-qr")) { cleanup(); return; }
+    try {
+      const result = await api(`/api/connectors/wecom_bot/scan/${encodeURIComponent(scan.scanId)}`);
+      if (result.status === "completed") {
+        cleanup();
+        closeModal();
+        toast("已通过扫码连接企业微信机器人。", "ok");
+        await renderDetail();
+        return;
+      }
+      if (result.status === "failed") {
+        cleanup();
+        status.textContent = result.message || "扫码连接失败，请手动填写 Bot ID 和 Secret。";
+        status.className = "form-error";
+        return;
+      }
+      if (result.status === "expired") {
+        cleanup();
+        status.textContent = "二维码已过期，请关闭后重新生成。";
+        status.className = "form-error";
+        return;
+      }
+      status.textContent = "等待扫码并在企业微信中确认…";
+    } catch (error) {
+      status.textContent = "查询扫码状态失败，稍后重试。";
+    }
+  }, 3000);
 }
 
 function oauthFormHtml(detail, auth) {

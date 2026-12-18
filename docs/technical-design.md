@@ -75,6 +75,7 @@ OpenAPI /openapi.json ───┘        │
 - 通用远端 MCP 通过 OpenConnector `/api/custom-mcp` 管理，支持 Streamable HTTP/SSE 与 no-auth/headers/OAuth；不使用 stdio、不拉起本地进程。
 - 首次保存连接自动发现工具；之后可手动同步；同步失败保留上次工具集合并记录 `syncError`。
 - 企业微信可使用 OpenConnector 内置 `wecom_bot`（企业微信群机器人 / API 模式智能机器人动作）与 `wecom_mcp`（单 MCP URL + `list_tools`/`call_tool`），也可作为自定义 MCP 服务接入。
+- `wecom_bot` 扫码连接是控制面薄包装：`WecomScanService` 调用企业微信扫码服务（与官方 `wecom-cli` 同源端点）生成二维码；本地用 `qrcode-svg` 渲染；浏览器只拿到二维码图片，服务端轮询扫码结果并一次性读取 Bot ID/Secret，随即通过 OpenConnector 连接流程保存。Secret 不返回浏览器、不写日志；二维码 5 分钟过期；扫码失败/过期/保存失败时保留手动填写 Bot ID/Secret 的回退。扫码服务不是 OAuth 回调，不依赖公网回调地址。
 
 ### 3.6 禅道 Provider 包
 
@@ -116,7 +117,7 @@ OpenAPI /openapi.json ───┘        │
 
 ## 5. 依赖与体积
 
-- 直接依赖：`@oomol-lab/open-connector@1.12.1`（Provider 运行时、SQLite、OAuth/MCP 客户端等）、`fflate`（zip 备份与 Provider 包安装）。
+- 直接依赖：`@oomol-lab/open-connector@1.12.1`（Provider 运行时、SQLite、OAuth/MCP 客户端等）、`fflate`（zip 备份与 Provider 包安装）、`qrcode-svg`（本地生成企业微信扫码二维码）。`qrcode-svg` 无运行时依赖，约 248KB，替代外部二维码图片服务，避免把扫码 URL 发送给第三方。
 - `fflate` 目的：无外部命令的目录/zip 包与备份/恢复；体积小，已是 OpenConnector 的间接依赖，提升为直接依赖以便显式使用。
 - 已裁剪 Provider 代码/目录；未删除 OpenConnector 的 npm 依赖树，当前 `node_modules` 约 128MB、701 个节点。后续如需进一步缩小，可抽取 Provider 核心或做 bundler 裁剪，但必须保持 provider-facing API 与包加载能力；当前不引入该复杂度。
 - 体积/内存数据与命令见 [Phase 0 报告](reports/phase0-provider-runtime.md)。
@@ -128,8 +129,9 @@ OpenAPI /openapi.json ───┘        │
 - `test/mcp.test.js`：假远端 HTTP MCP（no-auth 与 headers）发现/调用/失败保留、企业微信包动作面、无 runs；不使用 stdio。
 - `test/lifecycle.test.js`：Token 轮换、备份/恢复/校验、损坏 settings 拒绝、重置、日志/文件名脱敏。
 - `test/package.test.js`：Provider 包自带 `node_modules` 在安装、备份、恢复后仍可用。
-- `scripts/ui-check.mjs`：无头 Chrome 登录、安装/禁用/启用包、凭据连接保存/删除、“已校验”标记、GitHub OAuth 配置/授权入口、动作调试真实执行、Token 轮换、备份恢复（可选，需本机 Chrome/playwright-core）。
-- 真实禅道、真实企业微信、真实 GitHub OAuth 授权属于人工/外部环境验证，不以假服务结果替代。
+- `test/wecom-scan.test.js`：企业微信机器人扫码二维码生成、服务端轮询、一次性读取、Secret 不出服务端、失败回退、过期会话与 API 路由。
+- `scripts/ui-check.mjs`：无头 Chrome 登录、安装/禁用/启用包、凭据连接保存/删除、“已校验”标记、GitHub OAuth 配置/授权入口、企业微信官网/帮助链接、企业微信机器人扫码入口、动作调试真实执行、Token 轮换、备份恢复（可选，需本机 Chrome/playwright-core）。
+- 真实禅道、真实企业微信（含机器人扫码）、真实 GitHub OAuth 授权属于人工/外部环境验证，不以假服务结果替代。
 
 ## 7. 开发、自动化验收与人工验收环境
 
