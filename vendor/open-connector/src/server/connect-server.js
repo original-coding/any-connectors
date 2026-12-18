@@ -7,45 +7,18 @@ import { ExecutionError } from "../core/execution-error.js";
 import { getExecutionTimings, withExecutionTimings } from "../core/execution-timing.js";
 import { withRuntimeExecution } from "../core/runtime-execution.js";
 import { ProviderDispatchRequestError, toProviderExecutionError } from "../providers/provider-runtime.js";
-import { SaasError } from "../saas/saas-client.js";
-import { ActionRunner } from "./actions/action-runner.js";
-import { clearLocalAuthCookie, createLocalAuthMiddleware, readLocalAuthSession } from "./api/auth.js";
+import { createLocalAuthMiddleware } from "./api/auth.js";
 import { getResponseCachePolicy } from "./api/cache-policy.js";
-import { createConnectionRoutes } from "./api/connection-routes.js";
 import { createConsoleCatalogRoutes } from "./api/console-catalog-routes.js";
 import { createConsoleOAuthRoutes } from "./api/console-oauth-routes.js";
 import { createCustomMcpRoutes } from "./api/custom-mcp-routes.js";
-import { createDocsRoutes, loadDocsHandler } from "./api/docs-routes.js";
-import { createEventVerificationRoutes } from "./api/event-verification-routes.js";
+import { createDocsRoutes } from "./api/docs-routes.js";
 import { HttpRequestError, internalError, jsonError, notFound } from "./api/http-utils.js";
-import { createMarketplaceRoutes } from "./api/marketplace-routes.js";
-import { createMcpRoutes, loadMcpModule } from "./api/mcp-routes.js";
-import { createOAuthClientRoutes } from "./api/oauth-client-routes.js";
-import { createPolicyRoutes } from "./api/policy-routes.js";
+import { createMcpRoutes } from "./api/mcp-routes.js";
 import { createPolicySnapshotProvider } from "./api/policy-snapshot.js";
-import { createRunLogRoutes } from "./api/run-log-routes.js";
-import { executionFailureStatus } from "./api/runtime-api.js";
-import { writeRuntimeFailure, writeRuntimeSuccess } from "./api/runtime-api.js";
-import { createRuntimeAppRoutes } from "./api/runtime-app-routes.js";
+import { executionFailureStatus, writeRuntimeFailure, writeRuntimeSuccess } from "./api/runtime-api.js";
 import { createRuntimeCatalogRoutes } from "./api/runtime-catalog-routes.js";
 import { createRuntimeExecutionRoutes } from "./api/runtime-execution-routes.js";
-import { createSaasOAuthRoutes } from "./api/saas-oauth-routes.js";
-import { createSaasProjectRoutes } from "./api/saas-project-routes.js";
-import { createScopeRoutes } from "./api/scope-routes.js";
-import { createTransitFileRoutes } from "./api/transit-file-routes.js";
-import { createTriggerRoutes } from "./api/trigger-routes.js";
-import { CimdClient } from "./oauth/cimd-client.js";
-import { resolveOAuthServerConfig } from "./oauth/config.js";
-import { createOAuthRoutes } from "./oauth/routes.js";
-import { ProxyRunner } from "./proxy/proxy-runner.js";
-/**
- * Import and evaluate the modules the /mcp and /docs routes defer to their first request. The Node server never
- * calls this, so its startup graph stays small; Cloudflare Workers call it at app creation so an isolate keeps
- * paying module evaluation up front rather than on its first MCP or docs request.
- */
-export async function preloadOptionalServerModules() {
-    await Promise.all([loadMcpModule(), loadDocsHandler()]);
-}
 /**
  * Local single-user HTTP server for catalog browsing, credential management,
  * action execution, OpenAPI docs, and MCP tool metadata.
@@ -54,24 +27,13 @@ export class ConnectServer {
     options;
     actionSearch;
     actionPolicy;
-    proxyRunner;
     getPolicySnapshot;
     constructor(options) {
         this.options = options;
         this.actionSearch = options.actionSearch ?? createActionSearchIndexProvider(options.catalog.actions);
         this.actionPolicy = options.actionPolicy ?? new ActionPolicyService();
-        this.proxyRunner = new ProxyRunner({
-            network: options.network,
-            providerHttpDispatch: options.providerHttpDispatch,
-            catalog: options.catalog,
-            providerLoader: options.providerLoader,
-            connections: options.connections,
-            logger: options.logger,
-            saas: options.saas,
-        });
         this.getPolicySnapshot = createPolicySnapshotProvider({
             actionPolicy: this.actionPolicy,
-            runtimePolicyStore: options.runtimePolicyStore,
             logger: options.logger,
         });
     }
@@ -114,9 +76,7 @@ export class ConnectServer {
         app.get("/health", (context) => context.json({ ok: true }));
         if (this.options.compressApiResponses !== false) {
             // Compress dashboard JSON responses. Scoped to /api/* so the streaming
-            // /mcp transport and /v1/proxy pass-through are never buffered/re-encoded.
-            // The middleware's content-type filter already skips non-text bodies
-            // (e.g. transit file downloads).
+            // /mcp transport is never buffered/re-encoded.
             app.use("/api/*", compress());
         }
         app.use("*", createLocalAuthMiddleware(auth));
@@ -129,11 +89,6 @@ export class ConnectServer {
                 publicOrigin: this.options.publicOrigin,
             }));
         }
-        app.route("/v1", createEventVerificationRoutes({
-            connections: this.options.connections,
-            oauthClientConfigs: this.options.oauthClientConfigs,
-            eventVerifyToken: this.options.eventVerifyToken,
-        }));
         // Health and runtime discovery / execution endpoints
         app.get("/v1/health", (context) => writeRuntimeSuccess(context, { ok: true, runtime: "oomol-connect" }));
         app.route("/v1", createRuntimeCatalogRoutes({
@@ -141,41 +96,24 @@ export class ConnectServer {
             connections: this.options.connections,
             actionSearch: this.actionSearch,
             oauthClientConfigs: this.options.oauthClientConfigs,
-            saasProject: this.options.saasProject,
-        }));
-        app.route("/v1", createRuntimeAppRoutes({
-            connections: this.options.connections,
-            getPolicySnapshot: this.getPolicySnapshot,
         }));
         app.route("/v1", createRuntimeExecutionRoutes({
             catalog: this.options.catalog,
             actions: this.options.actions,
-            idempotency: this.options.idempotency,
-            proxyRunner: this.proxyRunner,
             getPolicySnapshot: this.getPolicySnapshot,
         }));
-        app.route("/v1", createConnectionRoutes(this.options));
-        // Triggers and protocols
-        app.route("/", createTriggerRoutes({
-            catalog: this.options.catalog,
-            triggers: this.options.triggers,
-            triggerMaintenance: this.options.triggerMaintenance,
-            getPolicySnapshot: this.getPolicySnapshot,
-        }));
+        // MCP transport and tool discovery
         app.route("/", createMcpRoutes({
             catalog: this.options.catalog,
-            customMcp: this.options.customMcp,
             connections: this.options.connections,
             actions: this.options.actions,
             actionSearch: this.actionSearch,
             outputMode: this.options.mcpOutputMode,
             getPolicySnapshot: this.getPolicySnapshot,
         }));
-        // API documentation (OpenAPI and Scalar reference)
+        // OpenAPI document (the only documentation endpoint in the minimal runtime)
         app.route("/", createDocsRoutes({
             catalog: this.options.catalog,
-            publicOrigin: this.options.publicOrigin,
-            serveDocumentation: this.options.serveDocumentation,
         }));
         // Console API routes
         app.route("/api", createConsoleCatalogRoutes({
@@ -183,76 +121,15 @@ export class ConnectServer {
             connections: this.options.connections,
             actionSearch: this.actionSearch,
             publicOrigin: this.options.publicOrigin,
-            getPolicySnapshot: this.getPolicySnapshot,
         }));
-        app.get("/api/auth/session", async (context) => context.json(await readLocalAuthSession(context, auth)));
-        app.post("/api/auth/logout", (context) => {
-            clearLocalAuthCookie(context);
-            return context.json({ ok: true });
-        });
-        if (this.options.marketplace) {
-            app.route("/api", createMarketplaceRoutes({ marketplace: this.options.marketplace }));
-        }
-        app.route("/api", createRunLogRoutes({ actions: this.options.actions }));
-        app.route("/api", createTransitFileRoutes(this.options));
-        app.route("/api", createScopeRoutes(this.options));
-        app.route("/api", createPolicyRoutes({
-            runtimeTokens: this.options.runtimeTokens,
-            runtimePolicyStore: this.options.runtimePolicyStore,
-            deploymentPolicyRules: this.actionPolicy.rules,
-            getPolicySnapshot: this.getPolicySnapshot,
-        }));
-        const saas = this.options.saasProject;
-        if (saas) {
-            app.route("/api", createSaasProjectRoutes({ saasProject: saas }));
-        }
-        if (saas && this.options.saasOAuth) {
-            app.route("/", createSaasOAuthRoutes({
-                saasProject: saas,
-                saasOAuth: this.options.saasOAuth,
-            }));
-        }
         app.route("/", createConsoleOAuthRoutes({
             connections: this.options.connections,
             oauthFlow: this.options.oauthFlow,
             oauthClientConfigs: this.options.oauthClientConfigs,
-            saasProject: this.options.saasProject,
             logger: this.options.logger,
             oauthCloseDelaySeconds: this.options.oauthCloseDelaySeconds,
             oauthResultOrigins: this.options.oauthResultOrigins,
         }));
-        // Inbound OAuth 2.1 authorization server (MCP clients) + its admin client
-        // management API. The admin API is always mounted so registered clients
-        // can be inspected and revoked even while the server itself is disabled.
-        app.route("/api", createOAuthClientRoutes({
-            clients: this.options.oauthClients,
-            codes: this.options.oauthCodes,
-            tokens: this.options.oauthTokens,
-            runtimeTokens: this.options.runtimeTokens,
-        }));
-        if (this.options.oauth?.enabled) {
-            const config = resolveOAuthServerConfig({
-                issuer: this.options.oauth.issuer ?? this.options.publicOrigin,
-                accessTokenTtlSeconds: this.options.oauth.accessTokenTtlSeconds,
-                refreshTokenTtlSeconds: this.options.oauth.refreshTokenTtlSeconds,
-                authorizationCodeTtlSeconds: this.options.oauth.authorizationCodeTtlSeconds,
-                allowDynamicRegistration: this.options.oauth.allowDynamicRegistration,
-                allowClientIdMetadataDocuments: this.options.oauth.allowClientIdMetadataDocuments,
-                logger: this.options.logger,
-            });
-            app.route("/", createOAuthRoutes({
-                config,
-                adminToken: auth.adminToken,
-                clients: this.options.oauthClients,
-                codes: this.options.oauthCodes,
-                tokens: this.options.oauthTokens,
-                keys: this.options.oauthKeys,
-                runtimeTokens: this.options.runtimeTokens,
-                runtimeTokenStore: this.options.runtimeTokenStore,
-                trustProxyHeaders: this.options.trustProxyHeaders,
-                cimd: new CimdClient({ logger: this.options.logger }),
-            }));
-        }
         // Without a console the API owns every unknown path; a console host layers its fallback over these 404s.
         if (this.options.registerStaticRoutes)
             this.options.registerStaticRoutes(app);
@@ -271,30 +148,6 @@ export class ConnectServer {
                 if (typeof seconds === "number")
                     context.header("Retry-After", String(seconds));
                 return jsonError(context, 429, "rate_limited", error.message);
-            }
-            if (error instanceof SaasError) {
-                this.options.logger?.warn({
-                    method: context.req.method,
-                    path: loggableRequestPath(context.req.path),
-                    code: error.code,
-                    status: error.status,
-                    reason: error.message,
-                }, "SaaS request failed");
-                if (error.retryAfter)
-                    context.header("Retry-After", error.retryAfter);
-                if (context.req.path.startsWith("/v1/"))
-                    return writeRuntimeFailure(context, {
-                        status: error.status,
-                        errorCode: error.code,
-                        message: error.message,
-                    });
-                return context.json({
-                    error: {
-                        code: error.code,
-                        message: error.message,
-                        reason: error.reason,
-                    },
-                }, error.status);
             }
             if (error instanceof HttpRequestError || error instanceof ExecutionError) {
                 const status = error instanceof ExecutionError ? executionFailureStatus(error.kind) : error.status;
@@ -325,5 +178,5 @@ export class ConnectServer {
     }
 }
 function loggableRequestPath(path) {
-    return path.startsWith("/api/files/") ? "/api/files/:fileId" : path;
+    return path;
 }

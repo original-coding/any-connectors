@@ -19,23 +19,19 @@ export function renderActionMarkdown(action, context) {
             ...describeExecute(action, context.transport, exampleInput),
             heading(2, "Input Parameters"),
             ...describeParameters(action.inputSchema),
+            heading(2, "Input Schema"),
+            ...describeSchema(action.inputSchema),
+            heading(2, "Output Schema"),
+            ...describeSchema(action.outputSchema),
             heading(2, "Required Scopes"),
             ...describeStringList(action.requiredScopes, "No provider scopes are declared."),
             heading(2, "Provider Permissions"),
             ...describeStringList(action.providerPermissions, "No provider permissions are declared."),
-            heading(2, "Execution Policy"),
-            ...describePolicy(context.policy),
             heading(2, "Current Connection"),
             ...describeConnection(context.connection),
             heading(2, "Notes For Agents"),
             list([
-                context.transport.kind === "mcp"
-                    ? paragraph([
-                        "Use the ",
-                        inlineCode("execute_action"),
-                        " tool above; do not call provider APIs directly unless the user asks.",
-                    ])
-                    : textParagraph("Use the runtime endpoint above; do not call provider APIs directly unless the user asks."),
+                textParagraph("Use the transport shown under Execute; do not call provider APIs directly unless the user asks."),
                 paragraph(["Send JSON with a top-level ", inlineCode("input"), " object."]),
                 textParagraph("Check the current connection and provider scopes before choosing actions on the user's behalf."),
                 textParagraph("If execution fails with a credential error, ask the user to connect the app in the local console."),
@@ -53,11 +49,6 @@ function describeExecute(action, transport, exampleInput) {
         return [
             paragraph(["Call the ", inlineCode("execute_action"), " tool with these arguments:"]),
             code("json", JSON.stringify({ actionId: action.id, input: exampleInput }, null, 2)),
-            paragraph([
-                "Add ",
-                inlineCode("connectionName"),
-                " to run the action with a named connection instead of the default one.",
-            ]),
         ];
     }
     const endpoint = `${transport.origin}/v1/actions/${action.id}`;
@@ -78,23 +69,8 @@ function describeExecute(action, transport, exampleInput) {
         ].join("\n")),
     ];
 }
-function describePolicy(policy) {
-    if (!policy) {
-        return [textParagraph("Allowed. No execution policy restrictions apply.")];
-    }
-    const summary = textParagraph(policy.allowed ? "Allowed by the current execution policy." : `Denied: ${policy.message}`);
-    if (policy.checks.length === 0) {
-        return [summary, textParagraph("No policy rules matched or restricted this action.")];
-    }
-    return [
-        summary,
-        list(policy.checks.map((check) => paragraph([
-            inlineCode(check.source),
-            ": ",
-            inlineCode(check.outcome),
-            ...(check.rule ? [" via ", inlineCode(check.rule)] : []),
-        ]))),
-    ];
+function describeSchema(schema) {
+    return [code("json", JSON.stringify(schema ?? {}, null, 2))];
 }
 function describeConnection(connection) {
     if (!connection) {

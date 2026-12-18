@@ -2,10 +2,8 @@ import type { CatalogStore } from "./catalog-store.ts";
 import type { ConnectionService } from "./connection-service.ts";
 import type { ActionPolicySnapshot } from "./core/action-policy.ts";
 import type { ActionSearchIndexProvider } from "./core/action-search.ts";
-import type { CustomMcpRecord } from "./custom-mcp/definition.ts";
 import type { ActionRunner } from "./server/actions/action-runner.ts";
 import type { McpOutputMode } from "./server/mcp-settings.ts";
-import type { RuntimeGrant } from "./server/storage/runtime-token-service.ts";
 import { McpServer } from "@modelcontextprotocol/server";
 /**
  * Dependencies required by the local MCP server.
@@ -17,9 +15,6 @@ export interface IMcpServerOptions {
     actionSearch?: ActionSearchIndexProvider;
     outputMode?: McpOutputMode;
     getPolicySnapshot(): Promise<ActionPolicySnapshot>;
-    /** Custom MCP records visible to this request, when Resource passthrough is available. */
-    customMcpRecords?: () => readonly CustomMcpRecord[];
-    runtimeGrant?: RuntimeGrant;
     signal?: AbortSignal;
 }
 /**
@@ -31,11 +26,8 @@ export interface IMcpToolSummary {
     description: string;
 }
 /**
- * Return the fixed discovery-oriented MCP tool list.
- *
- * The local runtime can contain hundreds of provider actions, so MCP exposes a
- * small set of search/read/execute tools instead of one tool per provider
- * action.
+ * Return the fixed four-tool MCP tool list: list_apps, search_actions,
+ * get_action_guide and execute_action.
  */
 export declare function listMcpToolSummaries(): IMcpToolSummary[];
 /**

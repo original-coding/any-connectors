@@ -2,7 +2,6 @@ import type { CatalogStore, RuntimeActionDefinition } from "../../catalog-store.
 import type { ConnectionService } from "../../connection-service.ts";
 import type { ActionSearchDocument, ActionSearchIndexProvider } from "../../core/action-search.ts";
 import type { OAuthClientConfigService } from "../../oauth/oauth-client-config-service.ts";
-import type { SaasProjectService } from "../../saas/saas-project-service.ts";
 import type { Context } from "hono";
 import { Hono } from "hono";
 export interface RuntimeActionSearchResult {
@@ -31,8 +30,7 @@ interface RuntimeCatalogRoutesOptions {
     connections: ConnectionService;
     actionSearch: ActionSearchIndexProvider;
     oauthClientConfigs: OAuthClientConfigService;
-    saasProject?: SaasProjectService;
 }
 /** Provider and action discovery, inspection and search routes under /v1. */
-export declare function createRuntimeCatalogRoutes({ catalog, connections, actionSearch, oauthClientConfigs, saasProject, }: RuntimeCatalogRoutesOptions): Hono;
+export declare function createRuntimeCatalogRoutes({ catalog, connections, actionSearch, oauthClientConfigs, }: RuntimeCatalogRoutesOptions): Hono;
 export {};

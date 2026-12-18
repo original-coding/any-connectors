@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { PromiseCache } from "../../core/promise-cache.js";
-import { readRuntimeGrant } from "./auth.js";
 const mcpModule = new PromiseCache();
 export function loadMcpModule() {
     return mcpModule.get("", () => import("../../mcp.js"));
@@ -16,7 +15,7 @@ function rejectMcpMethod(context) {
     }, 405);
 }
 /** MCP transport and tool discovery routes. */
-export function createMcpRoutes({ catalog, customMcp, connections, actions, actionSearch, outputMode, getPolicySnapshot, }) {
+export function createMcpRoutes({ catalog, connections, actions, actionSearch, outputMode, getPolicySnapshot, }) {
     const app = new Hono();
     app.post("/mcp", async (context) => {
         const { handleMcpRequest } = await loadMcpModule();
@@ -27,8 +26,6 @@ export function createMcpRoutes({ catalog, customMcp, connections, actions, acti
             actionSearch,
             outputMode,
             getPolicySnapshot: () => getPolicySnapshot(context),
-            customMcpRecords: customMcp ? () => customMcp.catalog.listRecords() : undefined,
-            runtimeGrant: readRuntimeGrant(context),
             signal: context.req.raw.signal,
         });
     });

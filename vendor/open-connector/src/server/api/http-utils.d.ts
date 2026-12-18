@@ -37,4 +37,8 @@ export declare class HttpRequestError extends Error {
     readonly status: RuntimeStatus;
     constructor(code: string, message: string, status?: RuntimeStatus);
 }
+/**
+ * Read the default connection name. Named connections and connection IDs are
+ * rejected with `unsupported_connection_name` in the single-connection runtime.
+ */
 export declare function readConnectionName(context: Context, body?: Record<string, unknown>): string | undefined;

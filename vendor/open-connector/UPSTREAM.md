@@ -34,7 +34,7 @@
 4. 用上游 `src/catalog-index.js` 的 `createCatalogIndex` 重建 `assets/open-connector/catalog/apps-index.json`，只索引 KEEP 的 4 个 catalog 文件；保留 `apps/empty`（若存在）。
 5. 其余非 Provider 模块、迁移脚本、`package.json`、exports、README 与许可证文件保持上游原样（T02 不做目标组成裁剪；T03 起在修改记录中逐项登记）。
 
-除 `src/providers/registry.generated.js` 与 `assets/open-connector/catalog/apps-index.json` 两个生成文件外，`vendor/open-connector/` 中每个文件均与上游 1.12.1 解包内容逐字节一致；裁掉的文件全部属于非 KEEP Provider 的源码或 catalog 资产。
+T02 除 `src/providers/registry.generated.js` 与 `assets/open-connector/catalog/apps-index.json` 两个生成文件外，`vendor/open-connector/` 中每个文件均与上游 1.12.1 解包内容逐字节一致；裁掉的文件全部属于非 KEEP Provider 的源码或 catalog 资产。T03 起按目标组成收敛运行时模块与依赖（见“修改记录”）：KEEP Provider 源码与 catalog 文件仍与上游逐字节一致；未修改的目标外模块不再被最小运行时挂载或加载，其清理登记在 T08 清理清单。
 
 `scripts/prune-runtime.mjs` 通过 `node_modules/@oomol-lab/open-connector`（npm `file:` 依赖创建的符号链接 → `vendor/open-connector`）定位目标；脚本先校验真实路径必须等于 `vendor/open-connector`，并确认 KEEP 的源码与 catalog 齐全后才删除非 KEEP 内容，避免误删或误改 npm registry 副本。`npm install` 的 `postinstall` 会运行该脚本。
 
@@ -66,17 +66,18 @@ node scripts/measure-runtime.mjs     # 复测体积、依赖与启动数据
 
 | 项 | 实测值 |
 | --- | --- |
-| 裁剪后 `du -sh vendor/open-connector` | 4.9M（约 4.8–4.9M，随文件系统块分配浮动；以文件内容合计为准） |
-| 裁剪后文件数 | 568 个文件、37 个目录（上游保留 567 个 + 本文件 `UPSTREAM.md`） |
-| 上游保留文件内容合计 | 3,208,863 bytes（3.06 MiB）；含 `UPSTREAM.md` 约 3.07 MiB；`du -sb` 含目录项约 3.49M |
+| 裁剪后 `du -sh vendor/open-connector` | 4.7M（随文件系统块分配浮动；以文件内容合计为准） |
+| 裁剪后文件数 | 568 个文件（上游保留 567 个 + 本文件 `UPSTREAM.md`） |
+| 上游保留文件内容合计 | 约 3.10M（实测 3,100,936 bytes / 2.96 MiB，含本文件；以 `measure-runtime` 为准）；`du -sb` 含目录项约 3.25M |
 | KEEP Provider 源码文件 / catalog 文件 | 40 / 4 |
-| vendor `package.json` 声明的直接依赖 | 33 个（保持上游声明；T03 再按目标组成收敛） |
-| 安装后 `node_modules` | 366 个包（含嵌套 `package.json`）、`du -sh node_modules` 128M、内容合计 81,739,373 bytes（78.0 MiB） |
-| 启动（`node scripts/measure-runtime.mjs`，默认 KEEP 4 个 Provider） | `startMs` 18；RSS 84.7 → 90.6 → 95.4 MB；`providerCount` 4；`actionCount` 217 |
+| vendor `package.json` 声明的直接依赖 | 12 个（T03 按目标组成收敛；原 33 个） |
+| 安装后 `node_modules` | 106 个包（含嵌套 `package.json`）、`du -sh node_modules` 41M、内容合计 30,114,168 bytes（28.7 MiB） |
+| 启动（`node scripts/measure-runtime.mjs`，默认 KEEP 4 个 Provider） | `startMs` 15；RSS 77.9 → 82.8 → 88.5 MB；`providerCount` 4；`actionCount` 217 |
 
 说明：
 
-- 体积对比基线：完整 1.12.1 解包 175M / 9,949 文件；裁剪后 `du -sh` 约 4.9M / 568 文件（上游保留 567 个 + `UPSTREAM.md`；移除 1,784 个 Provider 目录与 1,784 个 catalog 文件）。
+- 体积对比基线：完整 1.12.1 解包 175M / 9,949 文件；裁剪后 `du -sh` 约 4.7M / 568 文件（上游保留 567 个 + `UPSTREAM.md`；移除 1,784 个 Provider 目录与 1,784 个 catalog 文件）。
+- T03 依赖裁剪：保留目标运行时实际使用的 12 个直接依赖（`@cfworker/json-schema`、`@modelcontextprotocol/client`、`@modelcontextprotocol/server`、`hono`、`jose`、`mdast-util-from-markdown`、`mdast-util-gfm`、`mdast-util-to-markdown`、`micromark-extension-gfm`、`minisearch`、`pg`、`zod`）；移除 21 个目标外依赖（S3/OSS 文件、邮件/IMAP、MQTT、RSS、SFTP、FastXML、图片/编码、Pino、Scalar 文档、Node 适配、Cloudflare OAuth、`@noble/hashes`、`undici`、`yaml` 等），`npm install` 后 `node_modules` 从 366 包 / 78.0 MiB 降至 106 包 / 28.7 MiB；`package-lock.json` 同步更新。`pg` 保留用于上游的可选 PostgreSQL 后端（默认仍为 SQLite）。
 - 启动耗时与 RSS 为单次实测，会随机型负载波动；依赖树与 `node_modules` 大小由锁文件决定。
 - 运行 `node scripts/measure-runtime.mjs` 可重放上述数据；`--providers=a,b` 可测指定 Provider 子集，`--providers=` 测空 Provider 集。
 
@@ -138,5 +139,32 @@ node scripts/measure-runtime.mjs     # 复测体积、依赖与启动数据
 | 任务 | 日期 | 文件 | 原因 | 基线对照 |
 | --- | --- | --- | --- | --- |
 | T02 | 2026-12-18 | 无 | 仅 Provider 子集裁剪与生成文件重建；Provider 文件与其余运行时模块保持 1.12.1 原样 | — |
+| T03 | 2026-12-18 | `src/mcp.js`、`src/mcp.d.ts` | MCP 收敛为恰 4 工具（删除 `list_connections`）；`get_action_guide` 仅 `actionId`、`capability` 去 `policy` 并补 `inputSchema`/`outputSchema`；`execute_action` 仅 `actionId`/`input`，结果去 execution/audit/connection 元数据；移除 MCP resources/prompts 与自定义 MCP resource handlers；instructions 改写为 4 工具、默认单连接 | 基线 §2.1–2.3、§3、§4.4；T03 §1 |
+| T03 | 2026-12-18 | `src/server/api/action-markdown.js`、`src/server/api/action-markdown.d.ts` | 指南新增 `## Input Schema` / `## Output Schema`（完整 JSON Schema）；去 `Execution Policy` 段与 `connectionName` 提示；Notes 改为传输无关，使 MCP 与 HTTP 指南除 Execute 传输示例外同源；移除 policy 入参 | 基线 §2.3、§5.1；T03 §1 |
+| T03 | 2026-12-18 | `src/server/api/auth.js`、`src/server/api/auth.d.ts` | 简化为纯 Bearer 常量时间比较；单一本地 Token；公开路径仅 `/health` 与 `/oauth/callback*`；移除 cookie 会话、tenant/scoped token、JWT/OAuth AS、transit file、事件验证、admin/runtime 范围分支 | 基线 §2.5、§4.3；T03 §2 |
+| T03 | 2026-12-18 | `src/server/api/http-utils.js`、`src/server/api/http-utils.d.ts` | `readConnectionName` 仅接受 `default`；非默认名称/别名/查询参数与 `x-oo-connector-app-id` 返回 400 `unsupported_connection_name` | 基线 §4.4；T03 §2 |
+| T03 | 2026-12-18 | `src/connection-service.js` | 单连接默认连接约束：读取/保存/删除/执行与连接 ID 仅允许默认连接；连接列表与已认证服务只统计默认连接 | 基线 §4.4；T03 §2 |
+| T03 | 2026-12-18 | `src/server/actions/action-runner.js`、`src/server/actions/action-runner.d.ts` | 移除 runs 审计写入及 `executionId`/`auditPersisted`/`remoteExecutionId`/connection 元数据；移除 idempotency、SaaS、marketplace、transit file、runtime token/scope 执行分支；保留默认放行的内部策略检查与错误映射 | 基线 §2.3–2.4、§4.4；T03 §2 |
+| T03 | 2026-12-18 | `src/server/api/runtime-api.js`、`src/server/api/runtime-api.d.ts` | `/v1/actions/:id` 成功 `meta:{}`、失败 `meta:{actionId}`；移除执行/审计元数据序列化 | 基线 §2.3–2.4；T03 §2 |
+| T03 | 2026-12-18 | `src/server/api/runtime-execution-routes.js`、`src/server/api/runtime-execution-routes.d.ts` | 仅保留 `POST /v1/actions/:id`；移除 `/v1/proxy/*`、Idempotency-Key、`redactInputPaths`、`x-oo-connector-app-id` 与连接 ID 选择；单默认连接与无审计错误信封 | 基线 §4.2、§4.4；T03 §2 |
+| T03 | 2026-12-18 | `src/server/api/runtime-catalog-routes.js`、`src/server/api/runtime-catalog-routes.d.ts` | 移除 SaaS OAuth 来源与 scoped token 分支；保留 providers/setup/actions/search/detail 原生结构 | 基线 §4.1–4.2、§5.2；T03 §2 |
+| T03 | 2026-12-18 | `src/server/api/console-catalog-routes.js`、`src/server/api/console-catalog-routes.d.ts` | `agent.md` 改用同一 `renderActionMarkdown` 且无 policy/connectionName；默认连接校验 | 基线 §5.1；T03 §1 |
+| T03 | 2026-12-18 | `src/server/api/console-oauth-routes.js`、`src/server/api/console-oauth-routes.d.ts` | 移除 `/api/oauth/connection-requests`、SaaS 来源、scope、命名连接；`/api/connections` 仅暴露默认连接；保留 OAuth 配置/授权/回调、自定义 MCP 与单连接保存 | 基线 §4.1–4.3、§5.3–5.4；T03 §2 |
+| T03 | 2026-12-18 | `src/server/api/mcp-routes.js`、`src/server/api/mcp-routes.d.ts` | 移除自定义 MCP resource 记录与 runtime grant 传递；保留 `/mcp`、`/mcp/tools`、`GET/DELETE /mcp` 405 | 基线 §2.1、§4.4；T03 §1 |
+| T03 | 2026-12-18 | `src/server/api/docs-routes.js`、`src/server/api/docs-routes.d.ts` | 仅保留 `/openapi.json`；移除 `/docs` Scalar 文档页与 `serveDocumentation` | 基线 §4.3；T03 §2 |
+| T03 | 2026-12-18 | `src/server/api/openapi.js`、`src/server/api/openapi.d.ts` | OpenAPI 从 58 条路径裁剪为目标 23 条；移除 runs/files/triggers/proxy/scopes/runtime tokens/OAuth AS/多连接路径与描述；`/mcp` 描述 4 工具；`/v1/actions/{actionId}` 响应 schema 与无审计 meta 一致；`/v1/health` 显式 Bearer；schema 引用保持有效 | 基线 §4、§4.1–4.3；T03 §2 |
+| T03 | 2026-12-18 | `src/catalog-store.js` | 序列化 Provider 时移除 `triggers`、`triggerPermissions`；Provider catalog 文件不改；`/api/providers*` 与 `/v1/providers*` 不暴露触发器元数据 | 基线 §4.4、§5.1；T03 §2 |
+| T03 | 2026-12-18 | `src/server/api/policy-snapshot.js`、`src/server/api/policy-snapshot.d.ts` | 仅保留默认放行的内部部署策略；不再读取 runtime policy 存储或 token grants | 基线 §4.4；T03 §2 |
+| T03 | 2026-12-18 | `src/server/connect-server.js`、`src/server/connect-server.d.ts` | 仅挂载目标路由（health、/v1 providers/actions/health、/api providers/actions/connections/oauth/custom-mcp、/mcp、/openapi.json、/oauth/callback）；移除 proxy/triggers/event verify/runs/files/scopes/policy/runtime tokens/OAuth AS/SaaS/marketplace/auth session；移除 `preloadOptionalServerModules` 与 Scalar | 基线 §4.1–4.3；T03 §2 |
+| T03 | 2026-12-18 | `src/server/connect-app.js`、`src/server/connect-app.d.ts` | 仅构造 catalog/connections/oauth configs+flow/custom MCP/actions/provider loader/network/secret codec/本地鉴权；不再构造或启动 marketplace、SaaS、triggers、runtime tokens、OAuth AS、runs、idempotency、policy 存储 | 基线 §4.4；T03 §2 |
+| T03 | 2026-12-18 | `src/server/connector-runtime.js`、`src/server/connector-runtime.d.ts` | 移除 transit files（含 S3/清理/上传）、runtime JWT、OAuth AS、SaaS cleanup、trigger maintenance、event verify、runLimit 等 wiring；同一本地 Token（`adminToken`/`runtimeToken` 等价接受）；仅保留 SQLite/数据库、catalog、secret codec、网络与目标能力 | 基线 §4.3–4.4；T03 §2 |
+| T03 | 2026-12-18 | `src/server/storage/sqlite/runtime-store.js`、`src/server/storage/sqlite/runtime-store.d.ts`、`src/server/storage/node-runtime-database.d.ts` | SQLite 数据库仅实例化 connection/custom-mcp/oauth config+state/connection-request 存储；迁移仍创建完整 schema（`runs` 等表保留但不写入）；目标外 store 类保留导出供直接组装；Postgres 可选后端保留 | 基线 §4.4；T03 §2 |
+| T03 | 2026-12-18 | `package.json`（vendor）、根 `package-lock.json` | 直接依赖 33 → 12：移除目标外能力依赖（S3/OSS、busboy、邮件/IMAP、MQTT、RSS、SFTP、FastXML、iconv-lite、Pino、Scalar、`@hono/node-server`、`@cloudflare/workers-oauth-provider`、`@noble/hashes`、`fflate`、`undici`、`yaml`）；保留目标运行时与 Provider 实际使用的依赖；`pg` 用于可选 PostgreSQL 后端；`npm install` 后 `node_modules` 366 → 106 包 | 基线 §4.2–4.3、T02 §3；T03 §2–3 |
+| T03 | 2026-12-18 | `test/runtime-composition.test.js`（仓库测试，非上游文件） | 新增直接启动 vendored runtime 的组成契约测试：4 工具/指南/执行、路由 404/401、单连接、Provider/setup/OAuth、自定义 MCP、Provider 校验和；覆盖基线 §2–§4 与 T03 验收 | 基线 §2–§4；T03 §3 |
 
-T03 起在此追加：修改文件、原因、对应基线对照条目。
+T03 未删除、但已不再被最小运行时挂载或加载的目标外模块（记入 T08 清理清单）：
+
+- 路由/服务模块：`src/server/api/{connection-routes,runtime-app-routes,event-verification-routes,policy-routes,run-log-routes,scope-routes,transit-file-routes,trigger-routes,oauth-client-routes,marketplace-routes,saas-project-routes,saas-oauth-routes}.js`、`src/server/oauth/**`、`src/server/proxy/**`、`src/server/files/**`、`src/server/event-verification/**`、`src/server/api/runtime-jwt.js`、`src/cloudflare/**`。
+- 能力目录：`src/marketplace/**`、`src/saas/**`、`src/triggers/**`（注意：KEEP `github` Provider 的 executors 仍导入 `src/triggers/common/*` 与签名模块，清理时不得删除其依赖）、`src/mail/**`、`src/server/storage/postgres/**`（若 T08 决定移除可选 PostgreSQL 后端及 `pg` 依赖）。
+- 数据库 store 类与迁移表：`SqliteRuntimeTokenStore`、`SqliteRuntimePolicyStore`、`SqliteRunLogStore`、`SqliteIdempotencyStore`、`SqliteMarketplaceStore`、`SqliteOAuthClientStore`/`Code`/`Token`/`SigningKey` 等类与完整 SQL 迁移保留（直接组装宿主或旧数据目录兼容）；最小运行时不再构造它们，`runs` 表保持 0 行。
+- 目标外模块未改写 Provider 执行路径；KEEP Provider 文件与 catalog 校验和不变。

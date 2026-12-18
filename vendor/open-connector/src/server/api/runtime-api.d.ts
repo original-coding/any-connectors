@@ -82,14 +82,11 @@ export interface RuntimeFailureInput {
 }
 export interface RuntimeActionResultInput {
     actionId: string;
-    executionId: string;
-    remoteExecutionId?: string;
     failureKind?: ExecutionFailureKind;
     retryAfter?: string;
-    auditPersisted: boolean;
     result: ExecutionResult;
 }
-/** HTTP status and JSON envelope persisted for idempotent action replay. */
+/** HTTP status and JSON envelope for an action execution response. */
 export type RuntimeActionHttpResult = {
     status: 200;
     body: RuntimeSuccessEnvelope<unknown>;
@@ -110,16 +107,14 @@ export declare function unknownActionFailure(actionId: string): RuntimeFailureIn
 export declare function unknownServiceFailure(service: string): RuntimeFailureInput;
 /** Build a runtime failure response without writing it to the HTTP context. */
 export declare function serializeRuntimeFailure(input: RuntimeFailureInput): RuntimeActionHttpResult;
-/** Build the persistable HTTP response for a completed action execution. */
+/** Build the HTTP response for a completed action execution without audit metadata. */
 export declare function serializeRuntimeActionResult(input: RuntimeActionResultInput): RuntimeActionHttpResult;
 /** Validate an action response decoded from persistent storage. */
 export declare function parseRuntimeActionHttpResult(value: unknown): RuntimeActionHttpResult;
 /**
- * Write a newly serialized or replayed action response; runtime failures,
- * including proxy failures, go through here as well. A 429 whose provider
- * details carry `retryAfterSeconds` also answers with the `Retry-After`
- * header, so HTTP callers pace on the provider's own hint; the body keeps it,
- * which is what an idempotent replay re-emits the header from.
+ * Write an action execution response. A 429 whose provider details carry
+ * `retryAfterSeconds` also answers with the `Retry-After` header, so HTTP
+ * callers pace on the provider's own hint.
  */
 export declare function writeRuntimeActionHttpResult(context: Context, result: RuntimeActionHttpResult): Response;
 export declare function mapConnectionErrorStatus(error: ConnectionError): RuntimeStatus;
