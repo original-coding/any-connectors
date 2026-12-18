@@ -311,6 +311,7 @@ if [ "$COMMAND" = "deploy" ]; then
     [ "$FORCE" -eq 1 ] || die "目标目录非空且不是本工具部署；使用 --force 覆盖。"
     rm -rf "$TARGET"
   fi
+  rm -rf "$TARGET/data"
   mkdir -p "$TARGET" "$TARGET/logs" "$TARGET/data"
   rm -rf "$TARGET/app"
   mkdir -p "$TARGET/app"
