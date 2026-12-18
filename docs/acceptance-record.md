@@ -51,7 +51,7 @@
 | --- | --- |
 | `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` | **通过**：26 个用例，0 失败；包含未修改 Hacker News 的外网动作执行。 |
 | `npm test` | **通过**：26 个用例，0 失败；Hacker News 外网执行按环境变量跳过，禅道/远端 MCP 使用假 HTTP 服务。 |
-| `npm run verify`（设置 `ANY_CONNECTORS_NETWORK_TESTS=1`） | **通过**：自动化测试 + 文档检查（25 个 Markdown 文件）+ 独立验收环境。 |
+| `npm run verify`（设置 `ANY_CONNECTORS_NETWORK_TESTS=1`） | **通过**：自动化测试 + 文档检查（26 个 Markdown 文件）+ 独立验收环境 + UI 无头检查。 |
 | `npm run test:ui` | **通过**：登录、安装/禁用/启用包、凭据连接保存/删除、“已校验”标记、GitHub OAuth 配置/授权入口、企业微信官网/帮助链接与扫码入口、动作调试真实执行、Token 轮换、备份恢复。 |
 | `npm run check` | **通过**：Markdown 相对链接与 9 个 ticket 状态检查。 |
 | `npm run prepare-runtime` | **通过**：OpenConnector 默认 Provider 集裁剪为 GitHub/Hacker News/企业微信机器人/企业微信 MCP。 |

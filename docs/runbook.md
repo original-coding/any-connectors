@@ -149,7 +149,7 @@ npm run verify                            # 测试 + 文档检查 + 独立验收
 npm run test:ui                           # 可选：无头 Chrome UI 检查（需要 playwright-core）
 ```
 
-`npm run verify` 启动 `data/acceptance`、端口 `4515` 的独立进程，检查健康、鉴权、包安装、Agent 搜索和 MCP 4 元工具；完成后停止进程并删除验收数据。它不读取/覆盖 `data/default` 与人工验收环境。`npm run test:ui` 使用 `data/acceptance-ui` 与端口 `4516`，截图输出到 `data/acceptance-ui-result.png`；需要本机 Chrome 与 `playwright-core`，不满足时脚本明确跳过。
+`npm run verify` 运行测试、文档检查、独立验收环境（`data/acceptance`、端口 `4515`）和无头 UI 检查；完成后清理自动化验收数据。它不读取/覆盖 `data/default` 与人工验收环境。UI 检查使用 `data/acceptance-ui` 与端口 `4516`，需要本机 Chrome 与 `playwright-core`，不满足时明确跳过。
 
 测试/验收不打印 Token；不要把真实凭据放入测试数据。真实企业微信扫码、真实禅道、真实企业微信 MCP、真实 GitHub OAuth 尚未在自动化中验证，见 [验收记录](acceptance-record.md)。
 

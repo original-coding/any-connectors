@@ -48,12 +48,9 @@
 | 当前实施计划 | [.scratch/minimal-runtime/spec.md](.scratch/minimal-runtime/spec.md) |
 | 全部文档 | [docs/README.md](docs/README.md) |
 
-## 连接器接入基线
+## 连接器接入标准
 
-- 连接器的接入引导是产品基础能力，不得因“最小版本”直接删除：官方/本地化名称、描述、官网、鉴权方式、字段说明、官方文档/帮助链接、可用的扫码/OAuth/授权入口、连接测试和动作发现都要保留。
-- 官方 Provider 已有、或官方客户端已提供且能通过控制面薄包装实现的扫码/授权流程应尽量保留；只有技术上不可行时才降级，并保留手动回退、记录原因；不得直接写“不支持”。
-- 扫码等授权获取不得通过启动本地 CLI/MCP 子进程实现；控制面直接调用远端服务，一次性读取凭据并保存，Secret 不返回浏览器、不写日志。
-- 测试必须覆盖官网/帮助/字段链接和扫码入口；Provider 支持清单变化时同步 `packages/*`、`scripts/prune-runtime.mjs` 裁剪列表与测试。
+任何 Provider/连接器的接入、改动或验收，先读并执行 [docs/connector-onboarding-standard.md](docs/connector-onboarding-standard.md)。它规定官网、本地化描述、鉴权字段、官方帮助链接、可用的扫码/OAuth 引导、一次性凭据处理、Provider 清单一致性和自动化验收；这是强制标准。
 
 ## 改动流程
 

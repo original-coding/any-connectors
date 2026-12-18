@@ -7,6 +7,7 @@
 - [功能设计](functional-design.md) — 当前功能范围、Provider/连接/Agent/UI 行为；
 - [技术设计](technical-design.md) — 实际 Node.js 最小控制面、OpenConnector 运行时、Provider 包、Agent 接口与安全边界；
 - [Provider 包规范](connector-packages.md) — 已锁定的 `connector.json`、入口、加载与禅道 Provider 约定；
+- [连接器接入实施标准](connector-onboarding-standard.md) — Provider 接入体验、官方引导、扫码/OAuth、清单一致性与验收的强制标准；
 - [决策记录](decisions.md) — 当前版本决策；
 - [路线图](roadmap.md) — 已完成阶段与未验证项；
 - [运行手册](runbook.md) — 可用命令、开发/自动化/人工验收环境、恢复与排障；
