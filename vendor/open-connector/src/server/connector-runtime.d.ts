@@ -4,6 +4,7 @@ import type { ProviderNetworkPolicy } from "../core/provider-network-policy.ts";
 import type { RuntimeLogger } from "../core/types.ts";
 import type { McpOAuthClientMetadata } from "../custom-mcp/definition.ts";
 import type { CustomProvider } from "../provider.ts";
+import type { Hono } from "hono";
 import type { McpOutputMode } from "./mcp-settings.ts";
 /** Where the runtime reads its catalog and migrations from. The package default is its bundled assets directory. */
 export interface ConnectorAssets {
@@ -30,7 +31,7 @@ export interface ConnectorRuntimeOptions {
     publicOrigin: string;
     /** Encrypts stored credentials, OAuth client configuration and pending OAuth state. Omit to store them in plain text. */
     encryptionKey?: string;
-    /** Local bearer token accepted by the console API and agent endpoints. `runtimeToken` takes precedence when both are given. */
+    /** Local bearer token accepted by the console API and agent endpoints; the host passes the same value as `runtimeToken`. */
     adminToken?: string;
     /** Local bearer token accepted by the console API and agent endpoints. */
     runtimeToken?: string;
@@ -60,6 +61,12 @@ export interface ConnectorRuntimeOptions {
     oauthResultOrigins?: string[];
     /** Name and links Connect sends when it registers its own OAuth client with a custom MCP server. */
     customMcpOAuthClient?: McpOAuthClientMetadata;
+    /** Variables to read `OAUTH_<SERVICE>_*` application OAuth clients from. */
+    oauthClientEnvironment?: object;
+    /** Optional console static fallback layered over runtime 404s. */
+    registerStaticRoutes?: (app: Hono) => void;
+    /** Compress dashboard JSON responses. Defaults to true. */
+    compressApiResponses?: boolean;
 }
 /** Standard web requests are the host boundary; credentials, databases and framework objects stay private. */
 export interface ConnectorRuntime {

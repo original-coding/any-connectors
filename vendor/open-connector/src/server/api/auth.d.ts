@@ -2,8 +2,9 @@ import type { RuntimeGrant } from "../storage/runtime-token-service.ts";
 import type { Context, MiddlewareHandler } from "hono";
 /**
  * Single local bearer token options for HTTP, console and MCP callers.
- * `adminToken` and `runtimeToken` are normally the same local token; the
- * runtime normalizes them to one value before constructing the server.
+ * `adminToken` and `runtimeToken` are the same local token in the minimal
+ * runtime; configured values are compared in constant time as equivalent
+ * local bearer credentials.
  */
 export interface LocalAuthOptions {
     adminToken?: string;

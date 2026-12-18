@@ -68,11 +68,11 @@ node scripts/measure-runtime.mjs     # 复测体积、依赖与启动数据
 | --- | --- |
 | 裁剪后 `du -sh vendor/open-connector` | 4.7M（随文件系统块分配浮动；以文件内容合计为准） |
 | 裁剪后文件数 | 568 个文件（上游保留 567 个 + 本文件 `UPSTREAM.md`） |
-| 上游保留文件内容合计 | 3,091,439 bytes（2.95 MiB）；含 `UPSTREAM.md`；`du -sb` 含目录项约 3.24M |
+| 上游保留文件内容合计 | 约 3.10M（实测 3,100,936 bytes / 2.96 MiB，含本文件；以 `measure-runtime` 为准）；`du -sb` 含目录项约 3.25M |
 | KEEP Provider 源码文件 / catalog 文件 | 40 / 4 |
 | vendor `package.json` 声明的直接依赖 | 12 个（T03 按目标组成收敛；原 33 个） |
 | 安装后 `node_modules` | 106 个包（含嵌套 `package.json`）、`du -sh node_modules` 41M、内容合计 30,114,168 bytes（28.7 MiB） |
-| 启动（`node scripts/measure-runtime.mjs`，默认 KEEP 4 个 Provider） | `startMs` 16；RSS 78.0 → 82.9 → 88.8 MB；`providerCount` 4；`actionCount` 217 |
+| 启动（`node scripts/measure-runtime.mjs`，默认 KEEP 4 个 Provider） | `startMs` 15；RSS 77.9 → 82.8 → 88.5 MB；`providerCount` 4；`actionCount` 217 |
 
 说明：
 
@@ -157,7 +157,7 @@ node scripts/measure-runtime.mjs     # 复测体积、依赖与启动数据
 | T03 | 2026-12-18 | `src/server/api/policy-snapshot.js`、`src/server/api/policy-snapshot.d.ts` | 仅保留默认放行的内部部署策略；不再读取 runtime policy 存储或 token grants | 基线 §4.4；T03 §2 |
 | T03 | 2026-12-18 | `src/server/connect-server.js`、`src/server/connect-server.d.ts` | 仅挂载目标路由（health、/v1 providers/actions/health、/api providers/actions/connections/oauth/custom-mcp、/mcp、/openapi.json、/oauth/callback）；移除 proxy/triggers/event verify/runs/files/scopes/policy/runtime tokens/OAuth AS/SaaS/marketplace/auth session；移除 `preloadOptionalServerModules` 与 Scalar | 基线 §4.1–4.3；T03 §2 |
 | T03 | 2026-12-18 | `src/server/connect-app.js`、`src/server/connect-app.d.ts` | 仅构造 catalog/connections/oauth configs+flow/custom MCP/actions/provider loader/network/secret codec/本地鉴权；不再构造或启动 marketplace、SaaS、triggers、runtime tokens、OAuth AS、runs、idempotency、policy 存储 | 基线 §4.4；T03 §2 |
-| T03 | 2026-12-18 | `src/server/connector-runtime.js`、`src/server/connector-runtime.d.ts` | 移除 transit files（含 S3/清理/上传）、runtime JWT、OAuth AS、SaaS cleanup、trigger maintenance、event verify、runLimit 等 wiring；单一本地 Token（`adminToken`/`runtimeToken` 归一）；仅保留 SQLite/数据库、catalog、secret codec、网络与目标能力 | 基线 §4.3–4.4；T03 §2 |
+| T03 | 2026-12-18 | `src/server/connector-runtime.js`、`src/server/connector-runtime.d.ts` | 移除 transit files（含 S3/清理/上传）、runtime JWT、OAuth AS、SaaS cleanup、trigger maintenance、event verify、runLimit 等 wiring；同一本地 Token（`adminToken`/`runtimeToken` 等价接受）；仅保留 SQLite/数据库、catalog、secret codec、网络与目标能力 | 基线 §4.3–4.4；T03 §2 |
 | T03 | 2026-12-18 | `src/server/storage/sqlite/runtime-store.js`、`src/server/storage/sqlite/runtime-store.d.ts`、`src/server/storage/node-runtime-database.d.ts` | SQLite 数据库仅实例化 connection/custom-mcp/oauth config+state/connection-request 存储；迁移仍创建完整 schema（`runs` 等表保留但不写入）；目标外 store 类保留导出供直接组装；Postgres 可选后端保留 | 基线 §4.4；T03 §2 |
 | T03 | 2026-12-18 | `package.json`（vendor）、根 `package-lock.json` | 直接依赖 33 → 12：移除目标外能力依赖（S3/OSS、busboy、邮件/IMAP、MQTT、RSS、SFTP、FastXML、iconv-lite、Pino、Scalar、`@hono/node-server`、`@cloudflare/workers-oauth-provider`、`@noble/hashes`、`fflate`、`undici`、`yaml`）；保留目标运行时与 Provider 实际使用的依赖；`pg` 用于可选 PostgreSQL 后端；`npm install` 后 `node_modules` 366 → 106 包 | 基线 §4.2–4.3、T02 §3；T03 §2–3 |
 | T03 | 2026-12-18 | `test/runtime-composition.test.js`（仓库测试，非上游文件） | 新增直接启动 vendored runtime 的组成契约测试：4 工具/指南/执行、路由 404/401、单连接、Provider/setup/OAuth、自定义 MCP、Provider 校验和；覆盖基线 §2–§4 与 T03 验收 | 基线 §2–§4；T03 §3 |

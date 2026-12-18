@@ -29,8 +29,6 @@ export async function createConnectorRuntime(options) {
         throw new Error("dataDir must not be empty.");
     const dataDir = resolve(options.dataDir);
     const mcpOutputMode = parseMcpOutputMode(options.mcpOutputMode);
-    // The minimal runtime has one local bearer token shared by the console API and agent endpoints.
-    const localToken = options.runtimeToken?.trim() || options.adminToken?.trim();
     const oauthCloseDelaySeconds = options.oauthCloseDelaySeconds ?? DEFAULT_OAUTH_CLOSE_DELAY_SECONDS;
     if (!Number.isInteger(oauthCloseDelaySeconds) || oauthCloseDelaySeconds < 0)
         throw new Error("oauthCloseDelaySeconds must be a non-negative integer of seconds.");
@@ -81,8 +79,8 @@ export async function createConnectorRuntime(options) {
             runtimeDatabase: database,
             publicOrigin,
             secretCodec,
-            adminToken: localToken,
-            runtimeToken: localToken,
+            adminToken: options.adminToken,
+            runtimeToken: options.runtimeToken,
             mcpOutputMode,
             actionPolicy: new ActionPolicyService(options.actionPolicy),
             allowedCustomOAuth: options.allowedCustomOAuth,

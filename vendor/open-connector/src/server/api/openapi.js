@@ -85,11 +85,11 @@ export function createOpenApiDocument(options = {}) {
         ], { errorStatuses: [400, 404] }),
         "/api/actions/{actionId}": getOperation("Catalog", "Get one catalog action.", {
             $ref: "#/components/schemas/ActionDefinition",
-        }),
+        }, [actionIdParameter]),
         "/api/actions/{actionId}/agent.md": getOperation("Catalog", "Get one markdown action guide.", {
             type: "string",
             description: "Markdown guide for one action, including its input and output schemas.",
-        }),
+        }, [actionIdParameter]),
         "/api/connections": getOperation("Connections", "List local provider connections.", {
             type: "array",
             items: { $ref: "#/components/schemas/ConnectionSummary" },
