@@ -1,88 +1,75 @@
 # Any Connectors Agent 工作指南
 
-> 项目入口：[README.md](README.md)；产品行为基线：[docs/functional-design.md](docs/functional-design.md)；架构基线：[docs/technical-design.md](docs/technical-design.md)；当前决策：[docs/decisions.md](docs/decisions.md)。
-> 当前最小运行时（M01–M09）已实现；命令见 [docs/runbook.md](docs/runbook.md)，验收状态见 [docs/acceptance-record.md](docs/acceptance-record.md)。
+> 项目入口：[README.md](README.md)；产品目标与功能清单：[docs/functional-design.md](docs/functional-design.md)；技术方案：[docs/technical-design.md](docs/technical-design.md)；实施路线：[docs/implementation-plan.md](docs/implementation-plan.md)。
+> 命令与验收环境：[docs/runbook.md](docs/runbook.md)、[docs/acceptance-env.md](docs/acceptance-env.md)。
 
-## 首要原则
+## 项目目标
 
-**以 OpenConnector 的 Provider 实现作为实施基础参考。** 任何 Provider、鉴权、MCP、动作或执行器相关设计与实现，先检查 OpenConnector 现有实现并以其为基准：
+本机单用户连接器网关：用最小配置把外部系统接入本机，让 Agent 通过本地 MCP 找到并调用这些系统的工具。
 
-- OpenConnector 已有的 Provider 直接复用，不改写，保持其兼容格式；
-- 需要自定义的 Provider（禅道）以 OpenConnector 现有 REST Provider 包（definition/actions/executors/provider-facing helpers）为模板，不自建另一套 Provider 框架；
-- 不引入与 OpenConnector Provider 格式、执行语义或 provider-facing API 不兼容的实现；
-- 每个 Provider 变更记录参考的 OpenConnector 版本/来源与任何偏差；
-- 只有 OpenConnector 没有相应能力且经过明确决策时，才通过薄适配或新 Provider 实现。
+- 核心链路对标 OpenConnector：从连接器接入流程，到 Agent 通过 MCP 找到某个连接器的工具并完成调用。
+- 运行时保持最小：本地单用户、回环访问、单 Token、单连接；只包含核心链路与接入体验所需能力。
+- 连接器包复用 OpenConnector Provider 包，允许最小接入适配；人工分发导入（内置包、本机目录、zip）是必需能力。
+- 接入体验沿用 Provider/官方真实提供的引导、字段与帮助链接；凭据只留在本地。
 
-## 不变量
+## 文档原则
 
-1. **本地单用户**：只在本机回环使用；不引入远程访问、多客户端、多用户、多租户、托管服务。一个本地运行时 Token。
-2. **Provider 复用优先**：直接使用 OpenConnector Provider 的定义/执行器与其 provider-facing runtime API；Provider 包只使用 OpenConnector 兼容格式，不重写 OpenConnector 已提供且满足需求的 Provider。
-3. **不支持本地 stdio**：不捆绑、不拉起本地 MCP 子进程；不使用 `zentao-mcp`；仅使用 OpenConnector Provider、远端 MCP/自定义 MCP 服务与必要的 REST 执行器。
-4. **最少功能**：不做运行时 Token 多 scope/授权分层、策略/动作拦截、命名连接/多账号、在线市场/远程目录、审计/runs、触发器/Webhook、CLI/SDK、完整 OpenConnector 控制台。Provider 必需的 OAuth 协议 scope 保留。
-5. **单连接**：一个连接器一份配置/凭据；不提供命名连接、多账号或多实例切换。
-6. **最小依赖与体积**：默认构建不包含全部 1,783 个 Provider；按需打包/加载 Provider 及其依赖；不引入未使用的 OpenConnector 能力；体积/内存基线见 [Phase 0 报告](docs/reports/phase0-provider-runtime.md) 与 [验收记录](docs/acceptance-record.md)。
-7. **只保留当前版本**：当前版本只使用当前设计与实现；变更直接更新/重置，不维护兼容层。
-8. **最小披露**：日志、错误与验收证据不出现凭据、请求/响应正文或未脱敏敏感数据；只保留最小运行日志，不做审计库。
+- **目标导向**：只描述要建成的产品形态、功能清单、核心链路、实现路线与验收标准。
+- **只写目标状态**：不写变更历史、不做事项清单、“之前如何/现在改成什么”。
+- **从核心目标展开**：核心目标 → 功能清单 → 核心链路 → 实现路线 → 验收。
+- 设计变化时直接改写目标文档，保持文档与目标一致；旧内容不保留。
+- 文档入口与阅读顺序见 [docs/README.md](docs/README.md)。
 
-## 当前 Provider 策略
+## 工作原则
 
-| 目标 | 当前实现方向 |
-| --- | --- |
-| GitHub 等 OpenConnector 内置 REST/MCP Provider | 直接原样复用 |
-| 通用远端 MCP | OpenConnector 自定义 MCP 服务或对应 MCP Provider |
-| 企业微信 | OpenConnector `wecom_bot`（机器人，保留本地扫码创建与控制面一次性凭据保存）、`wecom_mcp` 或自定义 MCP 服务；双 upstream/直出工具名等剩余增强默认不做，如保留只做最小控制面/UI 包装 |
-| 禅道 | 本项目自己的 OpenConnector REST Provider 包；只读；禅道 URL + 手动 token；不依赖外部 ZenTao MCP 服务 |
-| 本地 stdio MCP | 不支持 |
+1. **核心链路对标 OpenConnector**：MCP、`/v1`、连接/凭据/OAuth/自定义 MCP、动作发现与执行沿用其已验证的实现与契约；最小运行时只做本地壳、接入体验、控制台与产品边界（鉴权、回环、越界路径、转发）。
+2. **连接器包复用优先**：Provider 代码不改写；只在包入口、元数据、引导、扫码、裁剪等边界做最小适配；偏差记录在 `connector.json` 的 `providerReference` 与验收记录。
+3. **人工分发导入**：仓库内置可选包、本机目录、zip 安装、启用/禁用/卸载、包自带依赖与安装后重建 runtime 贯穿实现与验收。
+4. **MCP 工具面**：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；工具名、描述、schema、结果与错误语义沿用 OpenConnector；单连接使用默认连接。
+5. **可用性向 OpenConnector 学习**：字段引导、官网/帮助链接、OAuth/扫码/手动回退、校验/未验证、状态与错误提示、动作调试对齐其已验证流程；并执行 [连接器接入实施标准](docs/connector-onboarding-standard.md)。
+6. **运行时组成最小**：只包含 [技术设计](docs/technical-design.md) 第 3 节的目标能力；新增能力需属于核心链路与接入体验。
+7. **本地与安全默认**：只监听回环；单一本地 Token；单连接；凭据本地加密保存、不回显、不写日志；错误与验收证据脱敏；最小披露。
+8. **只保留当前版本**：直接更新/重置代码与文档，不写兼容层，不保留历史实现。
+9. **依赖审计**：新增依赖前说明用途、替代方案与体积代价；Provider 按需打包，不带入全量 Provider 生态。
+10. **验证与复核**：真实 MCP 客户端、原生基线对照、人工分发回归、无头 UI 检查；实现与最终验证分开复核（可用 code-review 技能）。
+
+## 改动流程
+
+1. 判断改动属于：核心链路、运行时/依赖、Provider 包与人工分发、接入体验、控制台、文档。
+2. **契约先行**：改 MCP 工具、HTTP API、连接/包格式或产品行为时，先更新 [功能设计](docs/functional-design.md)、[技术设计](docs/technical-design.md) 或 [实施计划](docs/implementation-plan.md)，再写测试与实现。
+3. **先垂直切片**：每个任务交付可运行、可验收的端到端能力；不以“代码写完”为完成。
+4. **独立复核**：集成者复核 diff、依赖与体积、安全边界与文档一致性。
+5. **完成定义**：相关测试通过；目标文档同步；依赖与体积有记录；人工验证项明确标注；仓库只保留当前目标实现。
 
 ## 导航
 
 | 任务 | 先读 |
 | --- | --- |
-| 功能范围、状态、UI/Agent 行为 | [docs/functional-design.md](docs/functional-design.md) |
-| 新架构、运行时、Provider 包、接口 | [docs/technical-design.md](docs/technical-design.md) |
-| 当前实现决策 | [docs/decisions.md](docs/decisions.md) |
-| Provider 包与加载 | [docs/connector-packages.md](docs/connector-packages.md) |
-| 实施顺序 | [docs/roadmap.md](docs/roadmap.md) |
-| 当前可执行命令与限制 | [docs/runbook.md](docs/runbook.md) |
+| 核心目标、功能清单、核心链路、验收 | [docs/functional-design.md](docs/functional-design.md) |
+| 运行时组成、核心链路实现、Provider 包、安全 | [docs/technical-design.md](docs/technical-design.md) |
+| 实现路线、任务与验收基线 | [docs/implementation-plan.md](docs/implementation-plan.md) |
+| Provider 包与人工分发 | [docs/connector-packages.md](docs/connector-packages.md) |
+| 连接器接入体验标准 | [docs/connector-onboarding-standard.md](docs/connector-onboarding-standard.md) |
+| 启动、命令、排障 | [docs/runbook.md](docs/runbook.md) |
+| 人工验收环境 | [docs/acceptance-env.md](docs/acceptance-env.md) |
 | 上游事实 | [docs/reference/README.md](docs/reference/README.md) |
-| 当前实施计划 | [.scratch/minimal-runtime/spec.md](.scratch/minimal-runtime/spec.md) |
 | 全部文档 | [docs/README.md](docs/README.md) |
-
-## 连接器接入标准
-
-任何 Provider/连接器的接入、改动或验收，先读并执行 [docs/connector-onboarding-standard.md](docs/connector-onboarding-standard.md)。它规定 Provider/官方客户端实际提供的官网、本地化描述、鉴权字段、官方帮助链接、可用的扫码/OAuth 引导、一次性凭据处理、Provider 清单一致性和自动化验收；没有的信息不补造。这是强制标准。
-
-## 改动流程
-
-1. 先判断改动属于：功能边界、Provider 兼容、运行时/依赖、Provider 包、UI、Agent 接口或文档。
-2. **契约先行**：改 Provider 包装/加载协议、Agent 工具、HTTP API 或数据/备份格式时，先更新技术设计与决策，再写测试和实现。
-3. **Provider 代码兼容优先**：不为了接入而改写 OpenConnector Provider；需要适配时在包入口/控制面做薄包装。改造 Provider-facing API 需要单独决策。
-4. **先垂直切片**：每个任务交付可运行、可验收的端到端能力；不以“代码写完”为完成。
-5. **独立复核**：实现与最终验证不放在同一上下文；集成者复核 diff、依赖与体积、安全边界和文档一致性。
-6. **只保留当前版本**：不写兼容分支；被替代的设计、代码与 ticket 直接删除，只保留当前版本。
-7. **依赖审计**：新增任何依赖前说明用途、替代方案与体积代价；不允许为一个动作带入整套 Provider 生态。
-
-**完成定义**：相关测试通过；功能/技术/运维文档同步；依赖与体积有记录；未验证项明确标注；不引入超范围功能或兼容层。
 
 ## 验收环境隔离
 
 - 开发/自动化验收使用仓库工作区：开发 `data/default`（端口 4310）；自动验收 `data/acceptance`（端口 4515）、`data/acceptance-ui`（端口 4516）。`npm test`、`npm run verify`、`npm run test:ui` 只更新这些开发/自动化环境。
 - 人工验收环境使用独立部署，默认位于项目 `tmp/acceptance`（端口 4320、数据 `tmp/acceptance/data`），从提交快照部署，不随开发提交自动更新。
 - **未明确要求时不得创建、启动、更新或重置人工验收环境**；只有用户明确要求时才执行 `scripts/acceptance-env.sh deploy`、`start`、`reset` 等操作。开发提交、自动测试与浏览器检查不得触碰它。
+- 验收证据只写环境、端口、数据目录与命令；不写 Token、凭据或请求/响应正文。
 
 ## 命令
 
-当前可运行命令（开发启动、Token、测试、自动化验收、人工验收环境部署/管理、UI 检查、运行时裁剪）见 [docs/runbook.md](docs/runbook.md) 与 [docs/acceptance-env.md](docs/acceptance-env.md)。
+开发启动、Token、测试、自动化验收、人工验收环境部署/管理、UI 检查与 Provider 包处理见 [docs/runbook.md](docs/runbook.md) 与 [docs/acceptance-env.md](docs/acceptance-env.md)。
 
 ## 约定
 
 - 文档与提交信息用中文；代码标识符与对外协议字段用英文。
-- 安全默认：只监听本地回环；凭据由 OpenConnector 运行时的最小存储能力或本地加密文件管理，不回显、不写日志。
-- 代码路径、Provider 包和提交信息使用当前命名，不混入 Go/E1/`zentao-mcp` 等非当前实现名称。
-- 复用 OpenConnector 代码/Provider 时保留其许可证与 NOTICE；本地自用不得扩展为其托管服务。
-- 新增文件应属于当前目标；实验性内容放入被忽略的 `tmp/`，不要提前固化为产品功能。
-
-## Agent skills
-
-- 问题与任务使用本地 issue tracker，见 [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md)。
-- triage 标签见 [docs/agents/triage-labels.md](docs/agents/triage-labels.md)。
+- 代码路径、Provider 包使用当前命名。
+- 复用 OpenConnector 代码/Provider 时保留其许可证与 NOTICE；本地自用，不提供托管服务。
+- 实验性内容放入被忽略的 `tmp/`；新增文件属于当前目标。
+- 问题与任务使用本地 issue tracker：[docs/agents/issue-tracker.md](docs/agents/issue-tracker.md)；triage 标签：[docs/agents/triage-labels.md](docs/agents/triage-labels.md)。

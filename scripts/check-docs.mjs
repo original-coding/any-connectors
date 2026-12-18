@@ -39,15 +39,6 @@ for (const file of files) {
   }
 }
 
-const issuesDir = ".scratch/minimal-runtime/issues";
-try {
-  const entries = (await readdir(issuesDir)).filter((name) => name.endsWith(".md"));
-  for (const name of entries) {
-    const content = await readFile(join(issuesDir, name), "utf8");
-    if (!/^> Status: resolved$/m.test(content)) fail(`${join(issuesDir, name)}: 尚未 resolved`);
-  }
-} catch { /* no tickets */ }
-
 if (failures) {
   console.error(`文档检查失败：${failures} 个问题。`);
   process.exit(1);

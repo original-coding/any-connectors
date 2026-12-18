@@ -37,7 +37,7 @@ bash scripts/acceptance-env.sh --help
 bash scripts/acceptance-env.sh deploy
 
 # 当前开发分支尚未合入 main 时，指定 ref（只取已提交内容）
-bash scripts/acceptance-env.sh deploy --ref feature/minimal-runtime
+bash scripts/acceptance-env.sh deploy --ref <分支或提交>
 
 # 部署后
 cd tmp/acceptance
@@ -53,7 +53,7 @@ cd tmp/acceptance
 - `deploy` 默认从 `main` 的提交快照部署，不包含工作区未提交改动。重部署会停止旧进程并重置人工验收数据。
 - `start` 不重置数据；`reset` 停止并删除该环境的数据目录，下次启动生成新的 Token 与主密钥。
 - `token` 只在本机终端输出当前 Token；不要写入文档、日志或验收记录。
-- 默认部署了 Node 应用但没有构建步骤；`npm ci` 只在部署快照中安装依赖并裁剪默认 Provider。
+- 默认部署了 Node 应用但没有构建步骤；`npm ci` 只在部署快照中安装依赖并准备运行时与可选 Provider。
 - 管理脚本会自动选择满足项目要求的 Node：优先 `ANY_CONNECTORS_NODE`，其次当前 PATH、仓库 `.tools/node*/bin/node`、`~/.nvm` 中已安装的版本；部署时使用的绝对路径会写入 `deploy.env` 的 `DEPLOY_NODE`，后续 `token`/`start`/`status` 直接复用它。
 - 若机器没有兼容 Node，可显式指定：`ANY_CONNECTORS_NODE=/path/to/node ./acceptance-env.sh start`。
 
@@ -65,6 +65,6 @@ cd tmp/acceptance
 - 人工验收前建议从干净数据开始：新 `deploy` 或 `reset` 后 `start`。
 - 验收记录只写环境、端口、数据目录与命令；不写 Token、凭据或请求/响应正文。
 
-## 5. 当前未验证项
+## 5. 人工验证项
 
-真实 GitHub OAuth、真实企业微信、真实禅道 21.7.9 仍需在人工验收环境或有相应外部环境的机器上验证；自动化假服务不能替代。详见 [验收记录](acceptance-record.md)。
+真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9 在人工验收环境或具备相应外部环境的机器上验证；自动化假服务不替代真实环境结果。验收基线见 [实施计划](implementation-plan.md)。
