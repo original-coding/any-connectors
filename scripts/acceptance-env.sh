@@ -57,6 +57,19 @@ is_running() {
   # process namespace, while the listening service is unambiguous.
   health_ok
 }
+# A PID file entry is only trusted when it points to this app's server, not to an
+# unrelated process that reused the same number (for example the shell itself in
+# a sandboxed PID namespace).
+is_server_pid() {
+  local pid="$1"
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  [ "$pid" != "$$" ] || return 1
+  if [ -r "/proc/$pid/cmdline" ]; then
+    tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q 'src/server\.js' || return 1
+    return 0
+  fi
+  kill -0 "$pid" 2>/dev/null
+}
 validate_port() {
   [[ "$PORT" =~ ^[0-9]+$ ]] || die "端口必须是数字。"
   [ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ] || die "端口必须在 1024-65535 之间。"
@@ -141,10 +154,10 @@ stop_running() {
   local pid
   if [ -f "$TARGET/server.pid" ]; then
     pid="$(cat "$TARGET/server.pid" 2>/dev/null || true)"
-    if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then pids="$pids $pid"; fi
+    if is_server_pid "$pid"; then pids="$pids $pid"; fi
   fi
   pid="$(listener_pid || true)"
-  if [ -n "$pid" ]; then pids="$pids $pid"; fi
+  if [ -n "$pid" ] && [ "$pid" != "$$" ]; then pids="$pids $pid"; fi
   if [ -z "${pids// /}" ]; then
     rm -f "$TARGET/server.pid"
     return 0
