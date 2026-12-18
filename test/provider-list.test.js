@@ -4,8 +4,9 @@ import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { access, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { getConnectorAssetDirectory } from "@oomol-lab/open-connector";
 
 const execFileAsync = promisify(execFile);
 const VENDOR = "vendor/open-connector";
@@ -80,6 +81,10 @@ test("内置 Provider 包与默认裁剪列表一致，且代码/目录只包含
   const providerDirs = (await readdir(join(vendor, "src", "providers"), { withFileTypes: true }))
     .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
   assert.deepEqual(providerDirs, [...keep].sort(), "vendor 中存在非 KEEP Provider 目录");
+  for (const removed of ["slack", "notion", "google_drive", "zentao"]) {
+    assert.equal(await exists(join(vendor, "src", "providers", removed)), false, `vendor 中不应存在非 KEEP Provider：${removed}`);
+    assert.equal(await exists(join(vendor, "assets", "open-connector", "catalog", "apps", `${removed}.json`)), false, `vendor 中不应存在非 KEEP catalog：${removed}`);
+  }
   const catalogApps = (await readdir(join(vendor, "assets", "open-connector", "catalog", "apps")))
     .filter((name) => name !== "empty").sort();
   assert.deepEqual(catalogApps, keep.map((service) => `${service}.json`).sort(), "vendor 中存在非 KEEP catalog 应用");
@@ -139,4 +144,71 @@ test("prune-runtime 幂等：重复执行不改变 vendor 内容，也不改动 
   for (const file of await vendorProviderFiles(keep)) {
     assert.equal(await sha256(join(vendor, file)), manifest.get(file), `${file} 被改写`);
   }
+});
+
+function authValidatorKey(type) {
+  return ({ api_key: "apiKey", custom_credential: "customCredential", oauth2: "oauth2" })[type];
+}
+
+test("Provider 包清单记录 vendored 来源与偏差，credentialValidation 与实际校验器一致", async () => {
+  const keep = await readKeep();
+  const packageDirs = (await readdir("packages", { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  assert.deepEqual(packageDirs, [...keep, "zentao"].sort(), "packages 目录应恰好包含 KEEP 内置包与禅道包");
+
+  for (const dir of packageDirs) {
+    const manifest = JSON.parse(await readFile(join("packages", dir, "connector.json"), "utf8"));
+    assert.equal(manifest.service, dir, `${dir} 目录名应等于 connector.json service`);
+    if (keep.includes(dir)) {
+      assert.equal(manifest.builtinService, dir);
+      assert.match(manifest.source, /vendored OpenConnector 1\.12\.1/);
+      assert.match(manifest.providerReference, new RegExp(`vendor/open-connector/src/providers/${dir}/`));
+      assert.match(manifest.providerReference, new RegExp(`assets/open-connector/catalog/apps/${dir}\\.json`));
+      assert.match(manifest.providerReference, /1\.12\.1/);
+      assert.match(manifest.providerReference, /byte-identical/);
+      assert.match(manifest.providerReference, /UPSTREAM\.md/);
+      assert.match(manifest.license, /NOTICE\.md/);
+
+      const catalog = JSON.parse(await readFile(join(VENDOR, "assets", "open-connector", "catalog", "apps", `${dir}.json`), "utf8"));
+      const executors = await import(pathToFileURL(join(VENDOR, "src", "providers", dir, "executors.js")).href);
+      const validators = executors.credentialValidators ?? {};
+      const expectedValidation = catalog.authTypes.some((type) => typeof validators[authValidatorKey(type)] === "function");
+      assert.equal(manifest.credentialValidation, expectedValidation, `${dir} credentialValidation 与 Provider 实际校验器不一致`);
+
+      if (dir === "wecom_bot" || dir === "wecom_mcp") {
+        assert.match(manifest.help?.docsUrl ?? "", /^https:\/\//);
+      } else {
+        assert.equal(manifest.help, undefined);
+      }
+    } else {
+      assert.equal(dir, "zentao");
+      assert.equal(manifest.service, "zentao");
+      assert.equal(manifest.entry, "index.js");
+      assert.equal(manifest.credentialValidation, true);
+      assert.match(manifest.source, /OpenConnector 兼容 REST Provider/);
+      assert.match(manifest.providerReference, /OpenConnector-compatible custom Provider/);
+      assert.match(manifest.providerReference, /1\.12\.1/);
+      assert.match(manifest.providerReference, /read-only 10 actions/);
+      assert.match(manifest.providerReference, /URL \+ manual Token/);
+      assert.match(manifest.providerReference, /credential validator calls projects_list/);
+
+      const entry = await import(pathToFileURL(resolve("packages", "zentao", "index.js")).href);
+      assert.equal(typeof entry.provider?.load, "function");
+      assert.equal(entry.provider.definition.service, "zentao");
+      assert.equal(entry.provider.definition.actions.length, 10);
+      assert.equal(entry.provider.definition.actions.every((action) => action.operationType === "read"), true);
+      assert.equal(entry.provider.definition.authTypes.includes("custom_credential"), true);
+      const loaded = await entry.provider.load();
+      assert.equal(typeof loaded.credentialValidators?.customCredential, "function");
+    }
+  }
+});
+
+test("vendored runtime 资产目录与 Provider API 解析到 vendor", async () => {
+  const assetDir = await realpath(getConnectorAssetDirectory());
+  assert.equal(assetDir, await realpath(join(VENDOR, "assets", "open-connector")));
+  const catalogApps = (await readdir(join(assetDir, "catalog", "apps"))).filter((name) => name.endsWith(".json")).sort();
+  assert.deepEqual(catalogApps, (await readKeep()).map((service) => `${service}.json`).sort());
+  const providerApi = await realpath(fileURLToPath(import.meta.resolve("@oomol-lab/open-connector/provider")));
+  assert.equal(providerApi, await realpath(join(VENDOR, "src", "provider.js")));
 });

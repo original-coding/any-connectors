@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-  access, cp, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile,
+  access, cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, symlink, writeFile,
 } from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +13,18 @@ const MANIFEST = "connector.json";
 const INSTALLED = ".installed.json";
 const REQUIRED = ["service", "displayName", "version", "source", "providerReference", "license"];
 const SERVICE = /^[a-z0-9][a-z0-9_-]{0,99}$/;
+const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
+
+function packageError(status, code, message) {
+  const error = new Error(message);
+  error.status = status;
+  error.code = code;
+  return error;
+}
+
+function invalidPackage(message) {
+  return packageError(400, "invalid_package", message);
+}
 
 async function exists(path) {
   try { await access(path, fsConstants.F_OK); return true; } catch { return false; }
@@ -41,46 +53,84 @@ async function treeChecksum(directory) {
 }
 
 function validateManifest(manifest, directory) {
-  if (!manifest || typeof manifest !== "object") throw new Error("connector.json must contain an object.");
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) throw invalidPackage("connector.json 必须包含对象。");
   for (const field of REQUIRED) {
-    if (typeof manifest[field] !== "string" || !manifest[field].trim()) throw new Error(`connector.json is missing ${field}.`);
+    if (typeof manifest[field] !== "string" || !manifest[field].trim()) throw invalidPackage(`connector.json 缺少 ${field}。`);
   }
-  if (!SERVICE.test(manifest.service)) throw new Error("connector.json service must be a lowercase provider id.");
+  if (!SERVICE.test(manifest.service)) throw invalidPackage("connector.json service 必须是小写 Provider 标识。");
   if (manifest.credentialValidation !== undefined && typeof manifest.credentialValidation !== "boolean") {
-    throw new Error("connector.json credentialValidation must be a boolean.");
+    throw invalidPackage("connector.json credentialValidation 必须是布尔值。");
   }
   if (manifest.help !== undefined) {
-    if (!manifest.help || typeof manifest.help !== "object" || Array.isArray(manifest.help)) throw new Error("connector.json help must be an object.");
-    if (manifest.help.description !== undefined && typeof manifest.help.description !== "string") throw new Error("connector.json help.description must be a string.");
-    if (manifest.help.docsUrl !== undefined && typeof manifest.help.docsUrl !== "string") throw new Error("connector.json help.docsUrl must be a string.");
+    if (!manifest.help || typeof manifest.help !== "object" || Array.isArray(manifest.help)) throw invalidPackage("connector.json help 必须是对象。");
+    if (manifest.help.description !== undefined && typeof manifest.help.description !== "string") throw invalidPackage("connector.json help.description 必须是字符串。");
+    if (manifest.help.docsUrl !== undefined && typeof manifest.help.docsUrl !== "string") throw invalidPackage("connector.json help.docsUrl 必须是字符串。");
   }
-  if (typeof manifest.providerReference !== "string") throw new Error("connector.json providerReference must describe the upstream reference.");
-  const hasBuiltin = manifest.builtinService !== undefined;
-  if (hasBuiltin) {
+  if (manifest.builtinService !== undefined) {
     if (typeof manifest.builtinService !== "string" || !SERVICE.test(manifest.builtinService)) {
-      throw new Error("connector.json builtinService must be a lowercase provider id.");
+      throw invalidPackage("connector.json builtinService 必须是小写 Provider 标识。");
     }
-    if (manifest.entry !== undefined) throw new Error("A package must declare either builtinService or entry, not both.");
+    if (manifest.entry !== undefined) throw invalidPackage("Provider 包只能声明 builtinService 或 entry 之一。");
+    if (manifest.builtinService !== manifest.service) {
+      throw invalidPackage("connector.json builtinService 必须与 service 一致。");
+    }
   } else {
-    if (typeof manifest.entry !== "string" || !manifest.entry.trim()) throw new Error("connector.json entry is required for a custom provider package.");
+    if (typeof manifest.entry !== "string" || !manifest.entry.trim()) {
+      throw invalidPackage("自定义 Provider 包缺少 connector.json entry。");
+    }
     const entry = resolve(directory, manifest.entry);
     const root = resolve(directory);
-    if (!(entry === root || entry.startsWith(`${root}${sep}`))) throw new Error("connector.json entry escapes the package.");
+    if (!(entry === root || entry.startsWith(`${root}${sep}`))) throw invalidPackage("connector.json entry 不能逃出包目录。");
   }
   return manifest;
 }
 
+async function readManifest(directory) {
+  const manifestPath = join(directory, MANIFEST);
+  if (!(await exists(manifestPath))) throw invalidPackage("目录不包含 connector.json。");
+  let manifest;
+  try {
+    manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  } catch {
+    throw invalidPackage("connector.json 不是有效的 JSON。");
+  }
+  return validateManifest(manifest, directory);
+}
+
+// Resolve the entry inside a possibly-staged package and refuse symlinks that leave the package.
+async function resolveEntryFile(directory, entry) {
+  let root;
+  let candidate;
+  try {
+    root = await realpath(directory);
+    candidate = resolve(root, entry);
+  } catch {
+    throw invalidPackage("Provider 包目录无法读取。");
+  }
+  if (!(candidate === root || candidate.startsWith(`${root}${sep}`))) throw invalidPackage("connector.json entry 不能逃出包目录。");
+  let realEntry;
+  try {
+    realEntry = await realpath(candidate);
+  } catch {
+    throw invalidPackage("connector.json entry 不存在。");
+  }
+  if (!(realEntry === root || realEntry.startsWith(`${root}${sep}`))) throw invalidPackage("connector.json entry 不能逃出包目录。");
+  const info = await stat(realEntry);
+  if (!info.isFile()) throw invalidPackage("connector.json entry 必须指向包内文件。");
+  return realEntry;
+}
+
 export class PackageManager {
-  constructor({ dataDir, logger, bundledDir }) {
+  constructor({ dataDir, logger, bundledDir = join(REPO_ROOT, "packages") }) {
     this.root = join(dataDir, "packages");
     this.dataDir = dataDir;
     this.logger = logger;
     this.bundledDir = bundledDir;
-    this.runtimeNodeModules = join(fileURLToPath(new URL("..", import.meta.url)), "node_modules");
+    this.runtimeNodeModules = join(REPO_ROOT, "node_modules");
   }
 
   installedDir(service) {
-    if (!SERVICE.test(service)) throw new Error("Invalid provider service id.");
+    if (!SERVICE.test(service)) throw packageError(400, "invalid_input", "Provider 服务标识无效。");
     return join(this.root, service);
   }
 
@@ -123,8 +173,7 @@ export class PackageManager {
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       try {
-        const manifest = JSON.parse(await readFile(join(this.bundledDir, entry.name, MANIFEST), "utf8"));
-        validateManifest(manifest, join(this.bundledDir, entry.name));
+        const manifest = await readManifest(join(this.bundledDir, entry.name));
         packages.push({ ...manifest, bundled: true });
       } catch {
         this.logger.warn("bundled_package_unreadable", { package: entry.name });
@@ -134,51 +183,64 @@ export class PackageManager {
   }
 
   async prepareImport(service, directory) {
-    const manifest = validateManifest(JSON.parse(await readFile(join(directory, MANIFEST), "utf8")), directory);
+    const manifest = await readManifest(directory);
+    if (manifest.service !== service) throw invalidPackage("connector.json service 与安装目标不一致。");
     if (manifest.builtinService) return undefined;
+    const entryFile = await resolveEntryFile(directory, manifest.entry);
     const nodeModules = join(directory, "node_modules");
     if (!(await exists(nodeModules))) {
-      try { await symlink(this.runtimeNodeModules, nodeModules, "dir"); } catch (error) {
-        if (error.code !== "EEXIST") throw new Error("Provider package needs its own dependencies or access to the runtime node_modules.");
+      if (!(await exists(this.runtimeNodeModules))) {
+        throw packageError(500, "package_dependency_unavailable", "宿主 node_modules 不可用，无法为 Provider 包解析依赖。");
+      }
+      try {
+        await symlink(this.runtimeNodeModules, nodeModules, "dir");
+      } catch (error) {
+        if (error.code !== "EEXIST") {
+          throw packageError(500, "package_dependency_unavailable", "无法为 Provider 包链接宿主 node_modules。");
+        }
       }
     }
-    const entry = pathToFileURL(resolve(directory, manifest.entry)).href;
-    const loaded = await import(`${entry}?v=${Date.now()}-${Math.random().toString(16).slice(2)}`);
+    let loaded;
+    try {
+      loaded = await import(`${pathToFileURL(entryFile).href}?v=${Date.now()}-${Math.random().toString(16).slice(2)}`);
+    } catch (error) {
+      throw packageError(400, "package_load_failed", `Provider 入口加载失败：${error.message}`);
+    }
     const provider = loaded.provider ?? loaded.default;
     if (!provider || !provider.definition || typeof provider.load !== "function") {
-      throw new Error("Provider entry must export a CustomProvider as `provider` or default.");
+      throw packageError(400, "package_load_failed", "Provider 入口必须导出 CustomProvider（命名导出 provider 或 default）。");
     }
     if (provider.definition.service !== manifest.service) {
-      throw new Error("Provider definition service does not match connector.json service.");
+      throw invalidPackage("Provider definition.service 与 connector.json service 不一致。");
     }
-    if (!Array.isArray(provider.definition.actions)) throw new Error("Provider definition has no actions array.");
+    if (!Array.isArray(provider.definition.actions)) throw invalidPackage("Provider definition 缺少 actions 数组。");
     return provider;
   }
 
   async installDirectory(sourceDirectory) {
+    if (typeof sourceDirectory !== "string" || !sourceDirectory.trim()) {
+      throw packageError(400, "invalid_input", "请提供 Provider 包目录路径。");
+    }
     await this.ensureRoot();
     const source = resolve(sourceDirectory);
-    const manifestPath = join(source, MANIFEST);
-    if (!(await exists(manifestPath))) throw new Error("Directory does not contain connector.json.");
-    const manifest = validateManifest(JSON.parse(await readFile(manifestPath, "utf8")), source);
+    if (!(await exists(source))) throw invalidPackage("本机 Provider 包目录不存在。");
+    const manifest = await readManifest(source);
     if (manifest.builtinService) {
       const catalog = join(getConnectorAssetDirectory(), "catalog", "apps", `${manifest.builtinService}.json`);
-      if (!(await exists(catalog))) throw new Error(`Unknown bundled provider: ${manifest.builtinService}`);
+      if (!(await exists(catalog))) {
+        throw packageError(400, "unknown_bundled_provider", `当前裁剪的 OpenConnector 运行时不包含内置 Provider：${manifest.builtinService}。`);
+      }
     }
     const destination = this.installedDir(manifest.service);
     const previously = await this.readInstalled(manifest.service);
-    if (previously) this.logger.info("package_replaced", { service: manifest.service });
 
     const staging = await mkdtemp(join(this.root, ".install-"));
     try {
-      await cp(source, join(staging, "package"), {
-        recursive: true,
-        filter: (path) => {
-          const name = basename(path);
-          return name !== INSTALLED;
-        },
-      });
       const staged = join(staging, "package");
+      await cp(source, staged, {
+        recursive: true,
+        filter: (path) => basename(path) !== INSTALLED,
+      });
       if (!manifest.builtinService) await this.prepareImport(manifest.service, staged);
       await writeFile(join(staged, INSTALLED), `${JSON.stringify({
         enabled: true,
@@ -186,8 +248,20 @@ export class PackageManager {
         installedAt: new Date().toISOString(),
         source: manifest.source,
       }, null, 2)}\n`, { mode: 0o600 });
-      if (await exists(destination)) await rm(destination, { recursive: true, force: true });
-      await rename(staged, destination);
+      // Swap only after the staged package validated and loaded, so a failed install never replaces the current package.
+      if (await exists(destination)) {
+        const previous = join(staging, "previous");
+        await rename(destination, previous);
+        try {
+          await rename(staged, destination);
+        } catch (error) {
+          await rename(previous, destination).catch(() => {});
+          throw error;
+        }
+      } else {
+        await rename(staged, destination);
+      }
+      if (previously) this.logger.info("package_replaced", { service: manifest.service });
       this.logger.info("package_installed", { service: manifest.service, version: manifest.version });
       return this.readInstalled(manifest.service);
     } finally {
@@ -196,28 +270,43 @@ export class PackageManager {
   }
 
   async installZip(buffer) {
+    if (!(buffer instanceof Uint8Array) || !buffer.byteLength) {
+      throw packageError(400, "invalid_zip", "上传文件不是有效的 zip 压缩包。");
+    }
     let files;
     try { files = unzipSync(new Uint8Array(buffer)); }
-    catch { throw new Error("Uploaded file is not a valid zip archive."); }
+    catch { throw packageError(400, "invalid_zip", "上传文件不是有效的 zip 压缩包。"); }
     const entries = Object.keys(files);
     for (const name of entries) {
-      if (name.startsWith("/") || name.startsWith("\\") || /^[A-Za-z]:/.test(name) || name.split(/[\\/]/).includes("..")) {
-        throw new Error("Zip archive contains an unsafe path.");
+      if (
+        !name
+        || name.includes("\\")
+        || name.startsWith("/")
+        || /^[A-Za-z]:/.test(name)
+        || name.split("/").includes("..")
+      ) {
+        throw packageError(400, "unsafe_zip", "zip 包含不安全的路径。");
       }
     }
-    // Find the shallowest connector.json; a single wrapping directory is accepted.
-    const manifests = entries.filter((name) => name.endsWith(`/${MANIFEST}`) || name === MANIFEST).sort((a, b) => a.split("/").length - b.split("/").length);
-    if (!manifests.length) throw new Error("Zip archive does not contain connector.json.");
-    const manifestName = manifests[0];
-    const prefix = manifestName === MANIFEST ? "" : manifestName.slice(0, -(MANIFEST.length));
+    const fileEntries = entries.filter((name) => !name.endsWith("/"));
+    let prefix = "";
+    if (!fileEntries.includes(MANIFEST)) {
+      const topLevel = new Set(fileEntries.map((name) => name.split("/")[0]));
+      const [top] = topLevel;
+      if (topLevel.size !== 1 || !top || !fileEntries.includes(`${top}/${MANIFEST}`)) {
+        throw invalidPackage("zip 必须把 connector.json 放在根目录或唯一顶层目录。");
+      }
+      prefix = `${top}/`;
+    }
     const directory = await mkdtemp(join(tmpdir(), "any-connectors-package-"));
     try {
       for (const [name, content] of Object.entries(files)) {
         if (name.endsWith("/")) continue;
         if (prefix && !name.startsWith(prefix)) continue;
         const relative = prefix ? name.slice(prefix.length) : name;
-        if (!relative || relative.includes("..")) continue;
-        const target = join(directory, relative);
+        if (!relative) continue;
+        const target = resolve(directory, relative);
+        if (!target.startsWith(`${resolve(directory)}${sep}`)) continue;
         await mkdir(join(target, ".."), { recursive: true });
         await writeFile(target, content);
       }
@@ -229,7 +318,7 @@ export class PackageManager {
 
   async setEnabled(service, enabled) {
     const installed = await this.readInstalled(service);
-    if (!installed) throw new Error("Provider package is not installed.");
+    if (!installed) throw packageError(404, "package_not_found", "Provider 包未安装。");
     const metadataPath = join(installed.installedPath, INSTALLED);
     const metadata = JSON.parse(await readFile(metadataPath, "utf8"));
     metadata.enabled = enabled;
@@ -240,7 +329,7 @@ export class PackageManager {
 
   async uninstall(service) {
     const directory = this.installedDir(service);
-    if (!(await exists(directory))) throw new Error("Provider package is not installed.");
+    if (!(await exists(directory))) throw packageError(404, "package_not_found", "Provider 包未安装。");
     await rm(directory, { recursive: true, force: true });
     this.logger.info("package_uninstalled", { service });
   }
@@ -255,7 +344,11 @@ export class PackageManager {
         customProviders.push(provider);
       } catch (error) {
         this.logger.error("package_load_failed", { service: entry.service, message: error.message });
-        throw new Error(`Provider package ${entry.service} failed to load: ${error.message}`);
+        throw packageError(
+          error.status && error.status >= 400 && error.status < 600 ? error.status : 500,
+          error.code || "package_load_failed",
+          `Provider 包 ${entry.service} 加载失败：${error.message}`,
+        );
       }
     }
     return {
