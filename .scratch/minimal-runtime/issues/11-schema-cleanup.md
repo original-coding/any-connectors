@@ -51,5 +51,5 @@ T10 已移除 API/服务层的命名连接与选择器，但存储层仍沿用 O
   - `node scripts/check-docs.mjs`：29 个 Markdown 通过；`node scripts/acceptance.mjs`、`node scripts/ui-check.mjs`（19 组）、`npm run verify` 通过。
   - `node scripts/baseline.mjs`：exit 0，fixture SHA-256 `ac20e99e…` 未变（原生对照仍用上游迁移）；`node scripts/measure-runtime.mjs`：vendor 1,674,173 bytes / 322 文件 / 11 依赖，`node_modules` 92 包 / 28.3 MiB，启动 10ms、RSS 78.8→83.4→89.3MB、4 Provider / 217 动作。
   - `test/provider-list.test.js` 6/6（KEEP 校验和不变、裁剪幂等）。
-  - 人工验收环境按 T11 提交重新部署（`tmp/acceptance`，端口 4320，数据重置为当前 schema）并验证健康检查、4 工具、公开 `/openapi.json` 与鉴权。
+  - 人工验收环境按最新提交重新部署（`tmp/acceptance`，端口 4320，快照 `a8bfe5f3`，数据重置为当前 schema）；部署后实测仅 5 张当前表、`connections` 无 `connection_name`，健康检查/4 工具/`/openapi.json` 通过。部署时发现 `deploy` 未按文档重置旧数据目录，已在 `a8bfe5f` 修复为部署时删除并重建 `data/`。
 - **边界**：旧版本数据目录/备份不兼容当前 schema（升级需重置数据目录并重新接入；凭据不迁移）；真实 GitHub OAuth、真实企业微信、真实禅道 21.7.9、真实外部 MCP 仍为人工验证项。

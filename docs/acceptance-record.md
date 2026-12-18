@@ -13,7 +13,7 @@
 | 集成分支 | `feature/minimal-runtime-v2`；T08 起始 `c5f30e2`（含 T01–T07）；T09 起始 `00b2580`（含 T01–T08 与 T09 ticket）；T09 合并结果见 [T09 ticket Resolution](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) |
 | T08 分支 / worktree | `ticket/T08-acceptance` / `.worktrees/T08`；实现提交 `3fd6954`（基线脚本修复 + vendored runtime 清理 + `UPSTREAM.md`）；收口提交见 [T08 ticket Resolution](../.scratch/minimal-runtime/issues/08-acceptance-docs.md) |
 | T09 分支 / worktree | `ticket/T09-review-fixes` / `.worktrees/T09`；修复提交 `5c91b34`（缺陷修复、测试、UI 与端口）、`a959d46`（vendor 清理、README、目标文档与截图）；验收记录/checklist 更新与 ticket 关闭提交见 [T09 ticket Resolution](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) |
-| 最终收口 | 集成分支 `feature/minimal-runtime-v2`；T09 合并提交 `2bd2fca`；T10 `04e3838`、T11 存储/schema 清理 `3bc4a1e` 直接在主工作区完成（见 §9–§10）；T01–T11 ticket 分支与实现 worktree 已清理；脱敏截图由主工作区集成环境复拍确认 |
+| 最终收口 | 集成分支 `feature/minimal-runtime-v2`；T09 合并提交 `2bd2fca`；T10 `04e3838`、T11 存储/schema 清理 `3bc4a1e`、验收环境重部署重置修复 `a8bfe5f` 直接在主工作区完成（见 §9–§10）；T01–T11 ticket 分支与实现 worktree 已清理；脱敏截图由主工作区集成环境复拍确认 |
 | 自动化环境 | `data/acceptance`（端口 4515）、`data/acceptance-ui`（端口 4516）、`mkdtemp` 临时目录；不触碰 `data/default` 与 `tmp/acceptance` |
 | 人工验收环境 | `tmp/acceptance`（端口 4320）**未触碰**：T09 未执行 `acceptance-env.sh` 的 `deploy`/`start`/`stop`/`reset`，自动化仅使用 `data/acceptance*` 与临时目录 |
 | 假服务 | 假禅道 REST（LAN、假 Token）、假远端 MCP（Streamable HTTP、可切换 `tools/list` 失败，含 `get-item`/`sum.v1` 边缘 ID 用例）、浏览器层模拟企业微信扫码响应、假 GitHub OAuth 配置与验收 fixture Provider |
@@ -234,7 +234,9 @@ T08–T11 清理要点：删除未引用目标外路由/能力模块（路由、
 - `ANY_CONNECTORS_NETWORK_TESTS=1 npm test`：58/58 通过（真实 Hacker News 动作执行）。
 - `node scripts/check-docs.mjs`（29 个 Markdown）、`node scripts/acceptance.mjs`、`node scripts/ui-check.mjs`（19 组）、`npm run verify`、`node scripts/baseline.mjs`（exit 0，fixture 未变）、`node scripts/measure-runtime.mjs` 均通过。
 - `test/provider-list.test.js` 6/6（KEEP 校验和不变、裁剪幂等）；`scripts/measure-runtime.mjs`：vendor 1,674,173 bytes（1.60 MiB）/ 322 文件 / 11 直接依赖；`node_modules` 92 包 / 28.3 MiB；启动 `startMs` 10、RSS 78.8→83.4→89.3MB、4 Provider / 217 动作。
-- 人工验收环境按 T11 提交（`3bc4a1e`）重新部署（`tmp/acceptance`，端口 4320，数据重置为新 schema），验证健康检查、4 工具、公开 `/openapi.json` 与鉴权通过；T11 直接在集成分支完成（无独立 worktree），提交 `3bc4a1e`，见 [T11 ticket](../.scratch/minimal-runtime/issues/11-schema-cleanup.md) Resolution；T01–T11 tickets 均 `Status: resolved`。
+- 人工验收环境按最新提交重新部署（`tmp/acceptance`，端口 4320，快照 `feature/minimal-runtime-v2@a8bfe5f3`，数据重置为当前 schema）：部署后实测 `sqlite_master` 恰为 5 张当前表、`connections` 列为 `service/id/revision/value/updated_at`、无迁移/历史表；健康检查、4 工具、公开 `/openapi.json`（23 路径、无连接选择器/迁移/runs）与鉴权通过。
+- **重部署重置修复**：部署时发现 `deploy` 未按文档清除旧数据目录，导致旧 schema 残留；已在 `scripts/acceptance-env.sh`（`a8bfe5f`）修复为部署时重置 `data/`，文档与行为一致。
+- T11 直接在集成分支完成（无独立 worktree），提交 `3bc4a1e`（+ 部署修复 `a8bfe5f`），见 [T11 ticket](../.scratch/minimal-runtime/issues/11-schema-cleanup.md) Resolution；T01–T11 tickets 均 `Status: resolved`。
 
 ### 10.3 边界
 
