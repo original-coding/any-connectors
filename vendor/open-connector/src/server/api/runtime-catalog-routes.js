@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { DEFAULT_ACTION_SEARCH_LIMIT, searchActions } from "../../core/action-search.js";
 import { optionalString } from "../../core/cast.js";
-import { readRuntimeGrant } from "./auth.js";
 import { catalogLocale } from "./catalog-locale.js";
 import { serializeRuntimeAction, serializeRuntimeActionService, serializeRuntimeProvider, serializeRuntimeProviderSetup, unknownActionFailure, unknownServiceFailure, writeRuntimeFailure, writeRuntimeSuccess, } from "./runtime-api.js";
 export function serializeActionSearchResult(result, action, authenticated) {
@@ -42,12 +41,10 @@ export function readSearchQuery(context, defaultLimit = DEFAULT_ACTION_SEARCH_LI
     };
 }
 /** Provider and action discovery, inspection and search routes under /v1. */
-export function createRuntimeCatalogRoutes({ catalog, connections, actionSearch, oauthClientConfigs, saasProject, }) {
+export function createRuntimeCatalogRoutes({ catalog, connections, actionSearch, oauthClientConfigs, }) {
     const app = new Hono();
     const serializeSearchResults = async (context, results) => {
-        const authenticated = new Set(await connections.listAuthenticatedServices([...new Set(results.map((result) => result.service))], {
-            scope: readRuntimeGrant(context)?.scope,
-        }));
+        const authenticated = new Set(await connections.listAuthenticatedServices([...new Set(results.map((result) => result.service))]));
         const items = [];
         for (const result of results) {
             const action = await catalog.getAction(result.id);
@@ -62,30 +59,9 @@ export function createRuntimeCatalogRoutes({ catalog, connections, actionSearch,
         const provider = catalog.getProviderDisplay(locale).providers.find((p) => p.service === service);
         if (!provider)
             return writeRuntimeFailure(context, unknownServiceFailure(service));
-        let oauth = provider.auth.some((auth) => auth.type === "oauth2")
+        const oauth = provider.auth.some((auth) => auth.type === "oauth2")
             ? await oauthClientConfigs.getSummary(service)
             : undefined;
-        const source = oauth ? await saasProject?.getSource(service) : undefined;
-        if (oauth && source?.mode === "saas") {
-            if (readRuntimeGrant(context)?.scope !== undefined) {
-                // SaaS-hosted OAuth cannot carry a scope, so a scoped tenant token cannot start it.
-                oauth = {
-                    ...oauth,
-                    configured: false,
-                    customClientAvailable: false,
-                };
-            }
-            else {
-                const { config } = await saasProject.resolveConfig(service, source.providerConfigId, source.managedProjectId, context.req.raw.signal);
-                oauth = {
-                    ...oauth,
-                    configured: true,
-                    customClientAvailable: false,
-                    expectedRedirectUri: config.callbackUrl,
-                    missingFields: [],
-                };
-            }
-        }
         return writeRuntimeSuccess(context, serializeRuntimeProviderSetup(provider, oauth, locale));
     });
     app.get("/providers", (context) => {

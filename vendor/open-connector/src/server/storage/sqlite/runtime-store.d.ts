@@ -6,7 +6,6 @@ import type { ISecretCodec } from "../../secrets/secret-codec-core.ts";
 import type { CompleteIdempotencyInput, IdempotencyClaimInput, IdempotencyClaimResult, IIdempotencyStore } from "../idempotency-store.ts";
 import type { MigrationSource } from "../migration-source.ts";
 import type { IOAuthClientStore, IOAuthCodeStore, IOAuthSigningKeyStore, IOAuthTokenStore, OAuthAccessTokenRecord, OAuthAuthorizationCodeRecord, OAuthClientRecord, OAuthSigningKeyRecord } from "../oauth-as-stores.ts";
-import type { RuntimeDatabase } from "../runtime-database.ts";
 import type { IRuntimePolicyStore, RuntimePolicyRecord } from "../runtime-policy-store.ts";
 import type { IRunLogStore, RunLog, RunLogListInput, RunLogPage, RunLogWriteResult } from "../runtime-store.ts";
 import type { IRuntimeTokenStore, RuntimeTokenRecord } from "../runtime-token-service.ts";
@@ -15,8 +14,6 @@ import { ConnectionRequestStore } from "../connection-request-store.ts";
 import { SqlConnectionStore } from "../connection-store.ts";
 import { CustomMcpStore } from "../custom-mcp-store.ts";
 import { SqlOAuthStateStore } from "../oauth-state-store.ts";
-import { SaasProjectStore } from "../saas-project-store.ts";
-import { SqlTriggerStore } from "../trigger-store.ts";
 interface SqliteRuntimeDatabaseOptions {
     logger?: RuntimeLogger;
     runLimit?: number;
@@ -26,23 +23,12 @@ interface SqliteRuntimeDatabaseOptions {
 /**
  * Shared SQLite connection for local runtime state.
  */
-export declare class SqliteRuntimeDatabase implements RuntimeDatabase {
+export declare class SqliteRuntimeDatabase {
     readonly customMcpStore: CustomMcpStore;
-    readonly saasProjectStore: SaasProjectStore;
     readonly connectionRequestStore: ConnectionRequestStore;
     readonly connectionStore: SqlConnectionStore;
-    readonly triggerStore: SqlTriggerStore;
     readonly oauthClientConfigStore: SqliteOAuthClientConfigStore;
     readonly oauthStateStore: SqlOAuthStateStore;
-    readonly runtimeTokenStore: SqliteRuntimeTokenStore;
-    readonly runtimePolicyStore: SqliteRuntimePolicyStore;
-    readonly runLogStore: SqliteRunLogStore;
-    readonly idempotencyStore: SqliteIdempotencyStore;
-    readonly marketplaceStore: SqliteMarketplaceStore;
-    readonly oauthClientStore: SqliteOAuthClientStore;
-    readonly oauthCodeStore: SqliteOAuthCodeStore;
-    readonly oauthTokenStore: SqliteOAuthTokenStore;
-    readonly oauthSigningKeyStore: SqliteOAuthSigningKeyStore;
     private readonly database;
     private readonly secretCodec;
     constructor(filename: string, options?: SqliteRuntimeDatabaseOptions);

@@ -22,8 +22,11 @@ export function createCatalogFromMetadata(providers, readAction, options) {
         const actions = provider.actions.map((action) => {
             return { ...action, execution: createActionExecutionStatus(provider, action, executableActions) };
         });
+        // The minimal runtime has no Trigger surface: provider catalogs may still
+        // carry trigger metadata on disk, but it is not exposed or evaluated.
+        const { triggers: _triggers, triggerPermissions: _triggerPermissions, ...providerMetadata } = provider;
         return {
-            ...provider,
+            ...providerMetadata,
             actions,
             scenario: resolveProviderScenario(provider),
             execution: {

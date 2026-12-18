@@ -92,10 +92,22 @@ export class HttpRequestError extends Error {
         this.status = status;
     }
 }
+/**
+ * The minimal runtime keeps one connection per provider: only the `default`
+ * connection exists. Named connections and connection IDs are rejected instead
+ * of silently selecting another account.
+ */
 export function readConnectionName(context, body) {
-    return (optionalString(body?.connectionName) ??
+    const requested = optionalString(body?.connectionName) ??
         optionalString(body?.alias) ??
         optionalString(context.req.header("x-oo-connector-alias")) ??
         optionalString(context.req.query("connectionName")) ??
-        optionalString(context.req.query("alias")));
+        optionalString(context.req.query("alias"));
+    if (requested !== undefined && requested !== "default") {
+        throw new HttpRequestError("unsupported_connection_name", "Only the default connection is supported.");
+    }
+    if (optionalString(context.req.header("x-oo-connector-app-id")) !== undefined) {
+        throw new HttpRequestError("unsupported_connection_name", "Only the default connection is supported.");
+    }
+    return requested;
 }

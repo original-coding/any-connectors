@@ -5,18 +5,14 @@ import { ActionPolicyService } from "../core/action-policy.js";
 import { ProviderLoader } from "../providers/provider-loader.js";
 import { executorModules } from "../providers/registry.generated.js";
 import { DEFAULT_OAUTH_CLOSE_DELAY_SECONDS, normalizeOAuthResultOrigins } from "./api/oauth-completion-page.js";
-import { createRuntimeJwtVerifier } from "./api/runtime-jwt.js";
 import { createConnectApp } from "./connect-app.js";
 import { getConnectorAssetDirectory } from "./connector-assets.js";
 import { registerCustomProviders } from "./custom-providers.js";
-import { cleanupStagedTransitFiles, createNodeTransitFileUpload } from "./files/node-transit-file-upload.js";
-import { TransitFileService } from "./files/transit-files.js";
 import { parseMcpOutputMode } from "./mcp-settings.js";
 import { releaseAfterResponse } from "./response-lifecycle.js";
 import { createSecretCodec } from "./secrets/secret-codec.js";
 import { createDirectoryMigrationSource } from "./storage/migration-source.js";
 import { createNodeRuntimeDatabase } from "./storage/node-runtime-database.js";
-import { DEFAULT_RUN_LIMIT } from "./storage/runtime-store.js";
 export { getConnectorAssetDirectory } from "./connector-assets.js";
 /** Create a headless runtime without opening a listener or installing process signal handlers. */
 export async function createConnectorRuntime(options) {
@@ -33,12 +29,8 @@ export async function createConnectorRuntime(options) {
         throw new Error("dataDir must not be empty.");
     const dataDir = resolve(options.dataDir);
     const mcpOutputMode = parseMcpOutputMode(options.mcpOutputMode);
-    const ttlSeconds = options.transitFiles?.ttlSeconds ?? 86400;
-    const maxBytes = options.transitFiles?.maxBytes ?? 100 * 1024 * 1024;
-    if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0)
-        throw new Error("transitFiles.ttlSeconds must be a positive number of seconds.");
-    if (!Number.isFinite(maxBytes) || maxBytes <= 0)
-        throw new Error("transitFiles.maxBytes must be a positive number.");
+    // The minimal runtime has one local bearer token shared by the console API and agent endpoints.
+    const localToken = options.runtimeToken?.trim() || options.adminToken?.trim();
     const oauthCloseDelaySeconds = options.oauthCloseDelaySeconds ?? DEFAULT_OAUTH_CLOSE_DELAY_SECONDS;
     if (!Number.isInteger(oauthCloseDelaySeconds) || oauthCloseDelaySeconds < 0)
         throw new Error("oauthCloseDelaySeconds must be a non-negative integer of seconds.");
@@ -59,7 +51,6 @@ export async function createConnectorRuntime(options) {
         customProviders,
     });
     const secretCodec = createSecretCodec(options.encryptionKey);
-    const verifyRuntimeJwt = await createRuntimeJwtVerifier(options.jwt ?? {});
     const lazySchemas = options.lazySchemas ?? true;
     if (lazySchemas && !assets.catalogIndexFile) {
         options.logger?.warn({ catalogDir: assets.catalogDir }, "catalog index is missing; reading every provider file at startup. Run npm run generate:catalog to write catalog/apps-index.json");
@@ -77,66 +68,32 @@ export async function createConnectorRuntime(options) {
         catalogIndex: lazySchemas && assets.catalogIndexFile !== undefined,
     }, "catalog loaded");
     await mkdir(dataDir, { recursive: true });
-    const common = {
-        migrations: createDirectoryMigrationSource(assets.migrationDirectory),
-        secretCodec,
-        logger: options.logger,
-        runLimit: options.runLimit ?? DEFAULT_RUN_LIMIT,
-    };
     const database = await createNodeRuntimeDatabase(options.postgres
-        ? { ...common, backend: "postgresql", ...options.postgres }
-        : { ...common, backend: "sqlite", path: join(dataDir, "connect.sqlite") });
-    let closeFiles = () => { };
+        ? { migrations: createDirectoryMigrationSource(assets.migrationDirectory), secretCodec, logger: options.logger, backend: "postgresql", ...options.postgres }
+        : { migrations: createDirectoryMigrationSource(assets.migrationDirectory), secretCodec, logger: options.logger, backend: "sqlite", path: join(dataDir, "connect.sqlite") });
     try {
-        let transitFiles;
-        if (options.transitFiles?.s3) {
-            const { createS3TransitClient, S3TransitFileService } = await import("./files/s3-transit-files.js");
-            const client = createS3TransitClient(options.transitFiles.s3);
-            closeFiles = () => client.destroy();
-            transitFiles = new S3TransitFileService({
-                client,
-                bucket: options.transitFiles.s3.bucket,
-                publicOrigin,
-                ttlSeconds,
-                maxBytes,
-            });
-        }
-        else {
-            transitFiles = new TransitFileService({ rootDir: join(dataDir, "files"), publicOrigin, ttlSeconds, maxBytes });
-        }
-        const tempDir = join(dataDir, "tmp/transit-files");
-        await transitFiles.cleanupExpired();
-        await cleanupStagedTransitFiles(tempDir, ttlSeconds * 1000);
-        const { app, runtimeAuthConfigured, saasCleanup, triggerMaintenance } = await createConnectApp({
+        const { app, runtimeAuthConfigured } = await createConnectApp({
             catalog,
             customProviderServices: customProviders.map((provider) => provider.definition.service),
             network: options.network,
             providerLoader: new ProviderLoader(modules),
             providerHttpDispatch: options.providerHttpDispatch,
             runtimeDatabase: database,
-            transitFiles,
-            uploadTransitFile: createNodeTransitFileUpload({ transitFiles, tempDir }),
             publicOrigin,
-            configuredOrigin: options.publicOriginConfigured === false ? undefined : publicOrigin,
             secretCodec,
-            adminToken: options.adminToken,
-            runtimeToken: options.runtimeToken,
-            authMode: options.authMode,
-            oauth: options.oauth,
-            trustProxyHeaders: options.trustProxyHeaders,
-            eventVerifyToken: options.eventVerifyToken,
+            adminToken: localToken,
+            runtimeToken: localToken,
             mcpOutputMode,
-            verifyRuntimeJwt,
             actionPolicy: new ActionPolicyService(options.actionPolicy),
             allowedCustomOAuth: options.allowedCustomOAuth,
+            oauthClientEnvironment: options.oauthClientEnvironment,
             logger: options.logger,
-            serveDocumentation: options.apiReference ?? false,
             oauthCloseDelaySeconds,
             oauthResultOrigins,
             customMcpOAuthClient: options.customMcpOAuthClient,
+            registerStaticRoutes: options.registerStaticRoutes,
+            compressApiResponses: options.compressApiResponses,
         });
-        saasCleanup.start();
-        triggerMaintenance.start();
         // Independent controllers prevent SDK abort listeners from pinning completed requests to a runtime-wide signal.
         const pending = new Set();
         const active = new Map();
@@ -198,13 +155,8 @@ export async function createConnectorRuntime(options) {
                             controller.abort(reason);
                             release();
                         }
-                        await Promise.allSettled([...pending, saasCleanup.close(), triggerMaintenance.close()]);
-                        try {
-                            await database.close();
-                        }
-                        finally {
-                            closeFiles();
-                        }
+                        await Promise.allSettled([...pending]);
+                        await database.close();
                     });
                 }
                 return closing;
@@ -212,12 +164,7 @@ export async function createConnectorRuntime(options) {
         };
     }
     catch (error) {
-        try {
-            await database.close();
-        }
-        finally {
-            closeFiles();
-        }
+        await database.close();
         throw error;
     }
 }

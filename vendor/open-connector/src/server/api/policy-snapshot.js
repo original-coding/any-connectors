@@ -1,15 +1,15 @@
 import { emptyPolicyRules } from "../../core/action-policy.js";
 import { measureExecutionPhase } from "../../core/execution-timing.js";
-import { readRuntimeGrant } from "./auth.js";
 /**
  * Creates a request-scoped cached ActionPolicySnapshot provider backed by a WeakMap.
+ * The minimal runtime keeps only the default-allow deployment policy and has no
+ * persisted runtime policy or token grants.
  */
-export function createPolicySnapshotProvider({ actionPolicy, runtimePolicyStore, logger, }) {
+export function createPolicySnapshotProvider({ actionPolicy, logger, }) {
     const policySnapshots = new WeakMap();
     async function loadPolicySnapshot(context) {
         try {
-            const record = await runtimePolicyStore.get();
-            return actionPolicy.createSnapshot(record?.rules ?? emptyPolicyRules(), readRuntimeGrant(context), record?.updatedAt);
+            return actionPolicy.createSnapshot(emptyPolicyRules(), undefined, undefined);
         }
         catch {
             logger?.error({

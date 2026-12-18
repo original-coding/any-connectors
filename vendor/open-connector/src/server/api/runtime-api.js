@@ -93,10 +93,9 @@ export function serializeRuntimeFailure(input) {
     };
     return { status: input.status, body };
 }
-/** Build the persistable HTTP response for a completed action execution. */
+/** Build the HTTP response for a completed action execution. The minimal runtime keeps no audit metadata. */
 export function serializeRuntimeActionResult(input) {
-    const { actionId, executionId, auditPersisted, result } = input;
-    const meta = { executionId, actionId, auditPersisted, remoteExecutionId: input.remoteExecutionId };
+    const { actionId, result } = input;
     if (result.ok) {
         return {
             status: 200,
@@ -104,7 +103,7 @@ export function serializeRuntimeActionResult(input) {
                 success: true,
                 message: "OK",
                 data: result.output ?? null,
-                meta,
+                meta: {},
             },
         };
     }
@@ -115,7 +114,7 @@ export function serializeRuntimeActionResult(input) {
         errorCode: result.error?.code ?? "provider_error",
         message: result.error?.message ?? "Action execution failed.",
         data: input.retryAfter ? { details: { retryAfter: input.retryAfter } } : (result.error?.details ?? null),
-        meta,
+        meta: { actionId },
     });
 }
 /** Validate an action response decoded from persistent storage. */

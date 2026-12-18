@@ -2,7 +2,7 @@ import type { RuntimeLogger } from "../../core/types.ts";
 import type { ISecretCodec } from "../secrets/secret-codec-core.ts";
 import type { MigrationSource } from "./migration-source.ts";
 import type { RuntimeDatabase } from "./runtime-database.ts";
-export interface NodeRuntimeDatabase extends RuntimeDatabase {
+export interface NodeRuntimeDatabase extends Pick<RuntimeDatabase, "customMcpStore" | "connectionRequestStore" | "connectionStore" | "oauthClientConfigStore" | "oauthStateStore"> {
     close(): void | Promise<void>;
     resetRuntimeData(): void | Promise<void>;
     rotateSecretCodec(nextSecretCodec: ISecretCodec): Promise<void>;

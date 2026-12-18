@@ -12,6 +12,7 @@ export type OpenApiDocument = {
         name: string;
         description: string;
     }>;
+    security?: Array<Record<string, string[]>>;
     paths: Record<string, unknown>;
     components: {
         securitySchemes: Record<string, {
@@ -32,8 +33,8 @@ export interface OpenApiDocumentOptions {
  * Build OpenAPI docs from the generated catalog.
  *
  * The action catalog remains the source of truth for provider-specific input
- * and output schemas. The default document stays compact and exposes one
- * generic run creation route. Pass `action` to embed one concrete action schema for
- * tool importers that need a small strongly typed OpenAPI document.
+ * and output schemas. The document exposes only the minimal runtime's paths.
+ * Pass `action` to embed one concrete action schema for tool importers that
+ * need a small strongly typed OpenAPI document.
  */
 export declare function createOpenApiDocument(options?: OpenApiDocumentOptions): OpenApiDocument;

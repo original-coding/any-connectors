@@ -7,29 +7,21 @@ import { CustomMcpStore } from "../custom-mcp-store.js";
 import { defaultMigrationSource } from "../migration-source.js";
 import { SqlOAuthStateStore } from "../oauth-state-store.js";
 import { listRunLogs, parseJson, readRunLogRow, readRuntimePolicyRow, readRuntimeTokenRow, decodeOAuthClientConfigs, readString, runtimeTokenColumns, } from "../runtime-sql.js";
-import { DEFAULT_RUN_LIMIT } from "../runtime-store.js";
-import { SaasProjectStore } from "../saas-project-store.js";
-import { SqlTriggerStore } from "../trigger-store.js";
 /**
  * Shared SQLite connection for local runtime state.
+ *
+ * The minimal runtime only instantiates the stores its composition uses
+ * (connections, OAuth client configs and state, connection requests and custom
+ * MCP). Migrations still create the full schema so existing data directories
+ * and tooling remain compatible; the other store classes stay exported for
+ * hosts that assemble them directly.
  */
 export class SqliteRuntimeDatabase {
     customMcpStore;
-    saasProjectStore;
     connectionRequestStore;
     connectionStore;
-    triggerStore;
     oauthClientConfigStore;
     oauthStateStore;
-    runtimeTokenStore;
-    runtimePolicyStore;
-    runLogStore;
-    idempotencyStore;
-    marketplaceStore;
-    oauthClientStore;
-    oauthCodeStore;
-    oauthTokenStore;
-    oauthSigningKeyStore;
     database;
     secretCodec;
     constructor(filename, options = {}) {
@@ -44,19 +36,8 @@ export class SqliteRuntimeDatabase {
         });
         this.connectionRequestStore = new ConnectionRequestStore(transaction, this.secretCodec);
         this.connectionStore = new SqlConnectionStore(transaction, this.secretCodec);
-        this.triggerStore = new SqlTriggerStore(transaction, this.secretCodec);
-        this.saasProjectStore = new SaasProjectStore(transaction, this.secretCodec);
         this.oauthClientConfigStore = new SqliteOAuthClientConfigStore(this.database, this.secretCodec);
         this.oauthStateStore = new SqlOAuthStateStore(transaction, this.secretCodec);
-        this.runtimeTokenStore = new SqliteRuntimeTokenStore(this.database);
-        this.runtimePolicyStore = new SqliteRuntimePolicyStore(this.database);
-        this.runLogStore = new SqliteRunLogStore(this.database, options.runLimit ?? DEFAULT_RUN_LIMIT);
-        this.idempotencyStore = new SqliteIdempotencyStore(this.database, this.secretCodec);
-        this.marketplaceStore = new SqliteMarketplaceStore(this.database);
-        this.oauthClientStore = new SqliteOAuthClientStore(this.database);
-        this.oauthCodeStore = new SqliteOAuthCodeStore(this.database);
-        this.oauthTokenStore = new SqliteOAuthTokenStore(this.database);
-        this.oauthSigningKeyStore = new SqliteOAuthSigningKeyStore(this.database);
     }
     close() {
         this.database.close();
@@ -109,7 +90,7 @@ export class SqliteRuntimeDatabase {
             })));
             const oauthStates = await readRotatedStateSecrets(this.database, this.secretCodec, nextSecretCodec);
             const idempotencyResponses = await readRotatedIdempotencySecrets(this.database, this.secretCodec, nextSecretCodec);
-            const marketplaceConfig = await this.marketplaceStore.getConfig();
+            const marketplaceConfig = this.marketplaceStore ? await this.marketplaceStore.getConfig() : undefined;
             const rotatedMarketplaceConfig = marketplaceConfig
                 ? {
                     ...marketplaceConfig,

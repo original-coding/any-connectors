@@ -18,7 +18,7 @@ function requestMatchesEtag(ifNoneMatch, etag) {
     return ifNoneMatch.split(",").some((candidate) => stripWeakPrefix(candidate.trim()) === target);
 }
 /** Console catalog, providers, actions and documentation routes. */
-export function createConsoleCatalogRoutes({ catalog, connections, actionSearch, publicOrigin, getPolicySnapshot, readConnectionName = defaultReadConnectionName, serializeSearchResults: injectedSerializeSearchResults, }) {
+export function createConsoleCatalogRoutes({ catalog, connections, actionSearch, publicOrigin, readConnectionName = defaultReadConnectionName, serializeSearchResults: injectedSerializeSearchResults, }) {
     const app = new Hono();
     const serializeSearchResults = injectedSerializeSearchResults ??
         (async (results) => {
@@ -68,11 +68,9 @@ export function createConsoleCatalogRoutes({ catalog, connections, actionSearch,
         if (!action)
             return notFound(context);
         try {
-            const policy = (await getPolicySnapshot(context)).evaluate(action);
             return context.text(renderActionMarkdown(action, {
                 transport: { kind: "http", origin: publicOrigin },
                 connection: await connections.getConnectionSummary(action.service, readConnectionName(context)),
-                policy,
             }), 200, {
                 "content-type": "text/markdown; charset=utf-8",
             });

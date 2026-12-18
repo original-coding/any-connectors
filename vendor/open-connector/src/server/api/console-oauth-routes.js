@@ -3,8 +3,7 @@ import { ConnectionError } from "../../connection-error.js";
 import { optionalBoolean, optionalRecord, optionalString, requiredRawString, requiredString, requiredStringArray, } from "../../core/cast.js";
 import { OAuthClientConfigError } from "../../oauth/oauth-client-config-service.js";
 import { OAuthCallbackError, OAuthFlowError } from "../../oauth/oauth-flow-service.js";
-import { scopeOwner } from "../storage/connection-request-store.js";
-import { HttpRequestError, jsonError, readConnectionName as defaultReadConnectionName, readJsonBody, } from "./http-utils.js";
+import { HttpRequestError, jsonError, readConnectionName, readJsonBody, } from "./http-utils.js";
 import { oauthProviderErrorCode, renderOAuthCompletionPage, renderOAuthRefusedPage } from "./oauth-completion-page.js";
 function readOAuthClientConfigInput(body) {
     const keys = ["clientId", "clientSecret", "requestedScopes", "redirectUri", "extra", "secretExtra"];
@@ -31,8 +30,11 @@ function readOptionalStringArray(body, fieldName) {
         return undefined;
     return requiredStringArray(body[fieldName], fieldName, (message) => new HttpRequestError("invalid_input", `${message}.`));
 }
+function defaultConnections(connections) {
+    return connections.filter((connection) => connection.connectionName === "default");
+}
 /** Console connection management and OAuth client configuration / authorization routes. */
-export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientConfigs, saasProject, logger, oauthCloseDelaySeconds, oauthResultOrigins = [], readConnectionName = defaultReadConnectionName, }) {
+export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientConfigs, logger, oauthCloseDelaySeconds, oauthResultOrigins = [], }) {
     const app = new Hono();
     const writeConnectionResult = async (context, operation, logContext) => {
         try {
@@ -75,7 +77,7 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
             throw error;
         }
     };
-    app.get("/api/connections", async (context) => context.json(await connections.listConnections()));
+    app.get("/api/connections", async (context) => context.json(defaultConnections(await connections.listConnections())));
     app.put("/api/connections/:service", async (context) => {
         const service = context.req.param("service");
         const body = await readJsonBody(context);
@@ -101,14 +103,11 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
             logger?.info(logContext, "connection started");
             return writeConnectionResult(context, connections.connectWithoutAuth(service, { connectionName }), logContext);
         }
-        // The console is the operator view: replacing a connection keeps the scope it was stored with.
-        const scope = await connections.getStoredScope(service, connectionName);
         if (authType === "api_key") {
             logger?.info(logContext, "connection started");
             return writeConnectionResult(context, connections.connectWithApiKey(service, {
                 values,
                 connectionName,
-                scope,
                 signal: context.req.raw.signal,
             }), logContext);
         }
@@ -117,7 +116,6 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
             return writeConnectionResult(context, connections.connectWithCustomCredential(service, {
                 values,
                 connectionName,
-                scope,
                 signal: context.req.raw.signal,
             }), logContext);
         }
@@ -142,11 +140,9 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
     });
     app.get("/api/oauth/configs", async (context) => {
         const configs = await oauthClientConfigs.listConfigs();
-        const sources = await saasProject?.listSources();
         return context.json(configs.map((config) => ({
             ...config,
-            oauthSource: sources?.get(config.service) ?? { mode: "local" },
-            customClientAvailable: sources?.has(config.service) ? false : config.customClientAvailable,
+            oauthSource: { mode: "local" },
         })));
     });
     app.put("/api/oauth/configs/:service", async (context) => {
@@ -166,39 +162,6 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
         const service = context.req.param("service");
         return writeOAuthResult(context, oauthClientConfigs.deleteConfig(service));
     });
-    app.post("/api/oauth/connection-requests", async (context) => {
-        try {
-            const { consoleOAuthConnectionInput } = await import("./connection-input.js");
-            const parsed = consoleOAuthConnectionInput.safeParse(await readJsonBody(context));
-            if (!parsed.success)
-                return jsonError(context, 400, "invalid_input", "Invalid OAuth connection request.");
-            const { appId, ...input } = parsed.data;
-            const target = appId ? await connections.getStoredConnection(appId) : undefined;
-            if (target && (target.service !== input.service || target.connectionName !== input.connectionName))
-                return jsonError(context, 400, "invalid_input", "The selected connection no longer matches.");
-            // Replacing a connection keeps its scope, and a scoped request is owned by its scope so that deleting the
-            // scope cancels it.
-            const scope = target
-                ? target.source === "saas"
-                    ? undefined
-                    : target.scope
-                : await connections.getStoredScope(input.service, input.connectionName);
-            return context.json(await oauthFlow.startConnectionRequest({
-                ...input,
-                target,
-                scope,
-                owner: scope === undefined ? "local-admin" : scopeOwner(scope),
-                signal: context.req.raw.signal,
-            }));
-        }
-        catch (error) {
-            if (error instanceof OAuthClientConfigError ||
-                error instanceof OAuthFlowError ||
-                error instanceof ConnectionError)
-                return jsonError(context, error.code === "unknown_service" || error.code === "app_not_found" ? 404 : 400, error.code, error.message);
-            throw error;
-        }
-    });
     app.post("/api/oauth/authorizations", async (context) => {
         const body = await readJsonBody(context);
         const requestedService = optionalString(body.service);
@@ -214,7 +177,6 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
             const authorization = await oauthFlow.startAuthorization({
                 service,
                 connectionName,
-                scope: await connections.getStoredScope(service, connectionName),
                 clientConfig: readOAuthClientConfigInput(body),
                 authorizationOptionIds: readOptionalStringArray(body, "authorizationOptionIds"),
             });
