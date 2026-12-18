@@ -18,7 +18,7 @@ T11 之后对仓库做深度复核，发现以下问题并修复：
 - 新增 OAuth 回调集成测试（假 provider `oauth.exchangeCode`）覆盖：配置→授权→回调保存连接→动作执行→state 重放/非法/缺失/换取失败/拒绝回调→删除连接→SQLite 加密与日志/响应不泄露凭据；`oauth_states` 消费后清空。
 - `core/action-policy.js` 仅保留默认放行边界（`evaluate`/`evaluateConnection` 始终允许），删除 trigger/proxy/scope/token 规则与 `core/scope.d.ts`；调用方保持兼容；相关测试通过。
 - 文档计数/文件分类/注释/标题一致；新增 T12 记录；`UPSTREAM.md` 修改记录与清理结论更新。
-- 全量验证：`npm test`（59 项）、`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`、`node scripts/check-docs.mjs`、`node scripts/acceptance.mjs`、`node scripts/ui-check.mjs`（19 组）、`npm run verify`、`node scripts/baseline.mjs`（fixture 未变）、`node scripts/measure-runtime.mjs`；人工验收环境按最终提交重新部署并验证。
+- 全量验证：`npm test`（59 项）、`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`、`node scripts/check-docs.mjs`、`node scripts/acceptance.mjs`、`node scripts/ui-check.mjs`（19 组）、`npm run verify`、`node scripts/baseline.mjs`（fixture 未变）、`node scripts/measure-runtime.mjs`；人工验收环境按最终提交重新部署并验证（快照 `feature/minimal-runtime-v2@03228a4b`，5 表 schema/4 工具/23 路径/鉴权实测通过）。
 
 ## Resolution
 
@@ -30,5 +30,5 @@ T11 之后对仓库做深度复核，发现以下问题并修复：
 - **OAuth 回调覆盖**：新增 `test/oauth-callback.test.js`（假 provider `oauth.exchangeCode`，不访问真实授权服务器），覆盖配置→授权→公开 `/oauth/callback` 换取并保存唯一连接→真实动作执行→state 重放/缺失/未知/换取失败/拒绝回调→删除连接；断言 SQLite 原文与日志/响应均不含 token/secret、`oauth_states` 消费后清空、连接摘要无命名连接字段。
 - **策略残留裁剪**：`core/action-policy.js` 252 行上游策略/触发器/代理/scope/token 规则收敛为默认放行的内部执行边界（`evaluate`/`evaluateConnection` 始终允许），删除 `core/scope.d.ts`，`policy-snapshot` 不再构造规则，移除 `actionPolicy` 运行时配置项；MCP/执行/鉴权行为不变，无策略路由/字段/规则。
 - **文档/注释**：修正文件分类重复计数、测试计数（59 项）、`connect-app.d.ts`、`mcp-client.test.js`、checklist 第 6 节标题、T01–T12 范围与最终数字；UPSTREAM 增加 T12 修改记录与清理结论。
-- **验证**：`npm test` 59/59；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 59/59；`check-docs` 30；`acceptance`；`ui-check` 19 组；`npm run verify`；`baseline.mjs`（fixture 未变）；`measure-runtime.mjs`（vendor 1,664,148 bytes / 321 文件 / 11 依赖、`node_modules` 92 包 / 28.3 MiB、启动 10ms / RSS 77.9→83.0→88.7MB）；`provider-list.test.js` 6/6（KEEP 校验和不变、裁剪幂等）。人工验收环境按最终提交重新部署并验证。
+- **验证**：`npm test` 59/59；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 59/59；`check-docs` 30；`acceptance`；`ui-check` 19 组；`npm run verify`；`baseline.mjs`（fixture 未变）；`measure-runtime.mjs`（vendor 1,664,148 bytes / 321 文件 / 11 依赖、`node_modules` 92 包 / 28.3 MiB、启动 10ms / RSS 77.9→83.0→88.7MB）；`provider-list.test.js` 6/6（KEEP 校验和不变、裁剪幂等）。人工验收环境按最终提交重新部署并验证（快照 `feature/minimal-runtime-v2@03228a4b`，5 表 schema/4 工具/23 路径/鉴权实测通过）。
 - **边界**：OAuth 回调自动化使用假 `exchangeCode` 钩子；真实 GitHub OAuth、真实企业微信、真实禅道 21.7.9、真实外部 MCP 仍为人工验证项；旧数据目录/备份不兼容当前 schema。
