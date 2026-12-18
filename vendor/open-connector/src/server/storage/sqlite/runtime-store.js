@@ -90,13 +90,6 @@ export class SqliteRuntimeDatabase {
             })));
             const oauthStates = await readRotatedStateSecrets(this.database, this.secretCodec, nextSecretCodec);
             const idempotencyResponses = await readRotatedIdempotencySecrets(this.database, this.secretCodec, nextSecretCodec);
-            const marketplaceConfig = this.marketplaceStore ? await this.marketplaceStore.getConfig() : undefined;
-            const rotatedMarketplaceConfig = marketplaceConfig
-                ? {
-                    ...marketplaceConfig,
-                    apiKeyEncrypted: await nextSecretCodec.encode(await this.secretCodec.decode(marketplaceConfig.apiKeyEncrypted)),
-                }
-                : undefined;
             if (projectValue)
                 this.database.prepare("update managed_project set value = ? where id = 1").run(projectValue);
             for (const candidate of candidates)
@@ -119,11 +112,6 @@ export class SqliteRuntimeDatabase {
                     .prepare("update connection_requests set value = ? where id = ? and value is not null")
                     .run(request.value, request.id);
             writeRotatedIdempotencySecrets(this.database, idempotencyResponses);
-            if (rotatedMarketplaceConfig) {
-                this.database
-                    .prepare("update marketplace_config set value = ? where id = 1")
-                    .run(JSON.stringify(rotatedMarketplaceConfig));
-            }
             this.database.exec("commit");
         }
         catch (error) {
@@ -157,40 +145,6 @@ export class SqliteRuntimeDatabase {
     initialize(migrations, logger) {
         this.database.exec("pragma journal_mode = wal;");
         runSqliteMigrations(this.database, migrations, logger);
-    }
-}
-export class SqliteMarketplaceStore {
-    database;
-    constructor(database) {
-        this.database = database;
-    }
-    async getConfig() {
-        const row = this.database.prepare("select value from marketplace_config where id = 1").get();
-        return row ? parseJson(readString(row, "value")) : undefined;
-    }
-    async setConfig(config) {
-        this.database
-            .prepare("insert into marketplace_config (id, value) values (1, ?) on conflict(id) do update set value = excluded.value")
-            .run(JSON.stringify(config));
-    }
-    async deleteConfig() {
-        this.database.prepare("delete from marketplace_config where id = 1").run();
-    }
-    async listProviderPreferences() {
-        return this.database
-            .prepare("select service, enabled, created_at, updated_at from provider_preferences order by service")
-            .all()
-            .map((row) => ({
-            service: readString(row, "service"),
-            enabled: row.enabled === 1,
-            createdAt: readString(row, "created_at"),
-            updatedAt: readString(row, "updated_at"),
-        }));
-    }
-    async setProviderPreference(preference) {
-        this.database
-            .prepare("insert into provider_preferences (service, enabled, created_at, updated_at) values (?, ?, ?, ?) on conflict(service) do update set enabled = excluded.enabled, updated_at = excluded.updated_at")
-            .run(preference.service, preference.enabled ? 1 : 0, preference.createdAt, preference.updatedAt);
     }
 }
 export class SqliteOAuthClientConfigStore {

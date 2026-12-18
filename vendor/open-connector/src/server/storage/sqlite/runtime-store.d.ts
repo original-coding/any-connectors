@@ -1,6 +1,5 @@
 import type { TokenPolicy } from "../../../core/action-policy.ts";
 import type { RuntimeLogger } from "../../../core/types.ts";
-import type { IMarketplaceStore, ProviderPreference, StoredMarketplaceConfig } from "../../../marketplace/marketplace-service.ts";
 import type { IOAuthClientConfigStore, OAuthClientConfig } from "../../../oauth/oauth-client-config-service.ts";
 import type { ISecretCodec } from "../../secrets/secret-codec-core.ts";
 import type { CompleteIdempotencyInput, IdempotencyClaimInput, IdempotencyClaimResult, IIdempotencyStore } from "../idempotency-store.ts";
@@ -36,15 +35,6 @@ export declare class SqliteRuntimeDatabase {
     rotateSecretCodec(nextSecretCodec: ISecretCodec): Promise<void>;
     resetRuntimeData(): void;
     private initialize;
-}
-export declare class SqliteMarketplaceStore implements IMarketplaceStore {
-    private readonly database;
-    constructor(database: DatabaseSync);
-    getConfig(): Promise<StoredMarketplaceConfig | undefined>;
-    setConfig(config: StoredMarketplaceConfig): Promise<void>;
-    deleteConfig(): Promise<void>;
-    listProviderPreferences(): Promise<ProviderPreference[]>;
-    setProviderPreference(preference: ProviderPreference): Promise<void>;
 }
 export declare class SqliteOAuthClientConfigStore implements IOAuthClientConfigStore {
     private readonly database;

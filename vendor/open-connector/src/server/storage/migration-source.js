@@ -2,15 +2,15 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 /**
- * Directory layout: <directory>/*.sql = sqlite, <directory>/postgresql/*.sql = postgresql.
+ * Directory layout: <directory>/*.sql = SQLite migrations (the minimal runtime's only database backend).
  * Construction performs no filesystem access; errors (ENOENT etc.) surface from readMigrations().
  * Accepts a directory path string only (no URL): a file: URL base without a trailing slash silently resolves against the
  * parent directory; not accepting URLs removes the trap by construction.
  */
 export function createDirectoryMigrationSource(directory) {
     return {
-        readMigrations(dialect) {
-            const dir = dialect === "sqlite" ? directory : join(directory, "postgresql");
+        readMigrations() {
+            const dir = directory;
             return readdirSync(dir, { withFileTypes: true })
                 .filter((entry) => entry.isFile() && /^\d+_.*\.sql$/.test(entry.name))
                 .map((entry) => entry.name)

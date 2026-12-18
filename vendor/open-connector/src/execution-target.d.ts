@@ -2,7 +2,6 @@ import type { ConnectionService, ConnectionSummary, ManagedConnectionSummary } f
 import type { SaasConnectionReference } from "./connection-store.ts";
 import type { ActionPolicySnapshot } from "./core/action-policy.ts";
 import type { ExecutionContext } from "./core/types.ts";
-import type { MarketplaceService } from "./marketplace/marketplace-service.ts";
 export type ExecutionTarget = {
     kind: "local";
     summary?: ConnectionSummary;
@@ -11,9 +10,6 @@ export type ExecutionTarget = {
     kind: "saas";
     summary: ManagedConnectionSummary;
     reference: SaasConnectionReference;
-} | {
-    kind: "marketplace";
-    summary: ConnectionSummary;
 };
 interface ResolveExecutionTargetInput {
     connections: Pick<ConnectionService, "getConnectionSummary" | "resolveConnection">;
@@ -22,7 +18,6 @@ interface ResolveExecutionTargetInput {
     connectionId?: string;
     operation: "action" | "proxy" | "trigger";
     actionId?: string;
-    marketplace?: MarketplaceService;
     policy?: ActionPolicySnapshot;
     signal?: AbortSignal;
 }
@@ -34,8 +29,6 @@ export declare function resolveExecutionTarget(input: ResolveExecutionTargetInpu
 }>>;
 export declare function resolveExecutionTarget(input: ResolveExecutionTargetInput & {
     operation: "proxy";
-}): Promise<Exclude<ExecutionTarget, {
-    kind: "marketplace";
-}>>;
+}): Promise<ExecutionTarget>;
 export declare function resolveExecutionTarget(input: ResolveExecutionTargetInput): Promise<ExecutionTarget>;
 export {};

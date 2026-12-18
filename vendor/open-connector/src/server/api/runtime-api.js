@@ -261,12 +261,6 @@ export function serializeRuntimeProviderSetup(provider, oauth, locale = "en") {
             : undefined,
     };
 }
-export function serializeRuntimeTriggerPermissions(provider) {
-    return (provider.triggerPermissions ?? []).map((permission) => ({
-        ...permission,
-        requiredScopes: permission.providerPermissions,
-    }));
-}
 export function executionFailureStatus(kind) {
     const statuses = {
         invalid_input: 400,
@@ -284,15 +278,4 @@ export function executionFailureStatus(kind) {
         timeout: 504,
     };
     return statuses[kind];
-}
-export function serializeProxyFailure(failure) {
-    return {
-        status: failure.kind
-            ? executionFailureStatus(failure.kind)
-            : mapExecutionErrorStatus(failure.errorCode, failure.data, "proxy"),
-        errorCode: failure.errorCode,
-        message: failure.message,
-        data: failure.data,
-        meta: failure.meta,
-    };
 }

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // 原生 OpenConnector 1.12.1 基线捕获脚本（T01）。
 //
-// 从完整 1.12.1 tarball 解出原生包（不使用被 prune 的 node_modules 副本），用真实 MCP 客户端
-// 与 HTTP 调用记录脱敏基线，输出：
+// 从完整 1.12.1 tarball 解出原生包（不使用被 prune 的 node_modules 副本），按上游 package.json
+// 在解出目录内安装/复用隔离依赖，再用真实 MCP 客户端与 HTTP 调用记录脱敏基线，输出：
 //   - test/fixtures/native-baseline-1.12.1.json（稳定、可断言的 fixture）
 //   - tmp/baseline/samples.json（完整脱敏样例）
 // 临时数据目录与假服务在结束时清理；任何捕获/校验失败都会以非 0 退出码结束。
@@ -15,7 +15,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { constants as fsConstants, existsSync, readFileSync } from "node:fs";
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { registerHooks } from "node:module";
 import { networkInterfaces, tmpdir } from "node:os";
@@ -35,6 +35,8 @@ const TARGET_PROVIDER_SET = [...BUILTIN_PROVIDERS, "zentao"];
 const FIXTURE_PATH = join(REPO_ROOT, "test/fixtures/native-baseline-1.12.1.json");
 const BASELINE_DIR = join(REPO_ROOT, "tmp/baseline");
 const NATIVE_DIR = join(BASELINE_DIR, "native");
+const NATIVE_MODULES_STASH = join(BASELINE_DIR, ".native-node_modules-reuse");
+const DEFAULT_NPM_CACHE = join(REPO_ROOT, "tmp/npm-cache");
 const SAMPLES_PATH = join(BASELINE_DIR, "samples.json");
 const PUBLIC_ORIGIN = "http://127.0.0.1:4599";
 const MCP_CLIENT_INFO = { name: "baseline-client", version: "1.0.0" };
@@ -71,10 +73,13 @@ function usage() {
   --package=<dir>   已解压的原生包目录（跳过解压；仍需 tarball 以记录 SHA-256，或同时传 --tarball）
   --help, -h        显示本帮助
 
+首次运行（或依赖缺失时）会在解出目录内执行 npm install（仅安装上游生产依赖，首次需网络）；
+后续运行复用已安装的 node_modules。npm cache 默认使用仓库 tmp/npm-cache，可用 npm_config_cache 覆盖。
+
 运行后在仓库根输出：
   test/fixtures/native-baseline-1.12.1.json   稳定基线 fixture（T03/T04 测试锚点）
   tmp/baseline/samples.json                   完整脱敏调用样例
-  tmp/baseline/native/package/                解压后的原生 1.12.1 包`);
+  tmp/baseline/native/package/                解压后的原生 1.12.1 包与隔离依赖`);
 }
 
 function parseArgs(argv) {
@@ -151,6 +156,14 @@ async function prepareNativePackage(tarballPath, packageOverride) {
       throw new Error(`--package 不是有效的原生包目录（缺少 package.json）：${packageDir}`);
     }
   } else {
+    // 每次从 tarball 干净解包；已安装的隔离依赖暂存后放回，避免重复联网安装。
+    const modulesPath = join(NATIVE_DIR, "package", "node_modules");
+    const hadModules = await exists(modulesPath);
+    if (hadModules) {
+      await rm(NATIVE_MODULES_STASH, { recursive: true, force: true });
+      await mkdir(dirname(NATIVE_MODULES_STASH), { recursive: true });
+      await rename(modulesPath, NATIVE_MODULES_STASH);
+    }
     await rm(NATIVE_DIR, { recursive: true, force: true });
     await mkdir(NATIVE_DIR, { recursive: true });
     const extracted = spawnSync("tar", ["-xzf", tarballPath, "-C", NATIVE_DIR], { encoding: "utf8" });
@@ -161,6 +174,9 @@ async function prepareNativePackage(tarballPath, packageOverride) {
       throw new Error(`解压原生包失败（tar exit ${extracted.status}）：${(extracted.stderr || "").trim()}`);
     }
     packageDir = join(NATIVE_DIR, "package");
+    if (hadModules && !(await exists(join(packageDir, "node_modules")))) {
+      await rename(NATIVE_MODULES_STASH, join(packageDir, "node_modules"));
+    }
   }
   const packageJson = JSON.parse(await readFile(join(packageDir, "package.json"), "utf8"));
   if (packageJson.name !== EXPECTED_PACKAGE || packageJson.version !== EXPECTED_VERSION) {
@@ -171,7 +187,68 @@ async function prepareNativePackage(tarballPath, packageOverride) {
       throw new Error(`原生包缺少必需文件/目录：${required}`);
     }
   }
+  await ensureNativeDependencies(packageDir, packageJson);
   return packageDir;
+}
+
+// 原生 1.12.1 模块（oauth/saas/文件等）依赖完整上游生产依赖；仓库裁剪后的根 node_modules 不包含这些包，
+// 因此必须在解出的原生包目录内保留一份隔离依赖。首次缺失时联网安装，之后复用。
+async function ensureNativeDependencies(packageDir, packageJson) {
+  const modulesDir = join(packageDir, "node_modules");
+  if (await nativeDependenciesReady(packageDir, packageJson)) return;
+  const cacheDir = process.env.npm_config_cache || DEFAULT_NPM_CACHE;
+  await mkdir(cacheDir, { recursive: true });
+  const npmBin = resolveNpmCommand();
+  const args = ["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"];
+  console.log(`[baseline] 原生包缺少完整上游依赖，正在 ${relative(REPO_ROOT, packageDir) || packageDir} 安装（首次需网络访问 npm registry；cache=${cacheDir}）…`);
+  const env = { ...process.env, npm_config_cache: cacheDir, npm_config_update_notifier: "false" };
+  const nodeBinDir = dirname(process.execPath);
+  env.PATH = env.PATH ? `${nodeBinDir}:${env.PATH}` : nodeBinDir;
+  const installed = spawnSync(npmBin, args, { cwd: packageDir, env, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+  if (installed.error) {
+    throw new Error(
+      `无法执行 npm 安装原生包依赖（${npmBin}）：${installed.error.message}。` +
+      `请在 ${packageDir} 手动执行 npm install --omit=dev --ignore-scripts；或确认 Node 24 的 npm 在 PATH 中。`,
+    );
+  }
+  if (installed.status !== 0) {
+    const tail = `${installed.stderr || ""}\n${installed.stdout || ""}`.trim().split(/\r?\n/).slice(-12).join("\n");
+    throw new Error(
+      `原生包依赖安装失败（npm exit ${installed.status}，目录 ${packageDir}；cache=${cacheDir}）。` +
+      `首次运行需要网络访问 npm registry；请检查网络/代理后重试，或在可联网环境先手动执行 ` +
+      `npm install --omit=dev --ignore-scripts --no-audit --no-fund。\n${tail}`,
+    );
+  }
+  if (!(await nativeDependenciesReady(packageDir, packageJson))) {
+    throw new Error(`原生包依赖安装后仍不完整（${packageDir}）；请删除 ${modulesDir} 后重试，或手动执行 npm install --omit=dev --ignore-scripts。`);
+  }
+}
+
+async function nativeDependenciesReady(packageDir, packageJson) {
+  const modulesDir = join(packageDir, "node_modules");
+  if (!(await exists(modulesDir))) return false;
+  for (const name of Object.keys(packageJson.dependencies ?? {})) {
+    if (!(await exists(join(modulesDir, name, "package.json")))) return false;
+  }
+  // 若存在 npm 隐藏锁文件（node_modules/.package-lock.json），核对其中记录的每个包仍在位，避免半途中断的安装被复用。
+  try {
+    const hiddenLock = JSON.parse(await readFile(join(modulesDir, ".package-lock.json"), "utf8"));
+    const entries = Object.keys(hiddenLock.packages ?? {}).filter((key) => key.startsWith("node_modules/"));
+    if (entries.length === 0) return false;
+    for (const key of entries) {
+      if (!(await exists(join(packageDir, key, "package.json")))) return false;
+    }
+  } catch {
+    // 没有隐藏锁文件时，直接依赖齐全即视为可用（下次安装会补齐传递依赖）。
+  }
+  return true;
+}
+
+function resolveNpmCommand() {
+  // 优先使用与当前 Node 同目录的 npm（保证 Node 24 与 npm 版本匹配）；否则交给 PATH。
+  const besideNode = join(dirname(process.execPath), "npm");
+  if (existsSync(besideNode)) return besideNode;
+  return "npm";
 }
 
 function findFakeHost() {

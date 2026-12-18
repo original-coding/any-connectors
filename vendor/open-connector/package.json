@@ -29,7 +29,6 @@
     "mdast-util-to-markdown": "^2.2.0",
     "micromark-extension-gfm": "^3.0.0",
     "minisearch": "^7.2.0",
-    "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "engines": {

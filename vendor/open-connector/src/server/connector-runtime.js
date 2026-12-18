@@ -66,9 +66,8 @@ export async function createConnectorRuntime(options) {
         catalogIndex: lazySchemas && assets.catalogIndexFile !== undefined,
     }, "catalog loaded");
     await mkdir(dataDir, { recursive: true });
-    const database = await createNodeRuntimeDatabase(options.postgres
-        ? { migrations: createDirectoryMigrationSource(assets.migrationDirectory), secretCodec, logger: options.logger, backend: "postgresql", ...options.postgres }
-        : { migrations: createDirectoryMigrationSource(assets.migrationDirectory), secretCodec, logger: options.logger, backend: "sqlite", path: join(dataDir, "connect.sqlite") });
+    // The minimal runtime is local and single-user: state lives in the SQLite database under dataDir.
+    const database = await createNodeRuntimeDatabase({ migrations: createDirectoryMigrationSource(assets.migrationDirectory), secretCodec, logger: options.logger, backend: "sqlite", path: join(dataDir, "connect.sqlite") });
     try {
         const { app, runtimeAuthConfigured } = await createConnectApp({
             catalog,

@@ -32,13 +32,6 @@ export async function resolveExecutionTarget(input) {
                     };
                 case "saas":
                     return { kind: "saas", summary: connection.summary, reference: connection.reference };
-                case "marketplace":
-                    if (input.operation === "proxy")
-                        throw new ExecutionError("proxy_not_supported", "Marketplace connections do not support proxy execution.", "unsupported");
-                    if (!input.actionId || !input.marketplace?.supportsAction(input.actionId)) {
-                        throw new ExecutionError("connection_not_found", "The selected Marketplace connection does not support this action.", "not_found");
-                    }
-                    return { kind: "marketplace", summary: connection.summary };
             }
         }
         catch (error) {

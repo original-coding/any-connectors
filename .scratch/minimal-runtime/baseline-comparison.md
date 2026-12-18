@@ -25,10 +25,12 @@
 
 ```bash
 export PATH=/home/lightning/work/any-connectors/.tools/node24/bin:$PATH
-node scripts/baseline.mjs
+export npm_config_cache=$PWD/tmp/npm-cache   # 可写 npm cache；未设置时脚本默认用仓库 tmp/npm-cache
+node scripts/baseline.mjs                    # 首次会联网安装原生包完整上游依赖；之后复用
 # worktree 中若找不到默认 tarball，可显式指定：
 # node scripts/baseline.mjs --tarball=/home/lightning/work/any-connectors/tmp/phase0/oomol-lab-open-connector-1.12.1.tgz
 # 或使用环境变量 BASELINE_NATIVE_TARBALL / BASELINE_PACKAGE_DIR；--help 查看全部选项。
+sha256sum test/fixtures/native-baseline-1.12.1.json   # 复跑后 fixture 应与仓库版本一致
 node --test tmp/baseline/baseline-contract.test.mjs   # 临时契约测试（被忽略的 tmp；write scope 不含 test/*.test.js）
 npm test
 node scripts/check-docs.mjs
@@ -36,10 +38,12 @@ node scripts/check-docs.mjs
 
 说明：
 
+- **原生依赖安装**：原生 1.12.1 包解出后需要其 `package.json` 声明的完整上游依赖（如 `@hono/node-server`、`@aws-sdk/client-s3`、`imapflow` 等），仓库裁剪后的根 `node_modules` 不包含这些包。脚本在 `tmp/baseline/native/package/` 内检测缺失依赖并执行 `npm install --omit=dev --ignore-scripts --no-audit --no-fund --prefer-offline`，只安装上游生产依赖；首次运行需要网络访问 npm registry，之后重新解包时会复用已安装的 `node_modules`（校验直接依赖与隐藏锁文件，不重复安装）。
+- **网络不可用时**：脚本以非 0 退出并给出清晰错误（含 npm 退出码、cache 目录与手动安装命令）；不会复用不完整依赖或伪造基线。可先联网运行一次，或在具备网络的环境安装后保留 `tmp/baseline/native/package/node_modules`；也可用 `--package=<dir>` 指向已装好依赖的原生包目录。
 - 脚本默认查找 `tmp/phase0/oomol-lab-open-connector-1.12.1.tgz`，并会向上级目录查找（worktree 因此可找到主工作区 tarball）；找不到时给出明确错误与 `--tarball` / `BASELINE_NATIVE_TARBALL` 用法。`--package=<dir>` 可复用已解压原生包（仍需 tarball 记录 SHA-256）。
 - 运行使用临时 Token、临时加密密钥与临时数据目录（`mkdtemp`），结束时关闭 runtime、假服务并删除数据目录；解压包、fixture、脱敏样例保留。
 - 脚本内置自检（版本、5 工具、OpenAPI 排序、setup/oauth/自定义 MCP 关键字段、秘密/UUID/时间戳/绝对路径/端口泄漏扫描），失败即非 0 退出。
-- 两次运行 fixture 与 `tmp/baseline/samples.json` 字节一致（无时间戳、随机 ID、端口、绝对路径）。
+- 两次运行 fixture 与 `tmp/baseline/samples.json` 字节一致（无时间戳、随机 ID、端口、绝对路径）；T08 清理与文档收口后在 Node v24.22.1 复跑：exit 0、58 条 OpenAPI 路径、5 个 MCP 工具、94 次调用，`test/fixtures/native-baseline-1.12.1.json` SHA-256 保持 `ac20e99e8e9ec3347b56d65edac464853d2bc4e4d41b29c64f4b57d216ce21e4` 未变。
 - 脱敏占位：`<public-origin>`、`<zentao-base-url>`、`<fake-mcp-endpoint>`、`<zentao-token>`、`<wrong-token>`、`<runtime-token>`、`<admin-token>`、`<oauth-client-id>`、`<oauth-client-secret>`、`<uuid>`、`<timestamp>`。
 - 假服务需要至少一个非回环 IPv4（OpenConnector 网络策略始终阻止回环/链路本地/云元数据）；可用 `BASELINE_FAKE_HOST` 指定。
 

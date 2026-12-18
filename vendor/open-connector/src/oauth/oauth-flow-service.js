@@ -15,12 +15,10 @@ export class OAuthFlowService {
     states;
     requests;
     stateMaxAgeMs;
-    saasOAuth;
     secretCodec;
     isCustomClientConfigAllowed;
     constructor(input) {
         this.clientConfigs = input.clientConfigs;
-        this.saasOAuth = input.saasOAuth;
         this.connections = input.connections;
         this.providerLoader = input.providerLoader;
         this.states = input.states;
@@ -30,7 +28,6 @@ export class OAuthFlowService {
         this.isCustomClientConfigAllowed = input.isCustomClientConfigAllowed ?? (() => false);
     }
     async startAuthorization(input) {
-        await this.saasOAuth?.assertLocalAuthorization(input.service);
         const { pending, authorizationUrl } = await this.prepareAuthorization(input);
         await this.states.deleteCreatedBefore(new Date(Date.now() - this.stateMaxAgeMs).toISOString());
         await this.states.set(pending);
@@ -38,12 +35,6 @@ export class OAuthFlowService {
     }
     async startConnectionRequest(input) {
         validateReturnUri(input.returnUri);
-        // A SaaS-hosted authorization cannot carry a scope, so a scoped request must stay local instead of silently losing it.
-        if (input.scope !== undefined)
-            await this.saasOAuth?.assertLocalAuthorization(input.service);
-        const remote = await this.saasOAuth?.start(input);
-        if (remote)
-            return remote;
         const requestedScopes = input.authorizationOptionIds;
         if (input.target && (input.target.source === "saas" || input.target.credential.authType !== "oauth2")) {
             throw new OAuthFlowError("unsupported_auth_type", "This connection does not use OAuth.");

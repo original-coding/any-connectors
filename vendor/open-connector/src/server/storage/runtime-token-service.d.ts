@@ -1,5 +1,4 @@
-import type { TokenPolicy } from "../../core/action-policy.ts";
-import type { RuntimeLogger } from "../../core/types.ts";
+/** Type contracts for the unmounted runtime-token store rows retained by the SQLite runtime store. */
 export interface RuntimeTokenRecord {
     id: string;
     name: string;
@@ -45,31 +44,7 @@ export interface IRuntimeTokenStore {
 }
 export interface RuntimeGrant extends TokenPolicy {
     tokenId: string;
-    /** Set for a scoped token created with `allowConnect`; see `CreateTokenOptions`. */
+    /** Set for a scoped token created with `allowConnect`. */
     allowConnect?: boolean;
 }
-interface CreateTokenOptions {
-    /** Fixed for the life of the token; rotate the token to change it. */
-    scope?: string;
-    /** Lets the token start connections and read them in its own scope without the administrator token. */
-    allowConnect?: boolean;
-}
-export declare class RuntimeTokenService {
-    private readonly store;
-    private readonly logger?;
-    constructor(store: IRuntimeTokenStore, logger?: RuntimeLogger);
-    createToken(name: string, policy?: TokenPolicy, options?: CreateTokenOptions): Promise<RuntimeTokenCreation>;
-    listTokens(): Promise<RuntimeTokenSummary[]>;
-    revokeToken(id: string): Promise<boolean>;
-    updateTokenPolicy(id: string, policy: TokenPolicy): Promise<RuntimeTokenSummary | undefined>;
-    resolveToken(token: string): Promise<RuntimeGrant | undefined>;
-    verifyToken(token: string): Promise<boolean>;
-    /**
-     * `last_used_at` is best-effort audit metadata, so a failed write is logged
-     * instead of turning an authenticated caller into a failed request.
-     */
-    private recordLastUsed;
-}
-export declare function hashRuntimeToken(token: string): string;
-export declare function summarizeRuntimeToken(record: RuntimeTokenRecord): RuntimeTokenSummary;
 export {};
