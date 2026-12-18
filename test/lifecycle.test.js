@@ -17,6 +17,15 @@ test("运行时 Token 轮换：旧 Token 失效，新 Token 生效", async () =>
     assert.equal(old.response.status, 401);
     const fresh = await ctx.json("/api/status", { token: rotated.data.token });
     assert.equal(fresh.response.status, 200);
+    // 轮换后旧 Token 对 Agent 入口同样立即失效，新 Token 由边缘与 runtime 共同接受。
+    for (const path of ["/v1/health", "/mcp/tools"]) {
+      const oldAgent = await ctx.json(path, { token: "test-runtime-token-0123456789" });
+      assert.equal(oldAgent.response.status, 401, `轮换后旧 Token 访问 ${path} 应 401`);
+      const freshAgent = await ctx.json(path, { token: rotated.data.token });
+      assert.equal(freshAgent.response.status, 200, `轮换后新 Token 访问 ${path} 应 200`);
+    }
+    const publicDoc = await ctx.request("/openapi.json", { token: "test-runtime-token-0123456789" });
+    assert.equal(publicDoc.status, 200);
     const again = await ctx.json("/api/agent/token", { token: rotated.data.token });
     assert.equal(again.data.token, rotated.data.token);
     // A restart with the original startup env token must not undo a rotation.
@@ -109,6 +118,12 @@ test("重置清空包、连接、设置与日志，并生成新 Token", async ()
     assert.equal(connectors.data.connectors.length, 0);
     const old = await ctx.json("/api/status", { token: oldToken });
     assert.equal(old.response.status, 401);
+    for (const path of ["/v1/health", "/mcp/tools"]) {
+      const oldAgent = await ctx.json(path, { token: oldToken });
+      assert.equal(oldAgent.response.status, 401, `重置后旧 Token 访问 ${path} 应 401`);
+      const freshAgent = await ctx.json(path, { token: reset.data.token });
+      assert.equal(freshAgent.response.status, 200, `重置后新 Token 访问 ${path} 应 200`);
+    }
     const logs = await ctx.json("/api/logs", { token: reset.data.token });
     assert.equal(JSON.stringify(logs.data.entries).includes("package_installed"), false);
     assert.equal(JSON.stringify(logs.data.entries).includes("connection_saved"), false);

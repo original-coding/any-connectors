@@ -21,5 +21,8 @@
     "@oomol-lab/open-connector": "file:vendor/open-connector",
     "fflate": "^0.8.3",
     "qrcode-svg": "^1.1.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.5.0"
   }
 }

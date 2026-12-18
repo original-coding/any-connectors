@@ -80,9 +80,31 @@ async function api(path, { method = "GET", body, formData, raw = false } = {}) {
   try { data = await response.json(); } catch { data = undefined; }
   if (!response.ok) {
     const message = data?.error?.message || data?.message || `请求失败 (${response.status})。`;
-    throw Object.assign(new Error(message), { code: data?.error?.code || data?.errorCode, status: response.status });
+    throw Object.assign(new Error(message), {
+      code: data?.error?.code || data?.errorCode,
+      status: response.status,
+      details: data?.data !== undefined ? data.data : data?.error?.details,
+    });
   }
   return data;
+}
+
+async function apiText(path) {
+  const response = await fetch(path, { headers: { Authorization: `Bearer ${state.token}` } });
+  if (response.status === 401) {
+    logout();
+    throw new Error("认证失败，请重新输入 Token。");
+  }
+  const text = await response.text();
+  if (!response.ok) {
+    let detail;
+    try { detail = JSON.parse(text); } catch { detail = undefined; }
+    throw Object.assign(new Error(detail?.error?.message || `请求失败 (${response.status})。`), {
+      code: detail?.error?.code,
+      status: response.status,
+    });
+  }
+  return text;
 }
 
 function openModal(html, { wide = false } = {}) {
@@ -607,18 +629,20 @@ async function openActionDebug(actionId) {
     resultBox.hidden = false;
     output.textContent = "执行中…";
     try {
-      const result = await api(`/api/actions/${encodeURIComponent(actionId)}/execute`, { method: "POST", body: { input } });
+      const result = await api(`/v1/actions/${encodeURIComponent(actionId)}`, { method: "POST", body: { input } });
       output.textContent = JSON.stringify(result, null, 2);
       toast("动作执行完成。", "ok");
     } catch (error) {
-      output.textContent = JSON.stringify({ error: { code: error.code, message: error.message } }, null, 2);
+      const failure = { error: { code: error.code, message: error.message, status: error.status } };
+      if (error.details !== undefined) failure.error.data = error.details;
+      output.textContent = JSON.stringify(failure, null, 2);
       toast(error.message, "error");
     }
   });
   $("#open-guide", modal).addEventListener("click", async () => {
     try {
-      const response = await api(`/v1/actions/${encodeURIComponent(actionId)}/guide`);
-      const m = openModal(`<h2>${esc(actionId)} 指南</h2><pre class="code-block">${esc(response.data?.guide || "")}</pre><div class="modal-actions"><button class="button" data-close>关闭</button></div>`, { wide: true });
+      const markdown = await apiText(`/api/actions/${encodeURIComponent(actionId)}/agent.md`);
+      const m = openModal(`<h2>${esc(actionId)} 指南</h2><pre class="code-block">${esc(markdown)}</pre><div class="modal-actions"><button class="button" data-close>关闭</button></div>`, { wide: true });
       $("[data-close]", m).addEventListener("click", closeModal);
     } catch (error) { toast(error.message, "error"); }
   });
@@ -751,7 +775,7 @@ async function renderAgent() {
         <dt>HTTP /v1</dt><dd><code>${esc(origin)}/v1</code></dd>
         <dt>OpenAPI</dt><dd><a href="/openapi.json" target="_blank" rel="noopener">${esc(origin)}/openapi.json</a></dd>
       </dl>
-      <p class="hint">MCP 固定暴露 4 个元工具：list_connectors、search_actions、get_action_guide、execute_action。HTTP /v1 提供等价能力。</p>
+      <p class="hint">MCP 固定暴露 4 个元工具：list_apps、search_actions、get_action_guide、execute_action。HTTP /v1 提供等价能力。</p>
     </div>
     <div class="panel">
       <h3>运行时 Token</h3>
