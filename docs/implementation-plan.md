@@ -69,7 +69,7 @@
 ### T4 访问链路切换
 
 - 最小运行时转发 runtime 原生访问链路：`/mcp`、`/mcp/tools`、`/v1/*`、`/openapi.json`、`/oauth/callback`；边缘做鉴权、回环与越界路径拒绝；`/api/*` 仅保留控制台所需适配。
-- 访问链路实现集中在 runtime 原生实现：`src/mcp.js`、`AGENT_TOOLS`、`src/agent-service.js` 等自写访问层退出实现，仓库只保留 runtime 原生这一套链路；最小运行时只包含鉴权、回环与转发。
+- 访问链路只保留 runtime 原生这一套实现（MCP、`/v1`、OpenAPI 与 runtime 控制面）；仓库不保留自写 MCP/Agent 访问层或自写动作执行/指南路由，最小运行时只包含鉴权、回环、越界拒绝、转发与控制台适配。
 - 控制台与文档引用统一到实际路由：动作指南走 `/api/actions/:actionId/agent.md`；Agent 接入页配置片段与 4 工具一致；`/openapi.json` 指向运行时文档。
 - 测试：真实 MCP 客户端端到端、`/v1` 等价、鉴权失败、越界路由、单连接断言；MCP 测试以原生基线为对照锚点。
 
@@ -114,9 +114,11 @@
 ### T8 验收、文档与交付
 
 - 全量自动化测试；真实 MCP 客户端端到端；与 T1 基线对照 diff；范围与边界核对；无头 UI 检查；Provider 包回归；体积/依赖记录。
-- 文档同步：`README.md`、`AGENTS.md`、`docs/functional-design.md`、`docs/technical-design.md`、`docs/implementation-plan.md`、`docs/runbook.md`、`docs/connector-packages.md`、`docs/acceptance-env.md`、`docs/reference/*`；保持目标导向风格。
+- 基线复现：`scripts/baseline.mjs` 在解出的原生包目录内安装/复用完整上游依赖（首次联网），fixture 保持可复现。
+- vendor 清理：按 T3 清理清单删除未引用目标外模块与可选 PostgreSQL 后端，保留 KEEP Provider、依赖的公共模块、SQLite 迁移/store 类与类型声明；更新 `vendor/open-connector/UPSTREAM.md` 与体积/依赖记录。
+- 文档同步：`README.md`、`AGENTS.md`、`docs/README.md`、`docs/functional-design.md`、`docs/technical-design.md`、`docs/implementation-plan.md`、`docs/runbook.md`、`docs/connector-packages.md`、`docs/acceptance-env.md`、`docs/reference/*`、`docs/core-chain-checklist.md`；保持目标导向风格。
 - 交付前收敛仓库：只保留当前目标实现、依赖、测试与文档；检查 `git diff`；独立复核（可用 code-review 技能）。
-- 验收记录：环境、命令、结果、证据与人工验证项；不写凭据与请求/响应正文。
+- 验收记录：新增 `docs/acceptance-record.md`（环境、命令、结果、证据、基线对照、范围核对、体积/依赖与人工验证项）；不写凭据与请求/响应正文；引用 `docs/core-chain-checklist.md`、`UPSTREAM.md`、UI 截图。
 - 环境纪律：不触碰人工验收环境，除非用户明确要求；自动验收使用隔离环境；真实外部环境不伪造。
 
 验收：满足 [functional-design.md](functional-design.md) 第 5 节验收标准；验收记录完整；独立复核通过；仓库只保留当前目标实现与文档。
@@ -126,7 +128,7 @@
 - 可并行：T5 的审计清单在 T2/T3 期间可先行；T6 在 T2 后可并行；T7 在 T4 后。
 - 建议写作用域：
   - T2/T3：`vendor/open-connector/`、运行时加载、`scripts/prune-runtime.mjs`、相关测试；
-  - T4：`src/app.js`、访问链路转发与鉴权、`src/mcp.js`/`src/agent-service.js` 退场、路由测试；
+  - T4：`src/app.js`、访问链路转发与鉴权、旧访问层移除、路由测试；
   - T5/T7：`public/`、`src/connector-service.js`、`src/wecom-scan-service.js`、UI 检查；
   - T6：`packages/`、`src/package-manager.js`、Provider 清单/安装 UI、`/api/packages*`、禅道包；
   - 文档/验收：`docs/`、`test/`、验收脚本。

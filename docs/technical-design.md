@@ -1,12 +1,12 @@
 # 技术设计
 
-> 目标架构与实现方式。产品行为见 [functional-design.md](functional-design.md)，实施路线见 [implementation-plan.md](implementation-plan.md)，上游事实见 [reference/openconnector.md](reference/openconnector.md)。
+> 目标架构与实现方式。产品行为见 [functional-design.md](functional-design.md)，实施路线见 [implementation-plan.md](implementation-plan.md)，上游事实见 [reference/openconnector.md](reference/openconnector.md)，验收结果见 [acceptance-record.md](acceptance-record.md)。
 
 ## 1. 核心思路
 
 **核心链路采用 OpenConnector 已验证的实现；最小运行时只负责本地壳、接入体验、控制台与产品边界。**
 
-- 运行时核心（Provider 目录与执行器、连接与凭据、OAuth、自定义 MCP、动作、MCP、`/v1`、OpenAPI）以 vendored 形式维护在 `vendor/open-connector/`，基于 `@oomol-lab/open-connector@1.12.1`，只包含目标组成；来源、裁剪范围、Provider 校验和与修改记录见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)。
+- 运行时核心（Provider 目录与执行器、连接与凭据、OAuth、自定义 MCP、动作、MCP、`/v1`、OpenAPI）以 vendored 形式维护在 `vendor/open-connector/`，基于 `@oomol-lab/open-connector@1.12.1`，只包含目标组成；来源、裁剪范围、Provider 校验和、清理结论与修改记录见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)。
 - 连接器包复用 OpenConnector Provider 实现，保持 Provider 格式、执行语义与 provider-facing API 兼容；允许最小的入口、元数据、引导与裁剪适配。
 - 接入体验与控制台可用性对标 OpenConnector 已验证的流程与信息架构。
 
@@ -16,7 +16,7 @@
 浏览器控制台 ── 管理 /api/* ──┐
 Agent MCP /mcp ───────────────┤
 Agent HTTP /v1 ───────────────┼── 最小运行时（Node.js）
-OpenAPI /openapi.json ────────┘        ├── 本地壳：回环监听、单 Token、数据目录、启动
+OpenAPI /openapi.json ────────┘        ├── 边缘：回环监听、单 Token 鉴权、白名单/越界、原样转发、控制面适配器
                                        ├── Provider 包管理：人工分发、安装/启停/卸载、加载与重建
                                        ├── 接入引导叠加：官网/帮助/字段链接、企业微信扫码
                                        ├── 最小控制台：连接器、Agent 接入、设置
@@ -24,9 +24,11 @@ OpenAPI /openapi.json ────────┘        ├── 本地壳：�
                                              ├── Provider 目录与 setup、执行器
                                              ├── 单连接与凭据、OAuth、自定义远端 MCP
                                              ├── 动作目录/搜索/指南/执行
-                                             ├── MCP 4 工具、/v1、裁剪后的 OpenAPI
+                                             ├── MCP 4 工具、/v1、23 条路径的 OpenAPI
                                              └── SQLite 与加密存储、网络策略
 ```
+
+边缘（`src/app.js`）只做鉴权、路由白名单、越界拒绝、原样转发与控制台适配；MCP、`/v1`、OpenAPI 与 runtime 控制面由 runtime 原生实现，仓库只有这一套访问链路。
 
 ## 3. 运行时组成
 
@@ -35,53 +37,62 @@ OpenAPI /openapi.json ────────┘        ├── 本地壳：�
 | 能力 | 内容 |
 | --- | --- |
 | Provider 与包 | 目录与 setup、执行器加载、`customProviders` 注册、内置可选 Provider 打包、目录资产生成（`getConnectorBuildOptions`）、包安装后重建 runtime |
-| 连接 | 单连接默认连接、凭据校验、保存/删除、连接状态 |
+| 连接 | 单连接默认连接、凭据校验、保存/删除、连接状态；非默认连接名/别名/连接 ID/查询参数/请求头一律拒绝（400 `unsupported_connection_name`） |
 | 授权 | Provider OAuth 客户端配置、授权发起、`/oauth/callback`；自定义远端 MCP 的 no-auth/headers/OAuth |
-| 自定义 MCP | `/api/custom-mcp` 增删改、测试/同步；工具同步为动作 |
-| 动作 | 目录、搜索、详情、指南（`/api/actions/:actionId/agent.md`）、执行（`/v1/actions/:actionId`） |
-| Agent 访问 | `/mcp`（4 工具）、`/mcp/tools`、`/v1/health`、`/v1/providers`、`/v1/actions*`、`/openapi.json` |
-| 控制面 | 控制台所需 `/api/*`：providers、connections、oauth、custom-mcp、actions、packages 等 |
-| 基础能力 | 单 Token Bearer 鉴权、回环、SQLite 迁移、加密存储、网络策略、最小脱敏日志 |
+| 自定义 MCP | `/api/custom-mcp` 增删改、同步/测试；工具同步为动作 |
+| 动作 | 目录、搜索、详情、指南（`/api/actions/:actionId/agent.md`，与 MCP `get_action_guide` 同源，含完整输入/输出 schema）、执行（`POST /v1/actions/:actionId`，无审计元数据） |
+| MCP | `POST /mcp` 恰 4 工具：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；`GET /mcp/tools` 同源摘要；`GET/DELETE /mcp` 由 runtime 返回 405；无 `resources`/`prompts` |
+| Agent 访问 | `/mcp`、`/mcp/tools`、`/v1/health`、`/v1/providers`、`/v1/providers/:service/setup`、`/v1/actions*`、`/openapi.json`（边缘公开发现文档） |
+| 控制面 | 控制台适配器 `/api/status`、`/api/connectors*`、`/api/packages*`、`/api/mcp-services*`、`/api/agent/token*`、`/api/settings`、`/api/backup`、`/api/restore`、`/api/reset`、`/api/logs*`；以及 OpenAPI 列出的 runtime 控制面路径（providers/actions/connections/oauth configs+authorizations/custom-mcp，鉴权后原样转发） |
+| 基础能力 | 单一本地 Bearer Token、回环监听、SQLite 迁移与存储、加密存储、网络策略、最小脱敏日志 |
+
+**不进入组成**（对应路由/工具/文档不出现，带 Token 请求未知路径返回 404、未授权统一 401）：
+
+- 多连接/命名连接/别名、`list_connections` 工具、连接请求与 `v1/apps`/`v1/connections*`；策略/令牌/范围/会话（`runtime-policy`、`runtime-tokens`、`scopes`、`auth/session`、`oauth-clients`）；`runs` 审计与 `executionId`/`auditPersisted` 元数据；transit files（`/api/files*`、`/v1/proxy/*`）；触发器（`trigger-subscriptions`、`triggers/*`、`events/verify`、GitHub trigger 元数据）；marketplace 与 provider preferences；入站 OAuth AS 与 SaaS（`/oauth/mcp*`、`/oauth/jwks`、`/.well-known/oauth-*`、`/oauth/saas*`、`/oauth/managed-project*`）；`/docs` Scalar 文档页；MCP resources；PostgreSQL 可选后端。
+- 依赖 transit files 的 Provider 动作（如 GitHub workflow artifact 下载、企业微信智能机器人媒体上传）随 transit files 移除而不可用：Provider 代码保持上游原样，调用时由 Provider/runtime 返回明确的“transit file storage is not enabled”类错误，不产生静默降级。
 
 运行时来源、结构与维护方式：
 
 - **位置与引用**：运行时核心位于 `vendor/open-connector/`，保留包名 `@oomol-lab/open-connector` 与 `.`、`./build`、`./provider` 导出；根 `package.json` 以 `file:vendor/open-connector` 引用，安装后 `node_modules/@oomol-lab/open-connector` 链接到 vendor 目录，应用与 Provider 包继续按原包名解析。
 - **Provider 子集**：内置可选 Provider 固定为 `github`、`hackernews`、`wecom_bot`、`wecom_mcp`；`scripts/prune-runtime.mjs` 只保留该集合的 Provider 代码与 catalog，并重建 executor registry 与 catalog index；脚本幂等，可由 `npm install` 的 `postinstall` 重复执行，且只允许裁剪链接到 `vendor/open-connector/` 的目标。
 - **Provider 文件**：与上游 1.12.1 逐字节一致，SHA-256 清单与裁剪方式记录在 `vendor/open-connector/UPSTREAM.md`；`test/provider-list.test.js` 校验清单、KEEP 一致性、链接与幂等。
+- **目标外清理**：未挂载路由、OAuth AS、代理、文件、事件验证、Cloudflare、marketplace、SaaS、邮件与触发器实现已移除；SQLite 迁移（含 `runs` 等表，`runs` 保持 0 行）、最小运行时实际构造的 store 类与类型声明所需的 17 个模块保留；KEEP Provider 引用的 `triggers/common/*` 与签名模块保留。删除与保留清单见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 的 T08 清理结论。
 - **修改记录**：运行时核心的每次修改在 `vendor/open-connector/UPSTREAM.md` 的修改记录中登记（文件、原因、基线对照）；Provider 文件不改写，差异仅限包入口/元数据/裁剪等最小适配。
 
 ## 4. 核心链路实现
 
 ### 4.1 MCP
 
-- 端点：`POST /mcp`（无状态 JSON-RPC、JSON 响应）、`GET /mcp/tools`（工具摘要）。
-- 工具（名称、描述、schema、结果与错误语义沿用 OpenConnector 的 MCP 实现）：
+- 端点：`POST /mcp`（无状态 JSON-RPC、Streamable HTTP 兼容、默认 `compatible` 输出）、`GET /mcp/tools`（工具摘要）；真实客户端 `initialize` 协商与工具面沿用 OpenConnector。
+- 工具（名称、描述、schema、结果与错误语义沿用 OpenConnector 的 MCP 实现，按单连接与无审计收敛）：
 
 | 工具 | 用途 | 参数 |
 | --- | --- | --- |
 | `list_apps` | 浏览可用连接器（Provider） | `query`、`cursor`、`limit` |
 | `search_actions` | 按关键词搜索动作摘要 | `query`、`service`、`limit` |
-| `get_action_guide` | 获取动作指南、输入/输出 schema 与连接信息 | `actionId` |
+| `get_action_guide` | 获取动作指南、完整输入/输出 schema 与默认连接信息 | `actionId` |
 | `execute_action` | 执行动作 | `actionId`、`input` |
 
-- 单连接：guide/execute 不需要账号参数，使用默认连接；工具说明、instructions 与 `/mcp/tools` 同 4 工具一致。
-- 结果：沿用 OpenConnector 的 `ok` / `data` / `nextCursor` 与错误结构；错误可诊断且不含凭据。
-- 实现：直接使用裁剪后的 runtime MCP 实现；最小运行时只做鉴权与转发。
+- 单连接：guide/execute 不需要账号参数，使用默认连接；工具说明、instructions 与 `/mcp/tools` 同 4 工具一致；移除 `list_connections`、`connectionName`、`redactInputPaths` 与策略/审计/多账号说明。
+- 结果：`list_apps` 返回 `{ok,data:[{service,displayName}],nextCursor}`；`search_actions` 返回紧凑摘要 `{id,description,available}`；guide 的 `capability` 含 `inputSchema`/`outputSchema` 且无 `policy`，markdown 含 `## Input Schema` 与 `## Output Schema`；`execute_action` 成功仅 `{ok:true,data}`、失败 `{ok:false,error}`，无 `executionId`/`auditPersisted`/`connection` 等元数据；错误码沿用 `unknown_action`、`invalid_input`、`authorization_failed` 等，提示脱敏可诊断。
+- 实现：直接使用裁剪后的 runtime MCP 实现（`vendor/open-connector/src/mcp.js`）；边缘只做鉴权与转发，不缓冲、不改写响应。
 
-### 4.2 HTTP 访问链路
+### 4.2 HTTP 与 OpenAPI
 
-- `/v1` 由 runtime 原生提供：`GET /v1/health`、`GET /v1/providers`、`GET /v1/actions`、`GET /v1/actions/search`、`GET /v1/actions/{actionId}`、`POST /v1/actions/{actionId}` 等；返回结构与 MCP 同源。
-- `/openapi.json` 由 runtime 生成并按实际暴露裁剪；控制台与文档引用一致。
-- 动作指南：`/api/actions/{actionId}/agent.md`（MCP `get_action_guide` 同源）。
-- 认证：单一 Bearer Token；边缘校验后转发到 runtime。
+- `/v1` 由 runtime 原生提供并受本地 Token 保护：`GET /v1/health`、`GET /v1/providers`、`GET /v1/providers/{service}/setup`、`GET /v1/actions`、`GET /v1/actions/search`、`GET /v1/actions/{actionId}`、`POST /v1/actions/{actionId}`；`/v1` 信封 `{success,message,data,meta,errorCode?}`，成功 `meta:{}`、失败 `meta:{actionId}`（无审计字段）。
+- 动作指南：`/api/actions/{actionId}/agent.md`（需 Token）与 MCP `get_action_guide` 同源，除 Execute 传输示例外一致；HTTP 传输示例为 curl/TS。
+- **OpenAPI**：runtime 生成裁剪后的 23 条路径文档：`/health`、`/v1/health`、`/v1/providers`、`/v1/providers/{service}/setup`、`/v1/actions`、`/v1/actions/search`、`/v1/actions/{actionId}`、`/api/providers`、`/api/providers/{service}`、`/api/actions`、`/api/actions/search`、`/api/actions/{actionId}`、`/api/actions/{actionId}/agent.md`、`/api/connections`、`/api/connections/{service}`、`/api/oauth/configs`、`/api/oauth/configs/{service}`、`/api/oauth/authorizations`、`/api/custom-mcp`、`/api/custom-mcp/{service}`、`/api/custom-mcp/{service}/sync`、`/mcp`、`/mcp/tools`。`/openapi.json` 是边缘公开的发现文档：浏览器可直接打开，边缘注入当前本地 Token 后转发 runtime（文档本身不写入 Token，也不进入 URL/响应）；runtime 直连 `/openapi.json` 仍需 Token。`GET /v1/health` 需 Token（与基线管理员/runtime 矩阵不同，目标为单一本地 Token）。
+- **鉴权与边界**：单一本地 Token 同时保护管理面与 Agent 入口，边缘读取最新设置（轮换/重置后旧 Token 立即 401）；公开路径仅 `/health`、控制台静态资源、`/oauth/callback*`、`/openapi.json`。`/v1/*` 401 使用原生信封 `{success:false,message:"A valid local bearer token is required.",data:null,errorCode:"unauthorized",meta:{}}`；`/mcp*`、`/api/*` 与其他需鉴权路径返回 `{error:{code:"unauthorized",message:...}}`，均附 `www-authenticate: Bearer`。`/v1` 白名单与 OpenAPI 列出的控制面路径之外一律 404（未授权 401）；`/docs`、`/.well-known/oauth-*`、`/oauth/mcp*`、`/oauth/jwks`、`/v1/proxy/*`、`/v1/apps*`、`/v1/connections*`、`/v1/providers/*/trigger-*`、`/api/runs*`、`/api/runtime-tokens*`、`/api/runtime-policy*`、`/api/scopes*`、`/api/files*`、`/api/trigger-subscriptions*`、`/api/oauth-clients*`、`/api/marketplace*` 等均不可达。
+- **转发语义**：边缘通过 `runtime.fetch` 原样转发方法、查询、多值请求头、请求体、状态码、响应头与响应体；MCP 响应不缓冲/不改写；`OPTIONS`/未知方法按 404/405 处理；编码路径穿越与非法静态资源名拒绝。
+- **控制面适配器**：`/api/status`、`/api/connectors*`（列表/详情/连接/OAuth/扫码/启停/同步适配）、`/api/packages*`、`/api/mcp-services*`、`/api/agent/token*`、`/api/settings`、`/api/backup`、`/api/restore`、`/api/reset`、`/api/logs*`；动作详情与 `agent.md` 直接转发 runtime；OpenAPI 列出的 runtime 控制面路径（providers/actions/connections/oauth configs+authorizations/custom-mcp）鉴权后原样转发，使 `/openapi.json` 与实际暴露一致。
 
 ### 4.3 连接与授权
 
-- 凭据：`GET /api/connections`、`PUT /api/connections/:service`（`authType` + `values`）、`DELETE /api/connections/:service`；单连接默认连接；保存前由 Provider 凭据校验器验证，失败不覆盖旧连接；无校验器时显示“未验证”。
-- OAuth：`PUT /api/oauth/configs/:service` 保存客户端配置；发起授权并展示授权链接；`/oauth/callback` 转发到 runtime 完成授权；状态通过连接查询回显。
-- 自定义 MCP：`/api/custom-mcp` 新增、更新、同步/测试、删除；首次保存自动发现工具。
-- 扫码：控制面 `WecomScanService` 本地生成二维码、轮询扫码结果、一次性读取并调用 runtime 连接保存；Secret 不返回浏览器、不写日志；失败/过期回退手动填写。
-- setup：`/v1/providers/:service/setup?locale=zh-CN` 提供鉴权方式、字段元数据、帮助与回调信息，不返回已存秘密。
+- 凭据：`GET /api/connections`、`PUT /api/connections/:service`（`authType` + `values`）、`DELETE /api/connections/:service`；单连接只接受默认连接；保存前由 Provider 凭据校验器（`credentialValidators`）验证，失败不覆盖旧连接；控制台“已校验/未验证”仅按 `connector.json` 的 `credentialValidation` 显式声明为 `true` 显示（未声明视为未验证，不按 `testAction` 推断；runtime setup 不暴露 `testAction`）。
+- OAuth：`PUT /api/oauth/configs/:service` 保存客户端配置（不回显 secret）；`POST /api/oauth/authorizations` 使用已保存配置生成授权链接；`/oauth/callback` 转发到 runtime 完成授权；状态通过连接查询回显。内联自定义客户端默认被 runtime 拒绝（`oauth_custom_app_not_allowed`）。
+- 自定义 MCP：`/api/custom-mcp` 新增、更新、同步/测试、删除；首次保存自动发现工具；同步失败保留上次工具集合并返回 `syncError`；`/api/mcp-services*` 为控制台适配。
+- 扫码：控制面 `WecomScanService` 本地生成二维码、5 分钟有效、轮询扫码结果、一次性读取并调用 runtime 连接保存；Secret 不返回浏览器、不写日志；失败/过期回退手动填写；`wecom_bot` 扫码与 `wecom_mcp` 不混用。
+- setup：`/v1/providers/:service/setup?locale=zh-CN` 提供鉴权方式、字段元数据、帮助与回调信息，不返回已存秘密；`/api/providers/:service` 保留原始 `auth` 定义供控制台展示 `auth.description`。
 
 ### 4.4 Provider 包与人工分发
 
@@ -94,39 +105,41 @@ OpenAPI /openapi.json ────────┘        ├── 本地壳：�
 ### 4.5 控制台
 
 - 原生 HTML/CSS/JS 最小实现，页面：连接器、Agent 接入、设置；沿用 OpenConnector 已验证的视觉语言、字段引导、状态徽章、错误/空态与动作调试交互。
-- 连接器页覆盖：列表/搜索/状态筛选、详情、凭据/OAuth/扫码/自定义 MCP 接入、连接状态与启停/删除、动作浏览与调试、Provider 包管理（内置/目录/zip、启停、卸载）。
-- Agent 接入页覆盖：MCP/HTTP/OpenAPI 地址、Token 查看/复制/轮换、客户端配置片段、4 工具说明。
-- 设置页：数据目录、Token 等极简本地设置。
+- 连接器页覆盖：列表/搜索/状态筛选、详情、凭据/OAuth/扫码/自定义 MCP 接入、连接状态与启停/删除、动作浏览与调试（指南走 `agent.md`、调试走 `POST /v1/actions/:id`）、Provider 包管理（内置/目录/zip、启停、卸载）。
+- Agent 接入页覆盖：MCP/HTTP/OpenAPI 地址（OpenAPI 为 `publicOrigin` 绝对地址并在新窗口打开）、Token 查看/复制/轮换、仅含 URL 与 Bearer Token 的 MCP 配置片段、4 工具说明（直接读取 `/mcp/tools` 与真实 `tools/list` 对齐）。
+- 设置页：版本、数据目录、公开地址、遮蔽的运行时 Token（复制/轮换/跳转 Agent 页）、备份/恢复/重置与最小脱敏日志。
 
 ## 5. 数据、安全与运行
 
-- 数据目录：`settings.json`（Token、设置）、`master.key`（本地主密钥）、`runtime/`（SQLite 与运行时数据）、`packages/`（已安装 Provider 包）、`logs/`（最小脱敏日志）；Token 轮换后旧值立即失效，重启后以设置文件为准。
+- 数据目录：`settings.json`（Token、设置）、`master.key`（本地主密钥）、`runtime/connect.sqlite`（SQLite 与运行时数据）、`packages/`（已安装 Provider 包）、`logs/`（最小脱敏日志）；Token 轮换后旧值立即失效，重启后以设置文件为准。
+- 存储：仅 SQLite（本地单用户）；不包含 PostgreSQL 后端、`pg` 依赖或 `postgresql/*.sql`；迁移保留完整 schema（`runs` 等表存在但保持 0 行，最小运行时只构造 connections、oauth client config/state、connection requests、custom MCP 五个 store）。
 - 凭据由 runtime 加密存储；凭据值不回显、不写日志；错误与验收记录不含凭据或请求/响应正文。
 - 网络策略：沿用 OpenConnector 环境变量语义，默认允许 RFC1918/内网；`OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 可关闭；回环、链路本地、云元数据始终阻止；企业微信内置校验器只接受公网 URL（内网测试走自定义 MCP）。
-- 本地运行：Node.js 单进程，只监听回环；`ANY_CONNECTORS_*` 环境变量配置端口、数据目录、公开地址与初始 Token。
-- 重置：停止服务并删除数据目录后重新启动即生成新的 Token 与主密钥。
+- 本地运行：Node.js 单进程，只监听回环；`ANY_CONNECTORS_*` 环境变量配置端口、数据目录、公开地址与初始 Token；请求体/错误/日志脱敏。
+- 重置：停止服务并删除数据目录后重新启动即生成新的 Token 与主密钥；控制台重置流程会清理本地包/连接/日志并生成新 Token。
 - 人工安装的 Provider 包可执行代码，安装即信任；包来源、版本与校验和可见。
 - 复用 OpenConnector 代码在 `vendor/open-connector/` 保留其 `LICENSE.txt`、`LICENSE-APACHE-2.0.txt`、`NOTICE.md`；本地自用、不提供托管服务。
+- **已知限制**：transit files 已移除，依赖文件转存的 Provider 动作不可用；Provider 中被触发器专用的元数据/定义不暴露（目录中 trigger 元数据被裁剪，Provider 代码不改）；无执行审计与 runs 历史；无入站 OAuth AS、多连接、策略/scope 与 marketplace。
 
 ## 6. 依赖与体积
 
-- 直接依赖：`@oomol-lab/open-connector`（`file:vendor/open-connector`，runtime 核心）、`fflate`（zip 包与导入）、`qrcode-svg`（本地生成扫码二维码）。
-- 内置 Provider 只保留选定集合；运行时不加载全量 Provider 目录。
-- 实测基线（Node v24.22.1，2026-12-18；`node scripts/measure-runtime.mjs` 可复测，完整数据见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)）：
-  - vendored runtime：约 4.9M（文件内容合计 3.07 MiB）、568 个文件（上游保留 567 个：KEEP Provider 源码 40 个、catalog 4 个；另含 `UPSTREAM.md`）；完整上游 1.12.1 解包 175M、9,949 个文件。
-  - 依赖：vendor `package.json` 声明 33 个直接依赖，随运行时组成收敛同步裁剪；安装后 `node_modules` 约 128M、366 个包（含传递依赖）。
-  - 启动（默认 4 个内置 Provider）：冷启动约 18ms、RSS 约 90–95MB、217 个动作。
-- 体积与启动内存随依赖树和实现阶段变化，以实测记录为准；新增依赖须说明用途、替代方案与体积代价。
+- 直接依赖：`@oomol-lab/open-connector`（`file:vendor/open-connector`，runtime 核心）、`fflate`（zip 包与导入）、`qrcode-svg`（本地生成扫码二维码）；根 `devDependencies` 含 `@modelcontextprotocol/client`（测试与基线脚本）。
+- 内置 Provider 只保留选定集合；运行时不加载全量 Provider 目录；vendor `package.json` 声明 11 个直接依赖。
+- 实测记录（Node v24.22.1，2026-12-18；`node scripts/measure-runtime.mjs` 可复测，完整数据与复现步骤见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [acceptance-record.md](acceptance-record.md)）：
+  - vendored runtime：`du -sh` 约 2.9M，文件内容合计 1,826,284 bytes（1.74 MiB）、361 个文件（KEEP Provider 源码 40 个、catalog 4 个、SQLite 迁移 24 个、`UPSTREAM.md` 等）；完整上游 1.12.1 解包 175M、9,949 个文件。
+  - 安装后 `node_modules`：92 个包、`du -sh` 40M、内容合计 29,639,067 bytes（28.3 MiB，含传递依赖）；相对完整上游依赖树 366 包 / 78.0 MiB 大幅收敛。
+  - 启动（默认 4 个内置 Provider）：冷启动约 16ms、RSS 约 78.5 → 84.6 → 91.4MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。
+- 原生基线脚本（`scripts/baseline.mjs`）在 `tmp/baseline/native/package/` 内单独安装完整上游依赖（首次需网络），不属于交付运行时依赖。
+- 体积与启动内存随依赖树和机器负载变化，以实测记录为准；新增依赖须说明用途、替代方案与体积代价。
 
 ## 7. 测试与验收
 
-- **基线对照**：以 OpenConnector 1.12.1 原生实现为基准，记录 4 工具目标定义、`list_apps`/`search_actions`/`get_action_guide`/`execute_action` 的样例、setup 字段与错误语义。
-- **MCP 端到端**：真实 MCP 客户端完成 `initialize → tools/list → list_apps → search_actions → get_action_guide → execute_action`；`/v1` 等价验证。
-- **接入链路**：内置 Provider、凭据校验成功/失败、OAuth 配置/授权入口、自定义 MCP（假服务）、企业微信扫码（假服务）、禅道（假 REST）。
-- **Provider 包**：内置/目录/zip 导入、启停、卸载、包自带依赖、安装后重建。
-- **控制台**：无头浏览器检查关键路径与页面/入口一致性。
-- **负向与安全**：未授权、错误 Token、未知动作、无效输入、凭据不回显、日志脱敏、越界入口/路由核对。
-- **人工验证项**：真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9；自动化使用假服务，真实环境具备时记录结果。
+- **基线对照**：以 OpenConnector 1.12.1 原生实现为基准，`scripts/baseline.mjs` 重新捕获 fixture（原生 5 工具 → 目标 4 工具、58 → 23 条 OpenAPI 路径、无审计、guide 完整输入/输出 schema 适配）；复现说明见 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
+- **自动化**：`npm test`（57 项，含真实 MCP 客户端端到端、`/v1` 等价、鉴权/越界/单连接/无审计、OpenAPI、Provider 包、禅道假 REST、企业微信扫码、生命周期/备份恢复、组成契约）；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 额外执行真实 Hacker News 外网动作。
+- **脚本**：`node scripts/check-docs.mjs`（文档与 ticket 链接）、`node scripts/acceptance.mjs`（独立端口 4515 / `data/acceptance`）、`node scripts/ui-check.mjs`（19 组无头检查 / `data/acceptance-ui`，Chrome/Playwright 缺失时明确跳过）、`npm run verify`（上述串联）、`node scripts/measure-runtime.mjs`、`node scripts/baseline.mjs`。
+- **接入链路**：7 环节与接入标准逐项证据见 [core-chain-checklist.md](core-chain-checklist.md)；自动化使用假禅道 REST、LAN 假 MCP、浏览器层模拟扫码与假 gitHub OAuth 配置。
+- **人工验证项**：真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9、真实外部 MCP；自动化不冒充真实环境，步骤与通过标准见 [core-chain-checklist.md](core-chain-checklist.md) 第 4 节。
+- **验收记录**：环境、命令与结果、基线对照、范围核对、体积与依赖、人工项与独立复核状态见 [acceptance-record.md](acceptance-record.md)。
 
 ## 8. 实现路线
 

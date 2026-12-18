@@ -22,7 +22,7 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 
 - **目录与详情**：展示 Provider 实际提供的名称、描述、官网、分类、鉴权方式、动作数与动作列表；Provider 元数据以运行时目录为准。
 - **接入引导**：展示 setup 返回的全部鉴权方式与字段（标签、必填、占位、说明、secret 提示）、注册与帮助说明、官网/官方文档链接、OAuth 回调地址与缺失客户端配置提示；字段说明中的官方链接可点击；引导信息只来自 Provider 或官方来源。
-- **凭据接入**：支持 API Key、自定义凭据、OAuth、no-auth；保存前执行 Provider 凭据校验器；校验失败不覆盖已有连接并给出脱敏错误；没有校验器的连接保存后标记“未验证”。
+- **凭据接入**：支持 API Key、自定义凭据、OAuth、no-auth；保存前执行 Provider 凭据校验器；校验失败不覆盖已有连接并给出脱敏错误；“已校验/未验证”以 `connector.json` 的 `credentialValidation` 显式声明为准（未声明视为未验证；实际校验由 Provider 的 `credentialValidators` 执行）。
 - **OAuth 接入**：在控制台保存 OAuth 客户端配置，发起授权并打开 Provider 授权页，`/oauth/callback` 完成授权，连接状态回显。
 - **扫码接入**：企业微信机器人支持本地扫码创建智能机器人；二维码本地生成、5 分钟有效；服务端轮询并一次性读取结果，直接保存为连接；Secret 不出服务端；失败/过期提供手动填写回退。
 - **自定义远端 MCP**：添加 Streamable HTTP / SSE 远端服务与鉴权（no-auth/headers/OAuth）；自动发现并同步工具为动作；支持测试、同步、更新、删除；同步失败保留上次工具集合并显示错误。
@@ -32,24 +32,25 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 ### 2.2 Provider 包与人工分发
 
 - **包复用**：Provider 实现遵循 OpenConnector Provider 格式与 provider-facing API；内置 Provider 直接复用上游包，执行逻辑不改写；自定义 Provider（禅道）使用同一格式。
-- **包形态**：`connector.json` 清单 + OpenConnector 兼容入口（`builtinService` 或 `entry`）；支持官网/`help`/字段链接、`credentialValidation` 等接入元数据；Provider 行为以 Provider 定义为准。
+- **包形态**：`connector.json` 清单 + OpenConnector 兼容入口（`builtinService` 或 `entry`）；支持官网/`help`/字段链接、`credentialValidation` 等接入元数据；Provider 行为以 Provider 定义为准。`credentialValidation` 显式声明 Provider 是否提供凭据校验器，未声明即“未验证”；setup 不暴露 `testAction`，不据此推断校验能力。
 - **内置可选包**：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`；禅道为 `zentao` 自定义 Provider 包。
 - **人工分发导入**：从仓库内置可选包、本机目录或 zip 安装；启用、禁用、卸载；重复安装即更新；包可以自带 `node_modules`；安装/启停/卸载后加载到运行时；安装第三方 Provider 即表示信任其代码。
 - **来源与偏差记录**：每个包记录参考的 OpenConnector 版本/来源与任何偏差（`connector.json` 的 `providerReference`）。
 
 ### 2.3 Agent 访问链路
 
-- **MCP**：`POST /mcp` 无状态 JSON-RPC；单一本地 Token；提供 4 个工具：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；`/mcp/tools` 提供工具摘要；支持 `initialize`、`ping`、`tools/list`、`tools/call`。工具名称、描述、输入 schema、结果与错误语义沿用 OpenConnector 已验证的 MCP 实现。
+- **MCP**：`POST /mcp` 无状态 JSON-RPC（Streamable HTTP 兼容）；单一本地 Token；恰 4 个工具：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；`/mcp/tools` 提供工具摘要；支持 `initialize`、`ping`、`tools/list`、`tools/call`，不提供 `resources`/`prompts`。工具名称、描述、输入 schema、结果与错误语义沿用 OpenConnector 已验证的 MCP 实现；`get_action_guide` 返回完整输入/输出 schema，`execute_action` 不返回执行审计或连接元数据。
 - **发现顺序**：`list_apps` 找到连接器 → `search_actions` 找到工具 → `get_action_guide` 获取说明与 schema → `execute_action` 调用；搜索只返回摘要，schema 按需获取。
-- **HTTP 等价链路**：`/v1/health`、`/v1/providers`、`/v1/actions`、`/v1/actions/search`、`/v1/actions/:actionId` 等；裁剪后的 `/openapi.json` 与实际暴露一致；动作指南可通过 `/api/actions/:actionId/agent.md` 获取；Provider OAuth 回调 `/oauth/callback`。
-- **认证与访问**：单一本地 Token，管理面与 Agent 共用；只监听本机回环；单连接使用默认连接。
+- **HTTP 等价链路**：`/v1/health`、`/v1/providers`、`/v1/providers/:service/setup`、`/v1/actions`、`/v1/actions/search`、`/v1/actions/:actionId` 等；动作指南可通过 `/api/actions/:actionId/agent.md` 获取，与 MCP guide 同源；Provider OAuth 回调 `/oauth/callback`；成功响应 `meta:{}`、无审计与多连接字段。
+- **OpenAPI**：`/openapi.json` 是公开发现文档（浏览器可直接打开；边缘注入本地 Token 后转发 runtime，Token 不进入 URL 或响应），内容恰为实际暴露的 23 条路径；`/v1/health` 需 Token，其余 `/v1`、`/mcp`、`/api/*` 均需 Token。
+- **认证与访问**：单一本地 Token，管理面与 Agent 共用；轮换/重置后旧 Token 立即失效；只监听本机回环；单连接使用默认连接；目标外与未知路径返回 404（未授权统一 401）。
 
 ### 2.4 控制台
 
 - **页面**：连接器、Agent 接入、设置（极简）。
 - **连接器页**：搜索、状态筛选（全部/已连接/待配置/已禁用）、卡片与详情、接入表单（凭据/OAuth/扫码/自定义 MCP）、连接状态与启停/删除、动作浏览与调试、Provider 包管理（内置可选包、本机目录、zip、启停、卸载）。
 - **Agent 接入页**：MCP/HTTP/OpenAPI 地址、Token 查看/复制/轮换、客户端配置片段、4 个工具说明；配置片段与实际 `tools/list` 一致。
-- **设置页**：数据目录、Token 等极简本地设置。
+- **设置页**：版本、数据目录、公开地址、遮蔽的运行时 Token（复制/轮换/跳转 Agent 页）、备份/恢复/重置与最小脱敏日志。
 - **可用性**：沿用 OpenConnector 已验证的控制台语言与接入流程——浅色界面、字段引导、官网/帮助链接、状态徽章、失败与空态提示、动作调试、代码块与复制。
 
 ### 2.5 本地运行与安全
@@ -57,8 +58,9 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 - 本地单用户、回环监听、单 Token、单连接、本地数据目录。
 - 凭据由运行时加密保存；凭据值不回显、不写日志；错误与验收证据脱敏。
 - 网络策略沿用 OpenConnector：默认允许内网；`OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK` 可关闭；回环、链路本地与云元数据始终阻止。
-- 本地数据位于数据目录（SQLite、`packages/`、`settings.json`、`master.key`、最小脱敏运行日志）；重置时停止服务并删除数据目录。
+- 本地数据位于数据目录（SQLite、`packages/`、`settings.json`、`master.key`、最小脱敏运行日志）；重置时停止服务并删除数据目录；仅使用本地 SQLite，不含 PostgreSQL 可选后端。
 - 依赖与体积：运行时只包含目标组成；Provider 按需裁剪与打包；新增依赖需记录用途与体积代价。
+- 能力边界：不含多连接、策略/令牌/scope、执行审计（runs）、transit files、触发器、marketplace、代理、入站 OAuth AS、MCP resources 与 `/docs` 文档页；依赖 transit files 的 Provider 动作（文件转存类）不可用。
 
 ## 3. 核心链路
 
@@ -66,13 +68,15 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 
 | # | 环节 | 目标行为 | 验收证据 |
 | --- | --- | --- | --- |
-| 1 | 选择连接器 | 目录与详情展示 Provider 真实元数据：名称、描述、官网、分类、鉴权方式、动作数 | 页面信息与运行时目录一致 |
-| 2 | 获取接入信息 | setup 展示全部鉴权方式与字段（标签/必填/占位/说明/secret）、帮助、官网、回调地址、缺失 OAuth 配置 | 每个 Provider 的 setup 字段无遗漏；官网/帮助可点 |
-| 3 | 完成接入 | 凭据保存前校验、失败保留旧连接；OAuth 配置→授权→回调；自定义 MCP 同步；扫码一次性保存；no-auth | 各接入路径成功/失败用例通过；真实外部环境列为人工验证项 |
-| 4 | 确认连接与动作 | 连接状态、已校验/未验证、动作列表与调试 | 状态与运行时一致；动作可浏览；调试走真实执行 |
-| 5 | Agent 接入 | 只配置 MCP 地址 + Token；initialize、tools/list 成功；恰为 4 工具 | 真实 MCP 客户端接入通过 |
-| 6 | 找到连接器与工具 | `list_apps` → `search_actions` 返回摘要与可用性 | 客户端找到目标连接器与工具；结果与 OpenConnector 对照 |
-| 7 | 取说明并调用 | `get_action_guide` 返回指南与 schema；`execute_action` 返回结果或错误 | guide → execute 成功/失败通过；无凭据泄露 |
+| 1 | 选择连接器 | 目录与详情展示 Provider 真实元数据：名称、描述、官网、分类、鉴权方式、动作数 | 页面信息与运行时目录一致（清单环节 1） |
+| 2 | 获取接入信息 | setup 展示全部鉴权方式与字段（标签/必填/占位/说明/secret）、帮助、官网、回调地址、缺失 OAuth 配置 | 每个 Provider 的 setup 字段无遗漏；官网/帮助可点（清单环节 2） |
+| 3 | 完成接入 | 凭据保存前校验、失败保留旧连接；OAuth 配置→授权→回调；自定义 MCP 同步；扫码一次性保存；no-auth | 各接入路径成功/失败用例通过；真实外部环境列为人工验证项（清单环节 3） |
+| 4 | 确认连接与动作 | 连接状态、已校验/未验证、动作列表与调试 | 状态与运行时一致；动作可浏览；调试走真实执行（清单环节 4） |
+| 5 | Agent 接入 | 只配置 MCP 地址 + Token；initialize、tools/list 成功；恰为 4 工具 | 真实 MCP 客户端接入通过（清单环节 5） |
+| 6 | 找到连接器与工具 | `list_apps` → `search_actions` 返回摘要与可用性 | 客户端找到目标连接器与工具；结果与 OpenConnector 对照（清单环节 6） |
+| 7 | 取说明并调用 | `get_action_guide` 返回指南与完整输入/输出 schema；`execute_action` 返回结果或脱敏错误 | guide → execute 成功/失败通过；无凭据泄露、无审计元数据（清单环节 7） |
+
+逐项证据与真实环境人工验证项见 [core-chain-checklist.md](core-chain-checklist.md)；最终验收环境、命令与结果见 [acceptance-record.md](acceptance-record.md)。
 
 ## 4. 概念
 
@@ -90,4 +94,6 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 4. **Provider 包与人工分发**：内置包、本机目录、zip 导入，启用/禁用/卸载，包自带依赖，安装后重建 runtime 全部通过；内置 Provider 行为与上游一致；禅道/扫码/引导偏差有记录。
 5. **控制台**：页面与入口与功能清单一致；关键路径无头 UI 检查通过；无死链。
 6. **本地运行与安全**：回环监听、单 Token、单连接、凭据不回显、日志脱敏、数据目录可重置；最小披露。
-7. **人工验证项**：真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9 在具备环境时验证并记录；自动化使用假服务，不冒充真实环境验证。
+7. **人工验证项**：真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9、真实外部 MCP 在具备环境时验证并记录；自动化使用假服务，不冒充真实环境验证。
+
+验收执行与证据记录在 [acceptance-record.md](acceptance-record.md)；独立复核由集成者在验收后执行，结果记入后续修复提交。

@@ -15,11 +15,15 @@
 
 - [运行手册](runbook.md) — 启动、配置、命令、Provider 包导入、Agent 接入与排障；
 - [人工验收环境](acceptance-env.md) — 独立部署、端口/数据目录隔离与操作规则；
+- [核心链路实施与验收清单](core-chain-checklist.md) — 7 环节与接入标准逐项证据、人工验证步骤与 UI 检查；
+- [验收记录](acceptance-record.md) — 环境、命令与结果、原生基线对照、范围核对、体积/依赖与人工项状态；
+- [UI 验收截图](acceptance/ui/README.md) — 8 张脱敏截图、内容说明与重新生成命令；
 - [Agent 工作指南](../AGENTS.md) — 工作原则、改动流程与约定。
 
 ## 参考资料
 
-- [参考资料](reference/README.md) — OpenConnector 运行时事实与禅道 REST 接口参考；
+- [参考资料](reference/README.md) — OpenConnector 运行时事实、基线捕获与禅道 REST 接口参考；
+- [原生基线对照](../.scratch/minimal-runtime/baseline-comparison.md) — 原生 1.12.1 捕获事实与 5→4 工具/23 路径对照；
 - [Issue tracker](agents/issue-tracker.md) — 本地 Markdown 任务约定；
 - [Triage 标签](agents/triage-labels.md) — 任务状态标签。
 

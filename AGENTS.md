@@ -1,7 +1,7 @@
 # Any Connectors Agent 工作指南
 
 > 项目入口：[README.md](README.md)；产品目标与功能清单：[docs/functional-design.md](docs/functional-design.md)；技术方案：[docs/technical-design.md](docs/technical-design.md)；实施路线：[docs/implementation-plan.md](docs/implementation-plan.md)。
-> 命令与验收环境：[docs/runbook.md](docs/runbook.md)、[docs/acceptance-env.md](docs/acceptance-env.md)。
+> 命令与验收环境：[docs/runbook.md](docs/runbook.md)、[docs/acceptance-env.md](docs/acceptance-env.md)；逐项验收证据：[docs/core-chain-checklist.md](docs/core-chain-checklist.md)；验收记录：[docs/acceptance-record.md](docs/acceptance-record.md)。
 
 ## 项目目标
 
@@ -30,8 +30,9 @@
 6. **运行时组成最小**：只包含 [技术设计](docs/technical-design.md) 第 3 节的目标能力；新增能力需属于核心链路与接入体验。
 7. **本地与安全默认**：只监听回环；单一本地 Token；单连接；凭据本地加密保存、不回显、不写日志；错误与验收证据脱敏；最小披露。
 8. **只保留当前版本**：直接更新/重置代码与文档，不写兼容层，不保留历史实现。
-9. **依赖审计**：新增依赖前说明用途、替代方案与体积代价；Provider 按需打包，不带入全量 Provider 生态。
+9. **依赖审计**：新增依赖前说明用途、替代方案与体积代价；Provider 按需打包，不带入全量 Provider 生态；运行时只用 SQLite，不引入 PostgreSQL/`pg` 等目标外依赖。
 10. **验证与复核**：真实 MCP 客户端、原生基线对照、人工分发回归、无头 UI 检查；实现与最终验证分开复核（可用 code-review 技能）。
+11. **vendored runtime 维护**：`vendor/open-connector/` 来源固定为 `@oomol-lab/open-connector@1.12.1`；KEEP Provider 文件与上游逐字节一致（`UPSTREAM.md` SHA-256 清单）；运行时模块修改、清理与依赖变更登记在 `UPSTREAM.md` 修改记录，并保持 `npm test` 与裁剪幂等通过。
 
 ## 改动流程
 
@@ -52,6 +53,9 @@
 | 连接器接入体验标准 | [docs/connector-onboarding-standard.md](docs/connector-onboarding-standard.md) |
 | 启动、命令、排障 | [docs/runbook.md](docs/runbook.md) |
 | 人工验收环境 | [docs/acceptance-env.md](docs/acceptance-env.md) |
+| 7 环节逐项验收与人工验证项 | [docs/core-chain-checklist.md](docs/core-chain-checklist.md) |
+| 验收记录、基线与体积/依赖 | [docs/acceptance-record.md](docs/acceptance-record.md)、[docs/reference/openconnector.md](docs/reference/openconnector.md) |
+| vendored runtime 来源、修改记录与清理结论 | [vendor/open-connector/UPSTREAM.md](vendor/open-connector/UPSTREAM.md) |
 | 上游事实 | [docs/reference/README.md](docs/reference/README.md) |
 | 全部文档 | [docs/README.md](docs/README.md) |
 
@@ -65,6 +69,8 @@
 ## 命令
 
 开发启动、Token、测试、自动化验收、人工验收环境部署/管理、UI 检查与 Provider 包处理见 [docs/runbook.md](docs/runbook.md) 与 [docs/acceptance-env.md](docs/acceptance-env.md)。
+
+常用门禁（Node 24；`export PATH=/home/lightning/work/any-connectors/.tools/node24/bin:$PATH`）：`npm test`（57 项）、`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`、`node scripts/check-docs.mjs`、`node scripts/acceptance.mjs`、`node scripts/ui-check.mjs`（19 组）、`npm run verify`、`node scripts/measure-runtime.mjs`、`node scripts/baseline.mjs`（首次需联网安装原生依赖）。UI 截图入档：`UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs`；自动化结果与人工项登记到 [docs/acceptance-record.md](docs/acceptance-record.md) 与 [docs/core-chain-checklist.md](docs/core-chain-checklist.md)。
 
 ## 约定
 

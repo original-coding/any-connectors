@@ -1,6 +1,6 @@
 # 人工验收环境
 
-> 本项目把开发、自动化验收与人工验收环境分开。人工验收环境是独立部署，不随开发提交自动更新；**未明确要求时不得创建、启动、更新或重置**。
+> 本项目把开发、自动化验收与人工验收环境分开。人工验收环境是独立部署，不随开发提交自动更新；**未明确要求时不得创建、启动、更新或重置**。自动化验收结果与人工验证项记录见 [acceptance-record.md](acceptance-record.md) 与 [core-chain-checklist.md](core-chain-checklist.md)。
 
 ## 1. 环境矩阵
 
@@ -9,7 +9,7 @@
 | 代码来源 | 当前工作区 | 当前工作区 | `<target>/app` 提交快照（默认 `main`） |
 | 数据目录 | `data/default` | `data/acceptance`、`data/acceptance-ui` | `<target>/data`，默认 `tmp/acceptance/data` |
 | 端口 | `4310` | `4515`（verify）、`4516`（UI check） | `4320` |
-| 启动方式 | `npm start` | `npm run verify` / `npm run test:ui` | `scripts/acceptance-env.sh deploy` / `start` |
+| 启动方式 | `npm start` | `npm run verify` / `npm run test:ui` / `node scripts/acceptance.mjs` | `scripts/acceptance-env.sh deploy` / `start` |
 | 更新方式 | 手动/开发 | 每次测试运行 | 仅明确要求时重新 `deploy` |
 | 数据生命周期 | 开发数据 | 每次验收从干净状态开始，结束后清理 | 人工验收数据，仅该环境的 `reset`/重部署清理 |
 
@@ -53,7 +53,7 @@ cd tmp/acceptance
 - `deploy` 默认从 `main` 的提交快照部署，不包含工作区未提交改动。重部署会停止旧进程并重置人工验收数据。
 - `start` 不重置数据；`reset` 停止并删除该环境的数据目录，下次启动生成新的 Token 与主密钥。
 - `token` 只在本机终端输出当前 Token；不要写入文档、日志或验收记录。
-- 默认部署了 Node 应用但没有构建步骤；`npm ci` 只在部署快照中安装依赖并准备运行时与可选 Provider。
+- 默认部署了 Node 应用但没有构建步骤；`npm ci` 只在部署快照中安装依赖并准备 vendored runtime 与可选 Provider（`postinstall` 运行 `scripts/prune-runtime.mjs`）。
 - 管理脚本会自动选择满足项目要求的 Node：优先 `ANY_CONNECTORS_NODE`，其次当前 PATH、仓库 `.tools/node*/bin/node`、`~/.nvm` 中已安装的版本；部署时使用的绝对路径会写入 `deploy.env` 的 `DEPLOY_NODE`，后续 `token`/`start`/`status` 直接复用它。
 - 若机器没有兼容 Node，可显式指定：`ANY_CONNECTORS_NODE=/path/to/node ./acceptance-env.sh start`。
 
@@ -67,4 +67,10 @@ cd tmp/acceptance
 
 ## 5. 人工验证项
 
-真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9 在人工验收环境或具备相应外部环境的机器上验证；自动化假服务不替代真实环境结果。验收基线见 [实施计划](implementation-plan.md)。
+真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9、真实外部 MCP 在人工验收环境或具备相应外部环境的机器上验证；自动化假服务不替代真实环境结果。验证步骤与通过标准见 [core-chain-checklist.md](core-chain-checklist.md) 第 4 节，结果记录在 [acceptance-record.md](acceptance-record.md)；验收基线见 [实施计划](implementation-plan.md)。
+
+## 6. 环境核对
+
+- 自动化命令不得读写 `tmp/acceptance`；`npm test`、`npm run verify`、`node scripts/acceptance.mjs`、`node scripts/ui-check.mjs` 只使用 `data/acceptance`（4515）、`data/acceptance-ui`（4516）与临时目录。
+- 验收记录只写环境、端口、数据目录与命令；不写 Token、凭据或请求/响应正文。
+- 未验证项如实标注；不伪造真实外部环境结果。
