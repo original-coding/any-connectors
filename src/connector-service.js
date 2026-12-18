@@ -76,7 +76,9 @@ export class ConnectorService {
       connectors.push({
         service,
         displayName: provider.displayName || service,
+        description: provider.description,
         categories: provider.categories || [],
+        homepageUrl: provider.homepageUrl,
         authTypes: provider.authTypes || [],
         authLabels: (provider.authTypes || []).map(authLabel),
         actionCount: Array.isArray(provider.actions) ? provider.actions.length : 0,
@@ -127,14 +129,21 @@ export class ConnectorService {
       throw error;
     }
     let setup;
-    try { setup = await this.runtime.json(`/v1/providers/${encodeURIComponent(service)}/setup`); }
+    try { setup = await this.runtime.json(`/v1/providers/${encodeURIComponent(service)}/setup?locale=zh-CN`); }
     catch { setup = { auth: provider.auth || [] }; }
     const connection = (await this.connectionList()).find((item) => item.service === service && (!item.connectionName || item.connectionName === "default"));
-    const authMethods = (setup.data?.auth || setup.auth || provider.auth || []).map((auth) => ({
-      ...auth,
-      label: auth.label || authLabel(auth.type),
-      requiresClientConfig: auth.type === "oauth2",
-    }));
+    // Runtime setup omits some raw auth metadata (e.g. OAuth auth.description). Merge the
+    // Provider definition for onboarding guidance that the setup serializer drops.
+    const rawAuthByType = new Map((provider.auth || []).map((auth) => [auth.type, auth]));
+    const authMethods = (setup.data?.auth || setup.auth || provider.auth || []).map((auth) => {
+      const raw = rawAuthByType.get(auth.type);
+      return {
+        ...auth,
+        ...(auth.description === undefined && raw?.description ? { description: raw.description } : {}),
+        label: auth.label || raw?.label || authLabel(auth.type),
+        requiresClientConfig: auth.type === "oauth2",
+      };
+    });
     return {
       service,
       displayName: provider.displayName || packageEntry?.displayName || service,
@@ -143,9 +152,11 @@ export class ConnectorService {
       homepageUrl: provider.homepageUrl,
       authTypes: provider.authTypes || [],
       authMethods,
-      credentialValidation: Boolean(
-        !mcp && (packageEntry?.credentialValidation ?? authMethods.some((auth) => auth.testAction)),
-      ),
+      // Only an explicit package declaration counts as "validated": runtime validation
+      // is performed by Provider credentialValidators, not by auth.testAction metadata.
+      // Packages that do not declare it are shown as 未验证 rather than inferring a
+      // capability the runtime may not have.
+      credentialValidation: Boolean(!mcp && packageEntry?.credentialValidation === true),
       help: packageEntry?.help,
       oauthClient: setup.data?.oauthClient,
       actions: (provider.actions || []).map((action) => ({
@@ -312,6 +323,7 @@ export class ConnectorService {
   }
 
   async updateMcpService(service, body) {
+    if (!body || typeof body !== "object") throw this.httpError(400, "invalid_input", "请求体必须是 JSON 对象。");
     const current = (await this.customMcpServices()).find((entry) => entry.service === service);
     if (!current) throw this.httpError(404, "connector_not_found", "远端 MCP 服务不存在。");
     const payload = {
@@ -405,7 +417,13 @@ export class ConnectorService {
 
   upstreamError(error, fallback) {
     const status = error.status && error.status >= 400 && error.status < 600 ? error.status : 502;
-    const message = fallback;
+    // Runtime error envelopes are provider-safe and actionable (e.g. credential
+    // verification diagnostics or OAuth/MCP setup hints). Network failures and
+    // unstructured failures keep the local fallback so no raw upstream body or
+    // transport error reaches the browser.
+    const runtimeMessage = error.body?.error?.message;
+    const safeMessage = typeof runtimeMessage === "string" ? runtimeMessage.trim() : "";
+    const message = safeMessage && safeMessage.length <= 300 && !/[\r\n]/.test(safeMessage) ? safeMessage : fallback;
     const safe = new Error(message);
     safe.status = status;
     safe.code = error.code || "upstream_failed";

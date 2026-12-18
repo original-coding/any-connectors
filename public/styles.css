@@ -169,3 +169,14 @@ pre.schema { background: #f7f8fa; border: 1px solid var(--line); border-radius: 
   .form-grid { grid-template-columns: 1fr; }
   .stat-row { grid-template-columns: repeat(2, 1fr); }
 }
+.intro-panel { margin-bottom: 14px; }
+.intro-panel p { margin: 0; font-size: 12.5px; line-height: 1.6; color: #4b5563; }
+.intro-panel p + p { margin-top: 8px; }
+.intro-panel a, .small-text a, .help a, .alert a, #oauth-status a { color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }
+.setup-steps { margin: 8px 0; padding-left: 20px; font-size: 12px; line-height: 1.65; }
+.scope-info code { background: #f1f3f5; border-radius: 5px; padding: 1px 5px; font-size: 11px; }
+.tool-list { margin: 8px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 12px; }
+.tool-list li { font-size: 12.5px; line-height: 1.55; }
+.tool-list li p { margin: 4px 0 0; }
+.checkbox-row { align-items: flex-start; line-height: 1.5; }
+.checkbox-row input { margin-top: 2px; }

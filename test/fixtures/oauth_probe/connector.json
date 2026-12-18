@@ -1,0 +1,13 @@
+{
+  "service": "oauth_probe",
+  "displayName": "OAuth Probe",
+  "version": "1.0.0",
+  "entry": "index.js",
+  "source": "test fixture: hand-written OAuth CustomProvider for onboarding tests",
+  "providerReference": "hand-written test CustomProvider; not a real provider; used to verify OAuth onboarding guidance rendering",
+  "license": "MIT",
+  "help": {
+    "description": "OAuth Probe 官方接入说明：在 Provider 控制台创建 OAuth 应用并登记回调地址。",
+    "docsUrl": "https://docs.example.test/oauth-probe/start"
+  }
+}
