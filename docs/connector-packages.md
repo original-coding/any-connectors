@@ -1,6 +1,6 @@
 # Provider 包规范
 
-> OpenConnector Provider 是实现与分发的基础：已有 Provider 包直接复用，自定义 Provider 以同一格式编写。当前参考版本为 `@oomol-lab/open-connector@1.12.1`；本项目由 vendored runtime（`vendor/open-connector/`）提供 Provider-facing API 与运行时，来源与校验和见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)。
+> OpenConnector Provider 是实现与分发的基础：已有 Provider 包直接复用，自定义 Provider 以同一格式编写。当前参考版本为 `@oomol-lab/open-connector@1.12.1`；本项目由 vendored runtime（`vendor/open-connector/`）提供 Provider-facing API 与运行时，来源、裁剪范围与保留文件校验和见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)。
 
 ## 1. 包形态
 
@@ -12,36 +12,42 @@
   - `displayName`：展示名；
   - `version`：包版本；
   - `source`：来源说明；
-  - `providerReference`：参考的 OpenConnector Provider/版本/commit/文件与偏差；
-  - `license`：许可证标识与 NOTICE（如适用）；
-  - `credentialValidation`：可选布尔值，声明 Provider 是否提供凭据校验器；控制台据此显示“已校验”或“未验证”。未声明时按 auth 定义的 `testAction` 推断；内置可选包显式声明；
+  - `providerReference`：参考的 OpenConnector 版本/来源（vendored 路径与上游版本）及任何偏差；
+  - `license`：许可证标识与 NOTICE 引用（复用 OpenConnector Provider 时指向 `vendor/open-connector/NOTICE.md`）；
+  - `credentialValidation`：可选布尔值，声明 Provider 是否提供凭据校验器；控制台据此显示“已校验”或“未验证”。未声明时按 auth 定义的 `testAction` 推断；内置可选包显式声明且与 Provider 实际校验器一致；
   - 二选一：
     - `entry`：入口的包内相对路径，模块导出 `CustomProvider`（命名导出 `provider` 或 default），返回 `{ provider: { definition, load } }`；
-    - `builtinService`：选择一个 OpenConnector 内置 Provider 的 service，包不携带 Provider 代码；本项目随附的 GitHub、Hacker News、企业微信机器人、企业微信 MCP 包使用此方式。
-- **安装元数据** `.installed.json`：由安装器写入，包含 `enabled`、包文件 SHA-256 校验和、安装时间与来源。
+    - `builtinService`：选择一个 OpenConnector 内置 Provider 的 service，包不携带 Provider 代码；内置包装的 `builtinService` 必须等于 `service`。本项目随附的 GitHub、Hacker News、企业微信机器人、企业微信 MCP 包使用此方式。
+- **安装元数据** `.installed.json`：由安装器写入，包含 `enabled`、包文件 SHA-256 校验和、安装时间与来源；权限为 `0600`。
 - **可选接入引导** `help`：`description` 与 `docsUrl` 在控制台展示为帮助链接，不覆盖 Provider 自身字段说明。
 
 Provider definition 中的认证方式、字段、action schema、读写提示是行为事实源；包装清单不重复定义或覆盖 Provider 行为。
 
 ### 内置可选包
 
-| 包目录 | service | 方式 | 说明 |
-| --- | --- | --- | --- |
-| `packages/github` | `github` | `builtinService` | 复用 GitHub REST Provider（OAuth / API key / 自定义凭据） |
-| `packages/hackernews` | `hackernews` | `builtinService` | 复用公开 Hacker News Provider |
-| `packages/wecom_bot` | `wecom_bot` | `builtinService` | 复用企业微信机器人（群 webhook + API 模式智能机器人；控制面提供本地扫码创建） |
-| `packages/wecom_mcp` | `wecom_mcp` | `builtinService` | 复用企业微信单 MCP URL Provider |
-| `packages/zentao` | `zentao` | `entry` | 本项目 REST Provider 包，URL + 手动 Token，10 个只读动作 |
+| 包目录 | service | 方式 | 来源（上游 1.12.1，Provider 文件未改写） | 凭据校验 | 说明与偏差 |
+| --- | --- | --- | --- | --- | --- |
+| `packages/github` | `github` | `builtinService` | `vendor/open-connector/src/providers/github/**` + `assets/open-connector/catalog/apps/github.json` | 是 | 复用 GitHub REST Provider（OAuth / API key / 自定义凭据）；包装仅提供 `credentialValidation` 与 NOTICE 引用 |
+| `packages/hackernews` | `hackernews` | `builtinService` | `vendor/open-connector/src/providers/hackernews/**` + `assets/open-connector/catalog/apps/hackernews.json` | 否 | 复用公开 Hacker News Provider（no-auth） |
+| `packages/wecom_bot` | `wecom_bot` | `builtinService` | `vendor/open-connector/src/providers/wecom_bot/**` + `assets/open-connector/catalog/apps/wecom_bot.json` | 是 | 复用企业微信机器人（群 webhook + API 模式智能机器人）；包装提供 `help` 官方文档入口；本地扫码创建（`src/wecom-scan-service.js`）为控制面薄包装，保存走 runtime 连接流程 |
+| `packages/wecom_mcp` | `wecom_mcp` | `builtinService` | `vendor/open-connector/src/providers/wecom_mcp/**` + `assets/open-connector/catalog/apps/wecom_mcp.json` | 是 | 复用企业微信单 MCP URL Provider；包装提供 `help` 官方文档入口；扫码创建仅属于 `wecom_bot`，两者不混用 |
+| `packages/zentao` | `zentao` | `entry` | 本项目 OpenConnector 兼容自定义包（`packages/zentao/{index.js,provider.js}`），使用 vendored `@oomol-lab/open-connector/provider` | 是 | 无上游 zentao Provider；URL + 手动 Token、只读 10 个动作、v2 主路径 + v1 成员/工时、校验器调用 `projects_list`；详见第 4 节 |
+
+上游 Provider 文件保持逐字节一致，SHA-256 清单记录在 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)；每个包的 `providerReference` 记录具体来源与偏差。除 `vendor/open-connector/` 的许可证文件外，内置包装沿用其 NOTICE 与 Modified Apache-2.0 约定。
 
 ## 2. 人工分发、安装与存储
 
-- **分发方式**：人工分发——仓库内置可选包、本机目录、上传 zip；由用户在本机安装与更新。
-- 包安装到 `dataDir/packages/<service>/`；zip 需包含根目录或唯一顶层目录下的 `connector.json`，拒绝绝对路径与 `..` 路径。
-- 安装后包被启用，runtime 重建并注册 Provider，同时写入 `.installed.json` 校验和；重复安装同一 service 即更新。
-- 禁用包修改 `.installed.json` 并重建 runtime，保留包文件与连接；卸载删除包目录并删除对应本地连接。
-- 安装/加载前验证清单字段、service 格式、入口不得逃出包目录；内置选择须在当前裁剪后的 OpenConnector 目录中存在；自定义 Provider 入口加载失败不替换现有包。
-- 包可以自带 `node_modules`；安装、启用与运行都保留自带依赖。未自带时，安装器在包目录创建指向宿主 `node_modules` 的符号链接，以解析 `@oomol-lab/open-connector/provider`；宿主通过根 `package.json` 的 `file:vendor/open-connector` 把 `@oomol-lab/open-connector` 解析到 vendored runtime，包依赖解析仍走宿主 `node_modules`；禅道包依赖宿主运行时。
-- 内置可选 Provider 由 `vendor/open-connector/` 裁剪与 `scripts/prune-runtime.mjs` 限定：只保留可选包对应的内置 Provider 代码与目录；运行时通过 `getConnectorBuildOptions({ providers })` 为已启用包生成目录资产；不在裁剪集合中的内置 Provider 安装会被拒绝。
+- **分发方式**：人工分发——仓库内置可选包、本机目录（相对或绝对路径）、上传 zip；由用户在本机安装与更新。安装第三方 Provider 代码即表示信任其来源。
+- **存储**：包安装到 `dataDir/packages/<service>/`；`.installed.json` 记录 `enabled`、包文件校验和、安装时间与来源。校验和覆盖包内文件（不含 `.installed.json`、不含宿主 `node_modules` 符号链接），并在 `/api/packages` 与连接器详情的包信息中可见（含 `source`、`version`、`providerReference`、`installedAt`）。
+- **zip 布局**：zip 必须在根目录、或在唯一顶层目录下直接包含 `connector.json`；拒绝绝对路径、`..` 路径、盘符路径、反斜杠路径与非法 zip；多个顶层目录、嵌套过深或缺少 `connector.json` 的归档会被拒绝。
+- **清单与入口校验**：安装前验证必填字段、`service` 格式、`entry`/`builtinService` 互斥、`help` 与 `credentialValidation` 类型；内置选择须存在于当前裁剪后的 OpenConnector catalog（`getConnectorAssetDirectory()` 指向 `vendor/open-connector/assets/open-connector/`）；自定义入口必须位于包内（路径与真实路径均不得逃出包目录）且为文件；入口模块须成功加载并导出有效 `CustomProvider`，其 `definition.service` 必须与 `service` 一致。失败返回 400 并带错误码（`invalid_package`、`unsafe_zip`、`invalid_zip`、`unknown_bundled_provider`、`package_load_failed`），不触碰现有包。
+- **重复安装即更新**：安装先在 `dataDir/packages/.install-*` 中暂存、校验并在需要时预加载入口，成功后原子替换目标目录；更新后旧文件不再保留，版本、校验和、来源与动作立即生效；入口加载失败时现有包保持不变。
+- **启停**：禁用包修改 `.installed.json` 的 `enabled` 并重建 runtime，包文件与本地连接保留；启用后重建 runtime，动作立即可用。`/api/packages/:service/{enable,disable}` 与 `/api/connectors/:service/{enable,disable}` 等效。
+- **卸载**：删除 `dataDir/packages/<service>/`，删除对应本地连接，并重建 runtime；卸载后动作不可用。卸载不触碰远端账号。
+- **依赖解析**：包可以自带 `node_modules`；安装、启用、更新与运行都保留自带依赖，不替换为宿主链接。未自带时，安装器在包目录创建指向宿主 `node_modules` 的符号链接，以解析 `@oomol-lab/open-connector/provider`；宿主通过根 `package.json` 的 `file:vendor/open-connector` 把 `@oomol-lab/open-connector` 解析到 vendored runtime（Provider API 落点为 `vendor/open-connector/src/provider.js`）。部署布局中 `src/`、`packages/` 与 `node_modules/` 位于应用根目录即可。
+- **运行时重建与加载**：安装、更新、启用、禁用与卸载都通过 `RuntimeManager.restart()` 重建 runtime；内置包以 `getConnectorBuildOptions({ providers })` 生成当前启用包的目录资产并由 runtime 加载，自定义包通过 `customProviders` 注册；变更即时生效。
+- **内置裁剪一致性**：内置可选 Provider 由 `vendor/open-connector/` 裁剪与 `scripts/prune-runtime.mjs` 的 `KEEP` 限定：只保留可选包对应的内置 Provider 源码与 catalog，并重建 executor registry 与 catalog index；脚本幂等，可由 `npm install` 的 `postinstall` 重复执行。`test/provider-list.test.js` 守护 `KEEP`、`packages/*`、vendor 目录/catalog/registry 与 `UPSTREAM.md` 校验和的双向一致；不在裁剪集合中的内置 Provider 安装会被拒绝。
+- **信任提示**：控制台安装入口明确提示“安装第三方 Provider 代码即表示信任其来源”；安装前可查看包来源、版本与安装后校验和。
 
 ## 3. 入口与加载契约
 
@@ -70,19 +76,34 @@ export const provider = {
 
 - 定义中的 action id 以 `<service>.` 开头；运行时负责执行器与 action 的匹配。
 - 执行器通过传入的 `fetcher` / `signal` 发起请求，使用 `ProviderRequestError` 表达上游错误；私有网络访问使用 `isPrivateNetworkAccessAllowed`。
-- 凭据校验器（`credentialValidators.customCredential` 等）用于保存前测试；没有校验器时 OpenConnector 仍保存连接，控制面显示“未验证”。
+- 凭据校验器（`credentialValidators.customCredential` 等）用于保存前测试；没有校验器时 OpenConnector 仍保存连接，控制面显示“未验证”。`connector.json` 的 `credentialValidation` 应与 Provider 实际提供的校验器一致。
+- 安装器在替换现有包之前验证入口可加载、导出形状与 `definition.service`；`load()` 返回的执行器与校验器由 runtime 在注册后按需加载。
 - 自定义 Provider 包保持 OpenConnector provider-facing API 不变；该 API 由 vendored runtime 的 `@oomol-lab/open-connector/provider` 导出提供；接入适配放在入口（薄包装）与控制面。
+- 构建/目录资产 API：`getConnectorAssetDirectory()` 返回 `vendor/open-connector/assets/open-connector/`；`getConnectorBuildOptions({ providers })` 按选定 Provider 生成 `catalog/apps`、`apps-index.json` 与迁移目录，供 runtime 启动使用。
 
 ## 4. 禅道 Provider 包
 
-- `service: zentao`；`authTypes: ["custom_credential"]`；字段 `baseUrl`（非 secret）与 `token`（secret）；校验器调用 `projects_list`。
+- `service: zentao`；`entry: index.js`；`authTypes: ["custom_credential"]`；字段 `baseUrl`（非 secret）与 `token`（secret）；校验器调用 `projects_list`。
 - 只读动作（10 个）：`projects_list`、`project_get`、`project_executions_list`、`execution_tasks_list`、`task_get`、`users_list`、`project_team_workhour`、`execution_get`、`task_detail`、`task_effort_list`。
 - 直接调用禅道 21.7.9 REST（v2 主路径 + v1 成员/工时），不依赖外部 MCP 服务、本地进程或 `zentao-mcp`。
+- 偏差原因：OpenConnector 没有现成 zentao Provider；禅道接入采用官方 REST 与手动 Token（不保存账号密码、无登录动作），只暴露只读 10 个动作，成员/工时等字段落在 v1 接口；这些偏差记录在 `packages/zentao/connector.json` 的 `providerReference`。
 - 输出为原始字段/对象；不做汇总、指标或成本计算。真实环境字段/权限/Token TTL 为人工验证项，见 [禅道接口参考](reference/zentao/api/zentao-21.7.9-read-only.md)。
 
-## 5. 信任与安全
+## 5. 依赖与体积
+
+- 运行时直接依赖固定为 3 个：`@oomol-lab/open-connector`（`file:vendor/open-connector`）、`fflate`（zip 安装/备份导入）、`qrcode-svg`（本地生成扫码二维码）；Provider 包与人工分发不新增运行时依赖。
+- vendored runtime 的 `package.json` 保持上游 33 个直接依赖声明；运行时按选定 Provider 裁剪，不加载全量 Provider 目录。
+- 实测记录（Node v24.22.1，`node scripts/measure-runtime.mjs` 可复测；完整数据见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [OpenConnector 参考](reference/openconnector.md)）：
+  - `vendor/open-connector/`：3,221,155 bytes（3.07 MiB，含 `UPSTREAM.md`）、568 个文件；KEEP Provider 源码 40 个、catalog 4 个；完整上游 1.12.1 解包 175M、9,949 个文件。
+  - `packages/`：18,223 bytes（0.02 MiB）、7 个文件（5 个包装清单 + 禅道入口/Provider）。
+  - 安装后 `node_modules`：366 个包、81,739,373 bytes（78.0 MiB，含传递依赖）。
+  - 默认 4 个内置 Provider 启动：约 17–18ms、RSS 约 83–85 → 89–91 → 94–96MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。
+- 新增依赖须说明用途、替代方案与体积代价。
+
+## 6. 信任与安全
 
 - 人工安装的 Provider 包可执行代码，安装即表示信任其来源；包来源、版本与校验和可见。
+- 安装、启停、卸载与加载失败的响应只包含错误码与可操作提示；不得包含凭据值或完整敏感请求/响应。
 - Provider 必需的 OAuth scope 属于 Provider 协议；访问权限由本地单 Token 与网络策略约束。
 - 包输出保持最小披露：不输出凭据或完整敏感请求/响应；日志与错误脱敏。
 - 复用 OpenConnector 代码与 Provider 时在 `vendor/open-connector/` 保留其 `LICENSE.txt`、`LICENSE-APACHE-2.0.txt`、`NOTICE.md`；本地自用，不提供托管服务。

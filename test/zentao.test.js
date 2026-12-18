@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { loadConfig } from "../src/config.js";
-import { makeApp, installPath, lanAddress, saveConnection } from "./helpers.js";
+import { adminJson, makeApp, installPath, lanAddress, saveConnection } from "./helpers.js";
 
 async function fakeZentao() {
   const address = lanAddress();
@@ -72,6 +72,9 @@ test("禅道 Provider 包：只读动作集合、假 REST、凭据不回显", as
     assert.equal(detail.data.authMethods[0].fields.find((field) => field.key === "token").secret, true);
     assert.equal(detail.data.credentialValidation, true);
     assert.equal(detail.data.homepageUrl, "https://www.zentao.net");
+    assert.match(detail.data.package.providerReference, /OpenConnector-compatible custom Provider/);
+    assert.match(detail.data.package.providerReference, /read-only 10 actions/);
+    assert.match(detail.data.package.providerReference, /URL \+ manual Token/);
 
     const saved = await saveConnection(ctx.request, "zentao", {
       authType: "custom_credential",
@@ -80,6 +83,8 @@ test("禅道 Provider 包：只读动作集合、假 REST、凭据不回显", as
     assert.equal(saved.status, 200);
     const savedText = await saved.text();
     assert.equal(savedText.includes("valid-zentao-token"), false);
+    const storedConnection = (await adminJson(ctx.app, "/api/connections")).find((entry) => entry.service === "zentao");
+    assert.equal(storedConnection?.configured, true);
 
     const actions = [
       ["projects_list", {}],
@@ -108,9 +113,15 @@ test("禅道 Provider 包：只读动作集合、假 REST、凭据不回显", as
       values: { baseUrl: fake.baseUrl, token: "wrong-secret-token" },
     });
     assert.equal(badToken.status, 400);
-    const badText = await badToken.text();
+    const badData = JSON.parse(await badToken.text());
+    assert.equal(badData.error.code, "credential_verification_failed");
+    const badText = JSON.stringify(badData);
     assert.equal(badText.includes("wrong-secret-token"), false);
     assert.equal(badText.includes("valid-zentao-token"), false);
+
+    const stillStored = (await adminJson(ctx.app, "/api/connections")).find((entry) => entry.service === "zentao");
+    assert.equal(stillStored?.id, storedConnection.id, "校验失败不应替换已有连接");
+    assert.equal(stillStored.configured, true);
 
     const preserved = await ctx.json("/v1/actions/zentao.project_get", { method: "POST", body: { input: { id: "101" } } });
     assert.equal(preserved.response.status, 200);

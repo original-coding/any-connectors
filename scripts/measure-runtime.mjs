@@ -9,8 +9,10 @@ import { fileURLToPath } from "node:url";
 import { createConnectorRuntime } from "@oomol-lab/open-connector";
 import { getConnectorBuildOptions } from "@oomol-lab/open-connector/build";
 
-const VENDOR = fileURLToPath(new URL("../vendor/open-connector/", import.meta.url));
-const NODE_MODULES = fileURLToPath(new URL("../node_modules/", import.meta.url));
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const VENDOR = join(ROOT, "vendor", "open-connector");
+const NODE_MODULES = join(ROOT, "node_modules");
+const PACKAGES = join(ROOT, "packages");
 
 async function readKeep() {
   const source = await readFile(new URL("./prune-runtime.mjs", import.meta.url), "utf8");
@@ -40,19 +42,29 @@ async function directoryStats(directory) {
   return { bytes, files, packageManifests };
 }
 
+const keep = await readKeep();
 const providersArg = process.argv.find((arg) => arg.startsWith("--providers="));
 const selected = providersArg === undefined
-  ? await readKeep()
+  ? keep
   : providersArg.slice("--providers=".length).split(",").filter(Boolean);
 
+const rootPackage = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8"));
 const vendorPackage = JSON.parse(await readFile(join(VENDOR, "package.json"), "utf8"));
 const vendorStats = await directoryStats(VENDOR);
 const nodeModulesStats = await directoryStats(NODE_MODULES);
+const packageStats = await directoryStats(PACKAGES);
 let providerFiles = 0;
-for (const service of await readKeep()) {
+for (const service of keep) {
   providerFiles += (await directoryStats(join(VENDOR, "src", "providers", service))).files;
 }
 const catalogApps = (await readdir(join(VENDOR, "assets", "open-connector", "catalog", "apps"))).filter((name) => name.endsWith(".json")).length;
+const bundled = [];
+const custom = [];
+for (const entry of await readdir(PACKAGES, { withFileTypes: true })) {
+  if (!entry.isDirectory()) continue;
+  const manifest = JSON.parse(await readFile(join(PACKAGES, entry.name, "connector.json"), "utf8"));
+  (manifest.builtinService ? bundled : custom).push(manifest.service);
+}
 
 const dataDir = join(tmpdir(), `any-connectors-measure-${process.pid}-${Date.now()}`);
 const prepared = await getConnectorBuildOptions({ providers: selected });
@@ -86,6 +98,8 @@ try {
     providers: selected,
     vendor: {
       path: "vendor/open-connector",
+      upstream: `@oomol-lab/open-connector@${vendorPackage.version}`,
+      keep,
       bytes: vendorStats.bytes,
       mib: +(vendorStats.bytes / 1048576).toFixed(2),
       files: vendorStats.files,
@@ -93,7 +107,18 @@ try {
       catalogApps,
       declaredDependencies: Object.keys(vendorPackage.dependencies || {}).length,
     },
+    packages: {
+      path: "packages",
+      bytes: packageStats.bytes,
+      mib: +(packageStats.bytes / 1048576).toFixed(2),
+      files: packageStats.files,
+      bundled: bundled.sort(),
+      custom: custom.sort(),
+    },
     dependencies: {
+      direct: Object.keys(rootPackage.dependencies || {}),
+      directCount: Object.keys(rootPackage.dependencies || {}).length,
+      vendorDeclared: Object.keys(vendorPackage.dependencies || {}).length,
       installedPackages: nodeModulesStats.packageManifests,
       nodeModulesBytes: nodeModulesStats.bytes,
       nodeModulesMib: +(nodeModulesStats.bytes / 1048576).toFixed(1),
@@ -105,6 +130,7 @@ try {
       rssAfterCatalogMb: +(afterCatalogRss / 1048576).toFixed(1),
       providerCount: providerList.length,
       actionCount: actions,
+      actionsByProvider: Object.fromEntries(providerList.map((provider) => [provider.service, provider.actions?.length ?? 0])),
     },
   }));
 } finally {
