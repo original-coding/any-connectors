@@ -29,7 +29,7 @@
 
 - `npm test`：**57/57 通过**（Node 24，`--test-concurrency=1`；T07 未新增后端测试，仅改控制台与 UI 检查）。
 - `node scripts/ui-check.mjs`：**19 组通过**；无 pageerror / JS console 错误；14 条预期失败请求的浏览器资源日志被过滤；`data/acceptance-ui` 隔离并在结束后清理。
-- `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs`：19 组通过并生成 8 张脱敏 PNG（约 100–222KB，单张均 < 500KB）。
+- `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs`：19 组通过并生成 8 张脱敏 PNG（约 91–221KB，单张均 < 500KB）。
 - `npm run verify`：通过（测试 + 文档与 ticket 检查 + 独立验收环境 `data/acceptance` + UI 无头检查）。
 
 ## 1. 七环节逐项清单
