@@ -68,12 +68,12 @@ node scripts/measure-runtime.mjs     # 复测体积、依赖与启动数据
 | --- | --- |
 | 裁剪后 `du -sh vendor/open-connector` | 2.9M（随文件系统块分配浮动；以文件内容合计为准） |
 | 裁剪后文件数 | 361 个文件（上游保留 360 个 + 本文件 `UPSTREAM.md`）：163 个 `.js`、163 个 `.d.ts`、29 个资产文件、6 个 JSON |
-| 上游保留文件内容合计 | 约 1.74M（实测 1,825,634 bytes / 1.74 MiB，含本文件；以 `measure-runtime` 为准）；`du -sb` 含目录项约 2.0M |
+| 上游保留文件内容合计 | 约 1.74M（实测 1,826,284 bytes / 1.74 MiB，含本文件；以 `measure-runtime` 为准）；`du -sb` 含目录项约 2.0M |
 | KEEP Provider 源码文件 / catalog 文件 | 40 / 4 |
 | 迁移文件 | 24 个 SQLite 迁移（`assets/open-connector/migrations/*.sql`）；PostgreSQL 迁移已移除 |
 | vendor `package.json` 声明的直接依赖 | 11 个（T03 收敛；T08 移除 `pg`；原 33 个） |
 | 安装后 `node_modules` | 92 个包（含嵌套 `package.json`）、`du -sh node_modules` 40M、内容合计 29,639,067 bytes（28.3 MiB） |
-| 启动（`node scripts/measure-runtime.mjs`，默认 KEEP 4 个 Provider） | `startMs` 16；RSS 79.5 → 85.6 → 92.0 MB；`providerCount` 4；`actionCount` 217 |
+| 启动（`node scripts/measure-runtime.mjs`，默认 KEEP 4 个 Provider） | `startMs` 16；RSS 78.5 → 84.6 → 91.4 MB；`providerCount` 4；`actionCount` 217 |
 
 说明：
 
