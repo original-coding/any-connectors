@@ -1,0 +1,25 @@
+name: any-connectors-${ANY_CONNECTORS_UID}
+
+services:
+  any-connectors:
+    image: any-connectors:local
+    restart: unless-stopped
+    network_mode: host
+    user: "${ANY_CONNECTORS_UID}:${ANY_CONNECTORS_GID}"
+    environment:
+      HOME: /var/lib/any-connectors
+      ANY_CONNECTORS_HOST: 127.0.0.1
+      ANY_CONNECTORS_PORT: ${ANY_CONNECTORS_PORT}
+      ANY_CONNECTORS_DATA_DIR: /var/lib/any-connectors
+      ANY_CONNECTORS_PUBLIC_ORIGIN: ${ANY_CONNECTORS_PUBLIC_ORIGIN}
+      ANY_CONNECTORS_TOKEN: ${ANY_CONNECTORS_TOKEN:-}
+      OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK: ${OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK:-true}
+      OOMOL_CONNECT_EGRESS_TRUSTED_HOSTS: ${OOMOL_CONNECT_EGRESS_TRUSTED_HOSTS:-}
+    volumes:
+      - "${ANY_CONNECTORS_DATA_DIR}:/var/lib/any-connectors"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.ANY_CONNECTORS_PORT + '/health').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 5s

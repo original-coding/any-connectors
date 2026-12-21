@@ -14,6 +14,7 @@
 ## 运维与验收
 
 - [运行手册](runbook.md) — 启动、配置、命令、Provider 包导入、Agent 接入与排障；
+- [发布流程](release.md) — Linux Docker Compose 与 Windows 托盘发布、安装、升级与回滚；
 - [人工验收环境](acceptance-env.md) — 独立部署、端口/数据目录隔离与操作规则；
 - [核心链路实施与验收清单](core-chain-checklist.md) — 7 环节与接入标准逐项证据、人工验证步骤与 UI 检查；
 - [验收记录](acceptance-record.md) — 环境、命令与结果、原生基线对照、范围核对、体积/依赖与人工项状态；

@@ -13,6 +13,7 @@
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "check": "node scripts/check-docs.mjs",
     "verify": "node scripts/verify.mjs",
+    "release": "bash scripts/release.sh",
     "postinstall": "node scripts/prune-runtime.mjs",
     "prepare-runtime": "node scripts/prune-runtime.mjs",
     "test:ui": "node scripts/ui-check.mjs"

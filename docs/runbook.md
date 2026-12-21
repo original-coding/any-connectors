@@ -1,6 +1,6 @@
 # 运行手册
 
-> 启动、配置、Provider 包人工分发、Agent 接入与验收环境。产品行为见 [functional-design.md](functional-design.md)，实现路线见 [implementation-plan.md](implementation-plan.md)，验收结果见 [acceptance-record.md](acceptance-record.md)。
+> 启动、配置、Provider 包人工分发、Agent 接入与验收环境。产品行为见 [functional-design.md](functional-design.md)，实现路线见 [implementation-plan.md](implementation-plan.md)，验收结果见 [acceptance-record.md](acceptance-record.md)；Linux Docker Compose 与 Windows 托盘发布见 [release.md](release.md)。
 
 ## 1. 前置条件
 

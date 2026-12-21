@@ -52,6 +52,7 @@
 | Provider 包与人工分发 | [docs/connector-packages.md](docs/connector-packages.md) |
 | 连接器接入体验标准 | [docs/connector-onboarding-standard.md](docs/connector-onboarding-standard.md) |
 | 启动、命令、排障 | [docs/runbook.md](docs/runbook.md) |
+| Linux Docker Compose / Windows 托盘发布与安装 | [docs/release.md](docs/release.md) |
 | 人工验收环境 | [docs/acceptance-env.md](docs/acceptance-env.md) |
 | 7 环节逐项验收与人工验证项 | [docs/core-chain-checklist.md](docs/core-chain-checklist.md) |
 | 验收记录、基线与体积/依赖 | [docs/acceptance-record.md](docs/acceptance-record.md)、[docs/reference/openconnector.md](docs/reference/openconnector.md) |

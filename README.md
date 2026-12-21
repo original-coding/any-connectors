@@ -42,6 +42,7 @@ node scripts/acceptance.mjs               # 独立端口/数据目录验收（da
 node scripts/ui-check.mjs                 # 19 组无头浏览器 UI 检查（data/acceptance-ui、4516；需本机 Chrome + playwright-core）
 UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs   # 重新生成 8 张脱敏截图到 docs/acceptance/ui/
 npm run verify            # 测试 + 文档/ticket 检查 + 独立验收 + UI 检查
+bash scripts/release.sh                   # 基于当前项目状态：发布前检查 + 构建 Linux Docker Compose 与 Windows 托盘安装包
 node scripts/measure-runtime.mjs          # 复测 vendor/依赖体积与启动数据
 node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网在临时目录安装原生依赖）
 ```
@@ -66,6 +67,7 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 查看该环境 Token
 - [Provider 包规范](docs/connector-packages.md) — 包形态、人工分发、加载与禅道 Provider；
 - [连接器接入实施标准](docs/connector-onboarding-standard.md) — 接入体验的强制标准；
 - [运行手册](docs/runbook.md) — 命令、数据、验收环境与排障；
+- [发布流程](docs/release.md) — Linux Docker Compose 与 Windows 托盘发布、安装、升级与回滚；
 - [人工验收环境](docs/acceptance-env.md) — 独立部署与操作规则；
 - [核心链路实施与验收清单](docs/core-chain-checklist.md) — 7 环节与接入标准逐项证据、人工验证步骤与 UI 检查；
 - [验收记录](docs/acceptance-record.md) — 环境、命令与结果、基线对照、范围核对与人工项状态；
