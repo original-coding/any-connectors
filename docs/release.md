@@ -4,7 +4,7 @@
 
 ## 1. 产物与前提
 
-- **构建机**：Linux、git、bash、tar/gzip、Docker（构建 Linux 镜像）以及下载 Node 所需的 curl/wget；项目 Node 与 npm 由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`（固定 24.22.1），发布脚本会自动使用它。构建时需要访问 npm registry 与 nodejs.org；Windows Node 压缩包会缓存到 `dist/cache/`。
+- **构建机**：Linux、git、bash、tar/gzip、Docker（构建 Linux 镜像）以及下载 Node 所需的 curl/wget；项目 Node 与 npm 由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`（固定 24.22.1），发布脚本会自动使用它。默认安装列表只准备项目 Node，系统运行依赖需已就绪；干净的 Ubuntu 22.04 可用 `bash scripts/setup-env.sh --full` 通过 apt 安装 curl、git、docker.io、docker-compose-v2 等可选系统依赖到系统，首次加入 docker 组后需重新登录。构建时需要访问 npm registry 与 nodejs.org；Windows Node 压缩包会缓存到 `dist/cache/`。
 - **Linux 目标机**：Linux（架构与包名一致）、Docker Engine 与 Docker Compose v2，当前用户能执行 Docker；不需要 root、Node、npm 或 systemd。默认安装到 `~/any-connectors`，数据目录 `~/any-connectors/data`。
 - **Windows 目标机**：Windows 10/11 x64，PowerShell 5.1（系统自带）；不需要 Node、npm 或管理员权限。
 - **Linux 产物**：`any-connectors-<version>-<commit>[-dirty]-linux-<arch>.tar.gz` 与 `.sha256`，包含：
@@ -30,6 +30,7 @@ bash scripts/release.sh --skip-checks         # 跳过发布前检查
 
 - 构建始终基于**当前项目状态**，不需要 `--ref`/`--tag` 之类的分支或标签参数。要发布某个 tag，先 `git checkout <tag>`，再执行同一命令；当前分支、HEAD 上的 tag 与提交写入两个产物的 `release.json`。
 - `scripts/release.sh` 通过 `scripts/run.sh` 使用项目 Node/npm，默认执行 `npm ci`、`npm test` 与 `node scripts/check-docs.mjs`，再调用 `scripts/release.mjs`；`--skip-checks` 跳过发布前检查。
+- `scripts/setup-env.sh` 默认只准备项目 Node；`--list` 查看默认/全量列表，`--full` 只用于在 Ubuntu/Debian 上把可选系统依赖安装到系统。
 - 构建所用 Node 同时作为 Linux 镜像与 Windows 包内的运行时版本；版本必须满足 `engines.node`。Linux 镜像以 `ubuntu:22.04` 为基础，复制构建机 Node 与系统 CA 证书；Windows Node 从 nodejs.org 下载并按 `SHASUMS256.txt` 校验。
 - 工作区有未提交改动或未跟踪文件时，这些内容进入产物，产物名带 `-dirty`，`release.json` 标记 `dirty: true`；正式发布应使用干净 checkout 的 tag 或提交。
 - 当前状态必须包含 `deploy/linux/`、`deploy/windows/` 与 `deploy/docker/` 发布套件；不包含这些文件的旧 tag 会构建失败。
@@ -85,3 +86,4 @@ cd <资源包>
 - Linux 安装已在 Ubuntu 22.04 主机（Docker Engine + Compose v2）验证：以普通用户安装到用户目录、数据目录挂载到宿主机、`docker compose` 管理、健康检查、Token 读取、内置包安装与升级。
 - Windows 包在 Linux 上完成交叉打包与结构检查；**托盘显示、菜单、Token 复制、开机自启默认关闭、勾选/取消写入注册表、退出停止 Node 服务**属于 Windows 真机验证项，需在 Windows 10/11 上确认。
 - Windows 脚本位于包内 `tray.ps1`，启动脚本为 `Any Connectors.vbs` 与 `start.cmd`；如果执行策略或安全软件拦截 VBS/PowerShell，按 INSTALL.md 的排障说明处理。
+- 干净 `ubuntu:22.04` 容器验证：默认 `setup-env.sh` 在缺少 curl 时明确拒绝；`--full` 通过 apt 安装 curl、git、docker.io、docker-compose-v2 等系统依赖并准备项目 Node，随后 `npm ci`、`npm test`（59/59）与 `bash scripts/release.sh --platform linux` 构建成功。容器无 systemd，Docker 构建通过挂载宿主 Docker socket 验证；真实设备上 Docker daemon 由 `systemctl enable --now docker` 启动。

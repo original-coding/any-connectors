@@ -4,7 +4,7 @@
 
 ## 1. 前置条件
 
-- 项目 Node 固定为 24.22.1，由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`；`./scripts/run.sh <命令>` 与项目脚本自动使用它，不需要手动修改 `PATH`。
+- 项目 Node 固定为 24.22.1，由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`；`./scripts/run.sh <命令>` 与项目脚本自动使用它，不需要手动修改 `PATH`。默认安装列表只准备项目 Node，系统运行依赖（curl/wget、git、Docker 等）需已就绪；干净的 Ubuntu 22.04 可用 `bash scripts/setup-env.sh --full` 将这些可选系统依赖安装到系统。
 - npm 可访问 registry（安装依赖、首次运行原生基线脚本时需要；已安装/缓存后可离线）。
 - 浏览器使用现代 Chrome/Firefox；控制台不依赖 CDN 或前端构建链。
 

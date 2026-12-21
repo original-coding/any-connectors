@@ -24,8 +24,11 @@
 
 项目 Node 固定为 24.22.1，由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`；`./scripts/run.sh` 会在缺失时自动准备。项目脚本、npm 脚本和发布构建都使用这个 Node，不需要手动修改 `PATH`。
 
+默认安装列表只准备项目 Node，并假定系统已有 curl/wget、git、Docker 等运行依赖。`--full` 是可选全量列表，只在 Ubuntu/Debian 上通过 apt 把 curl、git、Docker Engine、Docker Compose v2 等系统依赖安装到系统，不进入项目目录；如果脚本把当前用户加入 docker 组，需要重新登录后 docker 命令才可用。
+
 ```sh
-bash scripts/setup-env.sh
+bash scripts/setup-env.sh                  # 默认：仅项目 Node
+# bash scripts/setup-env.sh --full         # 干净 Ubuntu 22.04：同时把系统可选依赖装到系统
 ./scripts/run.sh npm ci
 ./scripts/run.sh npm start                 # http://127.0.0.1:4310
 ./scripts/run.sh npm run token             # 在另一个终端查看本地运行时 Token

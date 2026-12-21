@@ -71,7 +71,7 @@
 
 开发启动、Token、测试、自动化验收、人工验收环境部署/管理、UI 检查与 Provider 包处理见 [docs/runbook.md](docs/runbook.md) 与 [docs/acceptance-env.md](docs/acceptance-env.md)。
 
-项目 Node 固定为 24.22.1，由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`；`./scripts/run.sh <命令>` 使用项目 Node/npm（项目脚本与 npm 脚本自动使用）。常用门禁：`./scripts/run.sh npm test`（59 项）、`ANY_CONNECTORS_NETWORK_TESTS=1 ./scripts/run.sh npm test`、`./scripts/run.sh node scripts/check-docs.mjs`、`./scripts/run.sh node scripts/acceptance.mjs`、`./scripts/run.sh node scripts/ui-check.mjs`（19 组）、`./scripts/run.sh npm run verify`、`./scripts/run.sh node scripts/measure-runtime.mjs`、`./scripts/run.sh node scripts/baseline.mjs`（首次需联网安装原生依赖）。UI 截图入档：`UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs`；自动化结果与人工项登记到 [docs/acceptance-record.md](docs/acceptance-record.md) 与 [docs/core-chain-checklist.md](docs/core-chain-checklist.md)。
+项目 Node 固定为 24.22.1，由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`；`./scripts/run.sh <命令>` 使用项目 Node/npm（项目脚本与 npm 脚本自动使用）。默认安装列表只准备项目 Node，系统运行依赖（curl/git/Docker 等）需已就绪；干净 Ubuntu 22.04 可用 `bash scripts/setup-env.sh --full` 将这些可选系统依赖安装到系统。常用门禁：`./scripts/run.sh npm test`（59 项）、`ANY_CONNECTORS_NETWORK_TESTS=1 ./scripts/run.sh npm test`、`./scripts/run.sh node scripts/check-docs.mjs`、`./scripts/run.sh node scripts/acceptance.mjs`、`./scripts/run.sh node scripts/ui-check.mjs`（19 组）、`./scripts/run.sh npm run verify`、`./scripts/run.sh node scripts/measure-runtime.mjs`、`./scripts/run.sh node scripts/baseline.mjs`（首次需联网安装原生依赖）。UI 截图入档：`UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs`；自动化结果与人工项登记到 [docs/acceptance-record.md](docs/acceptance-record.md) 与 [docs/core-chain-checklist.md](docs/core-chain-checklist.md)。
 
 ## 约定
 

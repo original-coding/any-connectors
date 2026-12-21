@@ -1,20 +1,151 @@
 #!/usr/bin/env bash
-# 准备项目 Node 环境：按 .node-version 下载并校验 Node 到 .tools/node24。
+# 准备项目 Node 环境。
+# 默认安装列表：仅指定版本的 Node，安装到 .tools/node24。
+# 全量安装列表：项目 Node + 可选系统依赖（通过 apt 安装到系统，不进入项目目录）。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 TOOLS_DIR="$ROOT/.tools"
 NODE_DIR="$TOOLS_DIR/node24"
 VERSION_FILE="$ROOT/.node-version"
+FULL_PACKAGES=(
+  ca-certificates curl git tar gzip mawk coreutils
+  docker.io docker-compose-v2
+)
+
+FULL=0
+LIST=0
 
 die() { echo "错误: $*" >&2; exit 1; }
+
+usage() {
+  cat <<'USAGE'
+用法: bash scripts/setup-env.sh [选项]
+
+默认安装列表:
+  只准备项目 Node（按 .node-version 下载到 .tools/node24）。
+  默认模式假定系统已有 curl/wget、tar、gzip、awk、sha256sum、git、docker 等运行依赖。
+  建议以普通用户运行；需要安装系统依赖时由脚本内部调用 sudo，不要用 sudo 运行整个脚本。
+
+全量安装列表:
+  在默认列表之外，把可选系统依赖通过 apt 安装到系统：
+  ca-certificates curl git tar gzip mawk coreutils docker.io docker-compose-v2
+
+选项:
+  --full        使用全量安装列表，通过 sudo 将系统依赖安装到系统
+  --list        显示默认与全量安装列表
+  --help, -h    显示本帮助
+USAGE
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --full) FULL=1 ;;
+    --list) LIST=1 ;;
+    --help|-h) usage; exit 0 ;;
+    *) die "未知参数: $1（使用 --help 查看用法）" ;;
+  esac
+  shift
+done
 
 [ -f "$VERSION_FILE" ] || die "缺少 $VERSION_FILE"
 NODE_VERSION="$(tr -d ' \r\n' < "$VERSION_FILE")"
 [ -n "$NODE_VERSION" ] || die "$VERSION_FILE 为空"
 
+if [ "$LIST" -eq 1 ]; then
+  echo "默认安装列表:"
+  echo "  - Node v$NODE_VERSION -> $NODE_DIR"
+  echo "全量安装列表:"
+  echo "  - Node v$NODE_VERSION -> $NODE_DIR"
+  echo "  - 系统包（apt，安装到系统）: ${FULL_PACKAGES[*]}"
+  exit 0
+fi
+
+if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
+  echo "提示: 已通过 sudo 运行；建议以普通用户运行，仅让脚本在安装系统依赖时使用 sudo。"
+fi
+
+if [ "$(id -u)" -eq 0 ]; then
+  SUDO=()
+else
+  if command -v sudo >/dev/null 2>&1; then SUDO=(sudo); else SUDO=(); fi
+fi
+TARGET_USER=""
+if [ "$(id -u)" -ne 0 ]; then
+  TARGET_USER="$(id -un)"
+elif [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER}" != "root" ]; then
+  TARGET_USER="$SUDO_USER"
+fi
+
+run_root() {
+  if [ "${#SUDO[@]}" -gt 0 ]; then
+    "${SUDO[@]}" "$@"
+  else
+    "$@"
+  fi
+}
+
+ensure_base_tools() {
+  local missing=()
+  if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then missing+=(curl); fi
+  for tool in tar gzip awk; do
+    command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+  done
+  if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then missing+=(sha256sum); fi
+  if [ "${#missing[@]}" -gt 0 ]; then
+    die "缺少系统运行依赖: ${missing[*]}。在 Ubuntu 22.04 上可执行 bash scripts/setup-env.sh --full 安装可选系统依赖，或手动安装。"
+  fi
+}
+
+warn_optional_tools() {
+  local missing=()
+  command -v git >/dev/null 2>&1 || missing+=(git)
+  command -v docker >/dev/null 2>&1 || missing+=(docker)
+  if command -v docker >/dev/null 2>&1 && ! docker compose version >/dev/null 2>&1; then
+    missing+=(docker-compose-v2)
+  fi
+  if [ "${#missing[@]}" -gt 0 ]; then
+    echo "提示: 缺少可选系统依赖: ${missing[*]}"
+    echo "默认安装列表只准备项目 Node；在 Ubuntu 22.04 上可执行 bash scripts/setup-env.sh --full 安装到系统。"
+  elif command -v docker >/dev/null 2>&1 && ! docker info >/dev/null 2>&1; then
+    echo "提示: docker 已安装但当前用户暂时无法访问 Docker daemon；请确认 daemon 已启动，加入 docker 组后需重新登录。"
+  fi
+}
+
+install_full_packages() {
+  command -v apt-get >/dev/null 2>&1 || die "--full 仅支持 apt 系统（Ubuntu/Debian）"
+  if [ "$(id -u)" -ne 0 ] && [ "${#SUDO[@]}" -eq 0 ]; then
+    die "安装系统依赖需要 root 或 sudo"
+  fi
+  echo "安装列表: 全量（项目 Node + 系统可选依赖）"
+  echo "安装系统可选依赖: ${FULL_PACKAGES[*]}"
+  run_root env DEBIAN_FRONTEND=noninteractive apt-get update -y
+  run_root env DEBIAN_FRONTEND=noninteractive apt-get install -y "${FULL_PACKAGES[@]}"
+  if [ -n "$TARGET_USER" ]; then
+    if ! id -nG "$TARGET_USER" | tr ' ' '\n' | grep -qx docker; then
+      if ! getent group docker >/dev/null 2>&1; then run_root groupadd docker; fi
+      run_root usermod -aG docker "$TARGET_USER"
+      echo "已将 $TARGET_USER 加入 docker 组；重新登录后 docker 权限生效。"
+    fi
+  fi
+  if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+    run_root systemctl enable --now docker >/dev/null 2>&1 || echo "提示: 未能通过 systemctl 启动 Docker，请手动检查 docker 服务。"
+  else
+    echo "提示: 当前环境未运行 systemd，未自动启动 Docker daemon。"
+  fi
+}
+
+if [ "$FULL" -eq 1 ]; then
+  install_full_packages
+else
+  echo "安装列表: 默认（仅项目 Node）"
+fi
+
+ensure_base_tools
+
 if [ -x "$NODE_DIR/bin/node" ] && [ "$("$NODE_DIR/bin/node" -v 2>/dev/null)" = "v$NODE_VERSION" ]; then
   echo "项目 Node 已准备: $NODE_DIR (v$NODE_VERSION)"
+  warn_optional_tools
   exit 0
 fi
 
@@ -28,8 +159,6 @@ case "$(uname -m)" in
   *) die "不支持的 CPU 架构: $(uname -m)" ;;
 esac
 
-command -v tar >/dev/null 2>&1 || die "缺少 tar"
-command -v awk >/dev/null 2>&1 || die "缺少 awk"
 if command -v sha256sum >/dev/null 2>&1; then
   sha256_file() { sha256sum "$1" | awk '{print $1}'; }
 elif command -v shasum >/dev/null 2>&1; then
@@ -67,3 +196,4 @@ rm -rf "$NODE_DIR"
 mv "$EXTRACTED" "$NODE_DIR"
 echo "项目 Node 已准备: $NODE_DIR (v$NODE_VERSION)"
 echo "使用示例: ./scripts/run.sh npm ci"
+warn_optional_tools
