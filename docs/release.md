@@ -4,7 +4,7 @@
 
 ## 1. 产物与前提
 
-- **构建机**：Linux、git、bash、npm、tar/gzip、Docker（构建 Linux 镜像）；Node 满足根 `package.json` 的 `engines.node`。构建时需要访问 npm registry 与 nodejs.org；Windows Node 压缩包会缓存到 `dist/cache/`。
+- **构建机**：Linux、git、bash、tar/gzip、Docker（构建 Linux 镜像）以及下载 Node 所需的 curl/wget；项目 Node 与 npm 由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`（固定 24.22.1），发布脚本会自动使用它。构建时需要访问 npm registry 与 nodejs.org；Windows Node 压缩包会缓存到 `dist/cache/`。
 - **Linux 目标机**：Linux（架构与包名一致）、Docker Engine 与 Docker Compose v2，当前用户能执行 Docker；不需要 root、Node、npm 或 systemd。默认安装到 `~/any-connectors`，数据目录 `~/any-connectors/data`。
 - **Windows 目标机**：Windows 10/11 x64，PowerShell 5.1（系统自带）；不需要 Node、npm 或管理员权限。
 - **Linux 产物**：`any-connectors-<version>-<commit>[-dirty]-linux-<arch>.tar.gz` 与 `.sha256`，包含：
@@ -20,8 +20,7 @@
 
 ```sh
 git status --short          # 可选：确认当前分支/tag 与工作区改动
-export PATH="$PWD/.tools/node24/bin:$PATH"   # 使用满足要求的 Node
-node -v
+bash scripts/setup-env.sh   # 首次准备项目 Node；release.sh 在缺失时也会自动准备
 
 bash scripts/release.sh                       # 同时构建 Linux 与 Windows
 bash scripts/release.sh --platform linux      # 只构建 Linux
@@ -30,7 +29,7 @@ bash scripts/release.sh --skip-checks         # 跳过发布前检查
 ```
 
 - 构建始终基于**当前项目状态**，不需要 `--ref`/`--tag` 之类的分支或标签参数。要发布某个 tag，先 `git checkout <tag>`，再执行同一命令；当前分支、HEAD 上的 tag 与提交写入两个产物的 `release.json`。
-- `scripts/release.sh` 默认执行 `npm ci`、`npm test` 与 `node scripts/check-docs.mjs`，再调用 `scripts/release.mjs`；`--skip-checks` 跳过发布前检查。
+- `scripts/release.sh` 通过 `scripts/run.sh` 使用项目 Node/npm，默认执行 `npm ci`、`npm test` 与 `node scripts/check-docs.mjs`，再调用 `scripts/release.mjs`；`--skip-checks` 跳过发布前检查。
 - 构建所用 Node 同时作为 Linux 镜像与 Windows 包内的运行时版本；版本必须满足 `engines.node`。Linux 镜像以 `ubuntu:22.04` 为基础，复制构建机 Node 与系统 CA 证书；Windows Node 从 nodejs.org 下载并按 `SHASUMS256.txt` 校验。
 - 工作区有未提交改动或未跟踪文件时，这些内容进入产物，产物名带 `-dirty`，`release.json` 标记 `dirty: true`；正式发布应使用干净 checkout 的 tag 或提交。
 - 当前状态必须包含 `deploy/linux/`、`deploy/windows/` 与 `deploy/docker/` 发布套件；不包含这些文件的旧 tag 会构建失败。

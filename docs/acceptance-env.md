@@ -55,7 +55,7 @@ cd tmp/acceptance
 - `status` 以 `http://127.0.0.1:<port>/health` 为准；`stop` 优先按 PID 文件并识别监听该端口的服务进程（兼容从其他 shell 或托管后台任务启动的服务）。
 - `token` 只在本机终端输出当前 Token；不要写入文档、日志或验收记录。
 - 默认部署了 Node 应用但没有构建步骤；`npm ci` 只在部署快照中安装依赖并准备 vendored runtime 与可选 Provider（`postinstall` 运行 `scripts/prune-runtime.mjs`）。
-- 管理脚本会自动选择满足项目要求的 Node：优先 `ANY_CONNECTORS_NODE`，其次当前 PATH、仓库 `.tools/node*/bin/node`、`~/.nvm` 中已安装的版本；部署时使用的绝对路径会写入 `deploy.env` 的 `DEPLOY_NODE`，后续 `token`/`start`/`status` 直接复用它。
+- 管理脚本会自动选择满足项目要求的 Node：优先 `ANY_CONNECTORS_NODE`，其次仓库 `.tools/node24`，再次当前 PATH、`~/.nvm` 中已安装的版本；部署时使用的绝对路径会写入 `deploy.env` 的 `DEPLOY_NODE`，后续 `token`/`start`/`status` 直接复用它。项目 Node 由 `bash scripts/setup-env.sh` 准备。
 - 若机器没有兼容 Node，可显式指定：`ANY_CONNECTORS_NODE=/path/to/node ./acceptance-env.sh start`。
 
 ## 4. 验收操作规则

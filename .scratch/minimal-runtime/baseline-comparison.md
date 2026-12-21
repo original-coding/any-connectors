@@ -24,14 +24,14 @@
 **复现命令**（在仓库根或 worktree 根执行）：
 
 ```bash
-export PATH="$PWD/.tools/node24/bin:$PATH"   # 使用仓库自带的 Node 24；也可用 nvm/系统 Node 24
+bash scripts/setup-env.sh                          # 准备项目 Node
 export npm_config_cache=$PWD/tmp/npm-cache   # 可写 npm cache；未设置时脚本默认用仓库 tmp/npm-cache
-node scripts/baseline.mjs                    # 首次会联网安装原生包完整上游依赖；之后复用
+./scripts/run.sh node scripts/baseline.mjs       # 首次会联网安装原生包完整上游依赖；之后复用
 # worktree 中若找不到默认 tarball，可显式指定：
-# node scripts/baseline.mjs --tarball="$PWD/tmp/phase0/oomol-lab-open-connector-1.12.1.tgz"
+# ./scripts/run.sh node scripts/baseline.mjs --tarball="$PWD/tmp/phase0/oomol-lab-open-connector-1.12.1.tgz"
 # 或使用环境变量 BASELINE_NATIVE_TARBALL / BASELINE_PACKAGE_DIR；--help 查看全部选项。
 sha256sum test/fixtures/native-baseline-1.12.1.json   # 复跑后 fixture 应与仓库版本一致
-node --test tmp/baseline/baseline-contract.test.mjs   # 临时契约测试（被忽略的 tmp；write scope 不含 test/*.test.js）
+./scripts/run.sh node --test tmp/baseline/baseline-contract.test.mjs   # 临时契约测试（被忽略的 tmp；write scope 不含 test/*.test.js）
 npm test
 node scripts/check-docs.mjs
 ```
@@ -330,6 +330,6 @@ Pass execute_action input as a JSON object matching the selected action guide.
 - 原生 guide 与 HTTP `agent.md` 的差异（MCP 传输示例/connectionName 提示）以及缺少输出 schema，已记录为目标适配依据；T03/T04 完成后需按 fixture 对照更新本清单/T03 测试。
 - 原生 OpenAPI 静态包含三条 `events/verify`（即使 Provider 不在目标集）及 `/v1/providers/{service}/triggers/*` 等；T03 裁剪时不能只按 Provider 集合过滤，需显式移除目标外路径。
 - 原生 `/api/providers*` 暴露 `triggers`/`triggerPermissions` 元数据；T03 要求在保持 `/api/providers*` 结构兼容与 Provider catalog 文件不改的前提下，确认是否保留字段（不得暴露触发器路由/工具）。T03 验收时明确。
-- 基线捕获在 worktree 内执行：默认向上查找主工作区 `tmp/phase0` tarball；主工作区直接 `node scripts/baseline.mjs` 同样可用。
+- 基线捕获在 worktree 内执行：默认向上查找主工作区 `tmp/phase0` tarball；主工作区直接 `./scripts/run.sh node scripts/baseline.mjs` 同样可用。
 - TDD 契约测试 `tmp/baseline/baseline-contract.test.mjs` 位于被忽略的 `tmp/`（本 ticket write scope 不含 `test/*.test.js`）；脚本自身也做 fixture 自检与泄漏扫描，两者均在本次验证中通过。
 - `@modelcontextprotocol/client` 目前为传递依赖（2.5.0）；T04 按 ticket 加入根 `devDependencies` 后，本脚本的客户端版本读取会自动跟随。

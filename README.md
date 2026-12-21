@@ -22,29 +22,30 @@
 
 ## 快速开始
 
-需要 Node.js `^22.23.4 || ^24.22.1 || >=26.12.1`（本仓库在 24.22.1 验证）。
+项目 Node 固定为 24.22.1，由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`；`./scripts/run.sh` 会在缺失时自动准备。项目脚本、npm 脚本和发布构建都使用这个 Node，不需要手动修改 `PATH`。
 
 ```sh
-npm install
-npm start                 # http://127.0.0.1:4310
-npm run token             # 在另一个终端查看本地运行时 Token
+bash scripts/setup-env.sh
+./scripts/run.sh npm ci
+./scripts/run.sh npm start                 # http://127.0.0.1:4310
+./scripts/run.sh npm run token             # 在另一个终端查看本地运行时 Token
 ```
 
-首次启动生成主密钥、SQLite 数据与单一运行时 Token，保存在 `data/default/`。浏览器打开 `http://127.0.0.1:4310`，输入 Token 进入控制台。数据目录可用 `ANY_CONNECTORS_DATA_DIR` 修改；服务只监听回环。`npm install` 会把 `node_modules/@oomol-lab/open-connector` 链接到 `vendor/open-connector` 并运行 `scripts/prune-runtime.mjs` 裁剪内置 Provider；重放/重链与修改记录见 [UPSTREAM.md](vendor/open-connector/UPSTREAM.md)。
+首次启动生成主密钥、SQLite 数据与单一运行时 Token，保存在 `data/default/`。浏览器打开 `http://127.0.0.1:4310`，输入 Token 进入控制台。数据目录可用 `ANY_CONNECTORS_DATA_DIR` 修改；服务只监听回环。依赖安装会把 `node_modules/@oomol-lab/open-connector` 链接到 `vendor/open-connector` 并运行 `scripts/prune-runtime.mjs` 裁剪内置 Provider；重放/重链与修改记录见 [UPSTREAM.md](vendor/open-connector/UPSTREAM.md)。
 
-主要命令（Node 24；如本机使用仓库 `.tools/node24`，可先 `export PATH="$PWD/.tools/node24/bin:$PATH"`，或使用 nvm/系统 Node）：
+主要命令（`./scripts/run.sh <命令>` 使用项目 Node/npm；项目脚本和 npm 脚本会自动使用它）：
 
 ```sh
-npm test                  # 自动化测试（59 项；离线部分，禅道/远端 MCP 使用假服务）
-ANY_CONNECTORS_NETWORK_TESTS=1 npm test   # 额外执行未修改 Hacker News Provider 的外网动作
-node scripts/check-docs.mjs               # 文档与 ticket 相对链接检查
-node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）
-node scripts/ui-check.mjs                 # 19 组无头浏览器 UI 检查（data/acceptance-ui、4516；需本机 Chrome + playwright-core）
-UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs   # 重新生成 8 张脱敏截图到 docs/acceptance/ui/
-npm run verify            # 测试 + 文档/ticket 检查 + 独立验收 + UI 检查
+./scripts/run.sh npm test                  # 自动化测试（59 项；离线部分，禅道/远端 MCP 使用假服务）
+ANY_CONNECTORS_NETWORK_TESTS=1 ./scripts/run.sh npm test   # 额外执行未修改 Hacker News Provider 的外网动作
+./scripts/run.sh node scripts/check-docs.mjs               # 文档与 ticket 相对链接检查
+./scripts/run.sh node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）
+./scripts/run.sh node scripts/ui-check.mjs                 # 19 组无头浏览器 UI 检查（data/acceptance-ui、4516；需本机 Chrome + playwright-core）
+UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs   # 重新生成 8 张脱敏截图到 docs/acceptance/ui/
+./scripts/run.sh npm run verify            # 测试 + 文档/ticket 检查 + 独立验收 + UI 检查
 bash scripts/release.sh                   # 基于当前项目状态：发布前检查 + 构建 Linux Docker Compose 与 Windows 托盘安装包
-node scripts/measure-runtime.mjs          # 复测 vendor/依赖体积与启动数据
-node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网在临时目录安装原生依赖）
+./scripts/run.sh node scripts/measure-runtime.mjs          # 复测 vendor/依赖体积与启动数据
+./scripts/run.sh node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网在临时目录安装原生依赖）
 ```
 
 测试基线：`npm test` 59 项；`ui-check` 19 组；原生基线 fixture `test/fixtures/native-baseline-1.12.1.json` 对照 5→4 工具、58→23 条路径与无审计/guide schema 适配。验收记录与人工验证项见 [验收记录](docs/acceptance-record.md)、[核心链路清单](docs/core-chain-checklist.md) 与 [UI 截图](docs/acceptance/ui/README.md)。

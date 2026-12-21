@@ -40,10 +40,10 @@ T02 除 `src/providers/registry.generated.js` 与 `assets/open-connector/catalog
 
 ### 复现/重放
 
-在仓库根（或 worktree 根）执行；需要能访问完整 tarball（主工作区 `tmp/phase0/`）并已安装 Node 24：
+在仓库根（或 worktree 根）执行；需要能访问完整 tarball（主工作区 `tmp/phase0/`）。项目 Node 由 `bash scripts/setup-env.sh` 准备：
 
 ```sh
-export PATH="$PWD/.tools/node24/bin:$PATH"   # 使用仓库自带的 Node 24；也可用 nvm/系统 Node 24
+bash scripts/setup-env.sh
 sha256sum tmp/phase0/oomol-lab-open-connector-1.12.1.tgz
 # 期望：265c43d2e97914cbc717bbbbd41dce9af1f28a2ec691eb9d32b1f045d6232e44
 rm -rf tmp/upstream vendor/open-connector
@@ -51,9 +51,9 @@ mkdir -p tmp/upstream vendor
 tar -xzf tmp/phase0/oomol-lab-open-connector-1.12.1.tgz -C tmp/upstream
 cp -a tmp/upstream/package vendor/open-connector
 git checkout -- vendor/open-connector/UPSTREAM.md   # 恢复仓库维护的来源、校验和与修改记录
-npm install --no-audit --no-fund     # 链接 node_modules 到 vendor，并运行 scripts/prune-runtime.mjs
-npm test                             # 校验 KEEP、UPSTREAM 校验和清单、链接与裁剪幂等
-node scripts/measure-runtime.mjs     # 复测体积、依赖与启动数据
+./scripts/run.sh npm install --no-audit --no-fund     # 链接 node_modules 到 vendor，并运行 scripts/prune-runtime.mjs
+./scripts/run.sh npm test                             # 校验 KEEP、UPSTREAM 校验和清单、链接与裁剪幂等
+./scripts/run.sh node scripts/measure-runtime.mjs     # 复测体积、依赖与启动数据
 ```
 
 说明：`git checkout -- vendor/open-connector/UPSTREAM.md` 恢复已提交版本；若正在编辑本文件，先保存再重放。

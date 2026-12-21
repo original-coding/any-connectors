@@ -4,23 +4,23 @@
 
 ## 1. 前置条件
 
-- Node.js `^22.23.4 || ^24.22.1 || >=26.12.1`；本仓库实测 24.22.1（如使用仓库 `.tools/node24`，先 `export PATH="$PWD/.tools/node24/bin:$PATH"`，或使用 nvm/系统 Node 24）。
+- 项目 Node 固定为 24.22.1，由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`；`./scripts/run.sh <命令>` 与项目脚本自动使用它，不需要手动修改 `PATH`。
 - npm 可访问 registry（安装依赖、首次运行原生基线脚本时需要；已安装/缓存后可离线）。
 - 浏览器使用现代 Chrome/Firefox；控制台不依赖 CDN 或前端构建链。
 
 ## 2. 安装与启动
 
 ```sh
-npm install                       # 安装依赖、链接 vendored runtime 并裁剪可选 Provider（postinstall）
-npm start                         # 默认 http://127.0.0.1:4310，数据目录 data/default
-npm run token                     # 在另一个终端查看当前本地运行时 Token
+./scripts/run.sh npm ci            # 安装依赖、链接 vendored runtime 并裁剪可选 Provider（postinstall）
+./scripts/run.sh npm start         # 默认 http://127.0.0.1:4310，数据目录 data/default
+./scripts/run.sh npm run token     # 在另一个终端查看当前本地运行时 Token
 ```
 
 浏览器打开 `http://127.0.0.1:4310`，输入 Token 进入控制台。Token 不在标准输出/日志中打印；保存在 `data/default/settings.json`，按本地秘密处理。
 
 ### 2.1 vendored runtime 维护
 
-运行时核心位于 `vendor/open-connector/`（来源 `@oomol-lab/open-connector@1.12.1`），根 `package.json` 以 `file:vendor/open-connector` 引用；`npm install` 后 `node_modules/@oomol-lab/open-connector` 链接到 vendor，`postinstall` 运行 `scripts/prune-runtime.mjs`（只保留 KEEP Provider 与 catalog，幂等）。来源 tarball、裁剪方式、修改记录、清理结论、Provider 校验和与体积数据见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)；重放/重链步骤（解包 → `git checkout -- vendor/open-connector/UPSTREAM.md` → `npm install` → `npm test`）见其“复现/重放”章节。Provider 文件不得改写；修改运行时模块须登记到 UPSTREAM.md 的修改记录，并保持 `test/provider-list.test.js` 校验和检查通过。
+运行时核心位于 `vendor/open-connector/`（来源 `@oomol-lab/open-connector@1.12.1`），根 `package.json` 以 `file:vendor/open-connector` 引用；依赖安装后 `node_modules/@oomol-lab/open-connector` 链接到 vendor，`postinstall` 运行 `scripts/prune-runtime.mjs`（只保留 KEEP Provider 与 catalog，幂等）。来源 tarball、裁剪方式、修改记录、清理结论、Provider 校验和与体积数据见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)；重放/重链步骤（解包 → `git checkout -- vendor/open-connector/UPSTREAM.md` → `npm install` → `npm test`）见其“复现/重放”章节。Provider 文件不得改写；修改运行时模块须登记到 UPSTREAM.md 的修改记录，并保持 `test/provider-list.test.js` 校验和检查通过。
 
 可用环境变量：
 
@@ -37,8 +37,8 @@ npm run token                     # 在另一个终端查看当前本地运行�
 开发示例：
 
 ```sh
-ANY_CONNECTORS_PORT=4410 ANY_CONNECTORS_DATA_DIR=data/dev npm start
-ANY_CONNECTORS_PORT=4410 ANY_CONNECTORS_DATA_DIR=data/dev npm run token
+ANY_CONNECTORS_PORT=4410 ANY_CONNECTORS_DATA_DIR=data/dev ./scripts/run.sh npm start
+ANY_CONNECTORS_PORT=4410 ANY_CONNECTORS_DATA_DIR=data/dev ./scripts/run.sh npm run token
 ```
 
 ## 3. 数据与安全
@@ -141,27 +141,27 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 该环境 Token
 ### 6.2 自动化测试与验收
 
 ```sh
-npm test                                  # 离线自动化测试（59 项）
-ANY_CONNECTORS_NETWORK_TESTS=1 npm test   # 额外执行未修改 Hacker News 外网动作
-node scripts/check-docs.mjs               # 文档与 ticket 相对链接检查
-node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）
-node scripts/ui-check.mjs                 # 19 组无头 Chrome UI 检查（data/acceptance-ui、4516；需 Chrome + playwright-core）
-UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs   # 重新生成脱敏截图到 docs/acceptance/ui/
-npm run verify                            # 测试 + 文档检查 + 独立验收 + UI 检查
-node scripts/measure-runtime.mjs          # 复测 vendor/依赖体积与启动数据
-node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网安装原生依赖，见第 7 节）
+./scripts/run.sh npm test                                  # 离线自动化测试（59 项）
+ANY_CONNECTORS_NETWORK_TESTS=1 ./scripts/run.sh npm test   # 额外执行未修改 Hacker News 外网动作
+./scripts/run.sh node scripts/check-docs.mjs               # 文档与 ticket 相对链接检查
+./scripts/run.sh node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）
+./scripts/run.sh node scripts/ui-check.mjs                 # 19 组无头 Chrome UI 检查（data/acceptance-ui、4516；需 Chrome + playwright-core）
+UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs   # 重新生成脱敏截图到 docs/acceptance/ui/
+./scripts/run.sh npm run verify                            # 测试 + 文档检查 + 独立验收 + UI 检查
+./scripts/run.sh node scripts/measure-runtime.mjs          # 复测 vendor/依赖体积与启动数据
+./scripts/run.sh node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网安装原生依赖，见第 7 节）
 ```
 
 `npm run verify` 运行测试、文档与 ticket 检查、独立验收环境（`data/acceptance`、端口 `4515`）与无头 UI 检查；完成后清理自动化验收数据，不读取/覆盖 `data/default` 与人工验收环境。UI 检查使用 `data/acceptance-ui` 与端口 `4516`；缺少本机 Chrome 与 `playwright-core` 时明确跳过。普通 `ui-check` 只写被忽略的 `data/acceptance-ui-result.png`；仅当设置 `UI_SCREENSHOT_DIR` 时写入 `docs/acceptance/ui/`（8 张脱敏 PNG + README，见 [docs/acceptance/ui/](acceptance/ui/README.md)）。
 
-`node scripts/baseline.mjs` 从完整 1.12.1 tarball 解出原生包到 `tmp/baseline/native/package`，首次或依赖缺失时在解出目录内执行 `npm install --omit=dev --ignore-scripts --no-audit --no-fund`（使用可写 `npm_config_cache`，默认仓库 `tmp/npm-cache`；需网络）；之后复用已装依赖。输出 `test/fixtures/native-baseline-1.12.1.json` 与 `tmp/baseline/samples.json`，自检失败或依赖安装失败以非 0 退出。复现与基线事实见 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
+`./scripts/run.sh node scripts/baseline.mjs` 从完整 1.12.1 tarball 解出原生包到 `tmp/baseline/native/package`，首次或依赖缺失时在解出目录内执行 `npm install --omit=dev --ignore-scripts --no-audit --no-fund`（使用可写 `npm_config_cache`，默认仓库 `tmp/npm-cache`；需网络）；之后复用已装依赖。输出 `test/fixtures/native-baseline-1.12.1.json` 与 `tmp/baseline/samples.json`，自检失败或依赖安装失败以非 0 退出。复现与基线事实见 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
 
 测试/验收不打印 Token；不要把真实凭据放入测试数据。真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9、真实外部 MCP 属于人工验证项，自动化使用假服务。验收记录、逐项清单与人工验证步骤见 [acceptance-record.md](acceptance-record.md) 与 [core-chain-checklist.md](core-chain-checklist.md)。
 
 ## 7. 排障
 
 - 启动失败：确认 Node 版本、端口是否被占用、数据目录是否可写；查看 `<dataDir>/logs/app.log`（脱敏）。
-- 401：运行 `npm run token` 重新获取 Token；Token 轮换后旧值立即失效。
+- 401：运行 `./scripts/run.sh npm run token` 重新获取 Token；Token 轮换后旧值立即失效。
 - 连接保存失败：检查 Provider 的 URL/Token/权限；错误只显示脱敏状态；禅道可先确认 `projects_list` 所需 REST 权限。
 - 禅道/内网 MCP 连接失败：确认服务监听在内网地址/主机名而非回环（默认可访问内网；若显式设置了 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 请移除），且 DNS 解析为局域网地址；OpenConnector 始终阻止 `127.0.0.1` 与解析到回环的域名。企业微信内置 `wecom_mcp` 校验器不接受私有/回环地址，内网测试使用自定义 MCP 服务。
 - 内置 Provider 不可安装：默认构建只保留 GitHub、Hacker News、企业微信机器人、企业微信 MCP 四个内置可选 Provider；自定义 Provider 通过目录/zip 人工导入。

@@ -3,12 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-NODE_BIN="${ANY_CONNECTORS_NODE:-$(command -v node || true)}"
-if [ -z "$NODE_BIN" ] && [ -x "$ROOT/.tools/node24/bin/node" ]; then
-  NODE_BIN="$ROOT/.tools/node24/bin/node"
-fi
-
-die() { echo "错误: $*" >&2; exit 1; }
+RUN="$ROOT/scripts/run.sh"
 
 usage() {
   cat <<'USAGE'
@@ -36,28 +31,18 @@ done
 
 if [ "$SHOW_HELP" -eq 1 ]; then
   usage
-  if [ -n "$NODE_BIN" ] && [ -x "$NODE_BIN" ]; then
-    "$NODE_BIN" "$ROOT/scripts/release.mjs" --help
-  fi
+  "$RUN" node "$ROOT/scripts/release.mjs" --help
   exit 0
 fi
 
-[ -n "$NODE_BIN" ] || die "未找到 Node；请设置 ANY_CONNECTORS_NODE，或把满足 engines.node 的 Node 加入 PATH"
-NODE_BIN="$(readlink -f "$NODE_BIN")"
-[ -x "$NODE_BIN" ] || die "Node 不可执行: $NODE_BIN"
-export PATH="$(dirname "$NODE_BIN"):$PATH"
-
-NPM_BIN="$(dirname "$NODE_BIN")/npm"
-[ -x "$NPM_BIN" ] || NPM_BIN="$(command -v npm || true)"
-[ -n "$NPM_BIN" ] || die "未找到 npm；发布前检查需要 npm，或使用 --skip-checks"
-
+cd "$ROOT"
 if [ "$RUN_CHECKS" -eq 1 ]; then
   echo "== 安装依赖 =="
-  (cd "$ROOT" && "$NPM_BIN" ci --no-audit --no-fund)
+  "$RUN" npm ci --no-audit --no-fund
   echo "== 自动化测试 =="
-  (cd "$ROOT" && "$NPM_BIN" test)
+  "$RUN" npm test
   echo "== 文档检查 =="
-  "$NODE_BIN" "$ROOT/scripts/check-docs.mjs"
+  "$RUN" node scripts/check-docs.mjs
 fi
 
-exec "$NODE_BIN" "$ROOT/scripts/release.mjs" "${ARGS[@]}"
+exec "$RUN" node "$ROOT/scripts/release.mjs" "${ARGS[@]}"

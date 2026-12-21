@@ -26,15 +26,15 @@
 5. 每次截图前扫描页面可见文本、隐藏文本、输入值、地址栏与标题，确认不包含本轮生成的运行时 Token、旧 Token、假禅道 Token、OAuth client secret、MCP Header 凭据、扫码 Secret 等敏感值；命中即中止检查。
 6. 单张 PNG 超过 500KB 会中止检查；T09 重新生成后 8 张为 91–222KB。
 
-运行 `node scripts/ui-check.mjs`（`npm run verify` 中的 UI 检查）默认不写入本目录，只生成被忽略的 `data/acceptance-ui-result.png`；只有显式设置 `UI_SCREENSHOT_DIR` 才会重新生成存档截图。
+运行 `./scripts/run.sh node scripts/ui-check.mjs`（`npm run verify` 中的 UI 检查）默认不写入本目录，只生成被忽略的 `data/acceptance-ui-result.png`；只有显式设置 `UI_SCREENSHOT_DIR` 才会重新生成存档截图。
 
 ## 重新生成
 
-环境：Node v24.22.1（`.tools/node24/bin/node`）、Chrome（`/opt/google/chrome/chrome` 或 `/opt/dsh-e2e` 的 Playwright）、Linux x86_64。只使用隔离数据目录 `data/acceptance-ui`（端口 4516）与假服务；不触碰 `tmp/acceptance` 人工验收环境。
+环境：项目 Node v24.22.1（`.tools/node24`）、Chrome（`/opt/google/chrome/chrome` 或 `/opt/dsh-e2e` 的 Playwright）、Linux x86_64。只使用隔离数据目录 `data/acceptance-ui`（端口 4516）与假服务；不触碰 `tmp/acceptance` 人工验收环境。
 
 ```bash
-export PATH="$PWD/.tools/node24/bin:$PATH"   # 使用仓库自带的 Node 24；也可用 nvm/系统 Node 24
-UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs
+bash scripts/setup-env.sh
+UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs
 ```
 
 `scripts/ui-check.mjs` 完成 19 组 UI 检查后会清理 `data/acceptance-ui` 与备份临时文件；成功后输出截图文件名与大小。截图与 [核心链路实施与验收清单](../../core-chain-checklist.md) 第 5 节对应。

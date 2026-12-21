@@ -97,6 +97,10 @@ detect_node() {
     NODE_BIN="$candidate"
     return 0
   fi
+  if [ -n "${ROOT:-}" ] && [ -x "$ROOT/.tools/node24/bin/node" ] && node_compatible "$ROOT/.tools/node24/bin/node"; then
+    NODE_BIN="$ROOT/.tools/node24/bin/node"
+    return 0
+  fi
   if node_compatible node; then NODE_BIN="$(command -v node)"; return 0; fi
   local candidates=()
   if [ -n "${ROOT:-}" ]; then candidates+=("$ROOT"/.tools/node*/bin/node); fi
@@ -106,7 +110,7 @@ detect_node() {
     [ -x "$candidate" ] || continue
     if node_compatible "$candidate"; then NODE_BIN="$candidate"; return 0; fi
   done
-  die "Node.js 版本不满足要求：需要 22.23.4+/24.22.1+/26.12.1+。仓库可用 .tools/node24；也可用 ANY_CONNECTORS_NODE 指定 Node 路径。"
+  die "Node.js 版本不满足要求：需要 22.23.4+/24.22.1+/26.12.1+。先执行 bash scripts/setup-env.sh，或用 ANY_CONNECTORS_NODE 指定 Node 路径。"
 }
 select_node() {
   if [ -n "${ANY_CONNECTORS_NODE:-}" ]; then

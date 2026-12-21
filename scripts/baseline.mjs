@@ -143,7 +143,7 @@ function assertNodeSupported() {
   if (!supported) {
     throw new Error(
       `当前 Node ${process.version} 不满足 OpenConnector 1.12.1 要求（^22.23.4 || ^24.22.1 || >=26.12.1）。` +
-      "请使用 Node 24（例如仓库 .tools/node24：export PATH=\"$PWD/.tools/node24/bin:$PATH\"，或 nvm/系统 Node）。",
+      "请先执行 bash scripts/setup-env.sh，并使用 ./scripts/run.sh node scripts/baseline.mjs 运行。",
     );
   }
 }
