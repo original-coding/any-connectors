@@ -13,9 +13,18 @@ Get-Content .\any-connectors-<version>-<commit>-windows-x64.zip.sha256
 
 两边的哈希应一致。也可以使用 `certutil -hashfile <zip路径> SHA256`。
 
+安装包同时提供 zip 和 tar.gz，内容相同。如果 Windows 资源管理器解压 zip 报错（例如 `0x80004005`），可改用 tar.gz，并解压到较短路径：
+
+```powershell
+mkdir C:\ac
+tar -xzf .\any-connectors-<version>-<commit>-windows-x64.tar.gz -C C:\ac
+```
+
+tar.gz 对应的校验文件是同名 `.tar.gz.sha256`。解压目录应尽量短，避免 Windows 路径长度限制。
+
 ## 2. 解压并运行安装入口
 
-把 zip 解压到任意临时目录，例如 `Downloads`。进入解压目录，双击：
+把 zip 或 tar.gz 解压到任意临时目录，例如 `C:\ac`（路径尽量短）。进入解压目录，双击：
 
 ```text
 Install Any Connectors.cmd

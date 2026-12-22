@@ -26,7 +26,8 @@ const HELP = `用法: node scripts/release.mjs [选项]
   Linux:   any-connectors-<version>-<commit>[-dirty]-linux-<arch>.tar.gz
            Docker 镜像（应用、生产依赖、Node 运行时、连接器包）+ Compose 套件
   Windows: any-connectors-<version>-<commit>[-dirty]-windows-x64.zip
-           托盘应用（应用、随包 Windows Node、PowerShell/WinForms 托盘）
+           any-connectors-<version>-<commit>[-dirty]-windows-x64.tar.gz
+           托盘应用（应用、随包 Windows Node、PowerShell/WinForms 托盘、安装入口）
   以及对应的 .sha256 文件
 `;
 
@@ -380,6 +381,15 @@ async function main() {
       const digest = sha256(await readFile(artifact));
       await writeFile(`${artifact}.sha256`, `${digest}  ${basename(artifact)}\n`);
       results.push({ platform: "windows", artifact, digest, size: (await stat(artifact)).size, detail: `Node ${nodeVersion} x64 / PowerShell WinForms 托盘` });
+
+      const tarArtifact = join(outDir, `${windowsDirName}.tar.gz`);
+      run("tar", [
+        "--sort=name", `--mtime=@${commitTime}`, "--owner=0", "--group=0", "--numeric-owner",
+        "-czf", tarArtifact, "-C", stageDir, windowsDirName,
+      ]);
+      const tarDigest = sha256(await readFile(tarArtifact));
+      await writeFile(`${tarArtifact}.sha256`, `${tarDigest}  ${basename(tarArtifact)}\n`);
+      results.push({ platform: "windows", artifact: tarArtifact, digest: tarDigest, size: (await stat(tarArtifact)).size, detail: `Node ${nodeVersion} x64 / PowerShell WinForms 托盘（tar.gz）` });
     }
 
     succeeded = true;
