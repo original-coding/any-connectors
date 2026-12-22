@@ -72,7 +72,7 @@ cd <资源包>
 用户按包内 [INSTALL.md](../deploy/windows/INSTALL.md) 操作：
 
 1. 解压到任意临时目录；
-2. 运行 `Install Any Connectors.cmd`；
+2. 双击解压目录中的 `Install Any Connectors.cmd`；
 3. 安装入口将程序复制到 `%LOCALAPPDATA%\Programs\AnyConnectors`、创建开始菜单快捷方式并启动托盘；
 4. 通过托盘菜单选择「复制 Token」与「打开控制台」；
 5. 在 Web 控制台安装连接器包并配置连接与凭据。

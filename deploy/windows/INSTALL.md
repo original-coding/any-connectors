@@ -33,7 +33,7 @@ Install Any Connectors.cmd
 首次安装可以指定端口和公开地址：
 
 ```powershell
-.\Install Any Connectors.cmd -Port 4331 -PublicOrigin http://127.0.0.1:4331
+& '.\Install Any Connectors.cmd' -Port 4331 -PublicOrigin http://127.0.0.1:4331
 ```
 
 升级已有安装时，先通过托盘菜单「退出」，再解压新包并运行新的 `Install Any Connectors.cmd`；`%LOCALAPPDATA%\AnyConnectors` 下的数据和配置会保留。
