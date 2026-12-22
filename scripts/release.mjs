@@ -226,7 +226,8 @@ async function main() {
       "package.json", "package-lock.json", "src/server.js", "vendor/open-connector/src/provider.js",
       "deploy/docker/Dockerfile", "deploy/linux/install.sh", "deploy/linux/any-connectors.sh", "deploy/linux/compose.yaml", "deploy/linux/INSTALL.md",
       "deploy/windows/tray.ps1", "deploy/windows/Any Connectors.vbs", "deploy/windows/start.cmd",
-      "deploy/windows/AnyConnectors.ico", "deploy/windows/INSTALL.md",
+      "deploy/windows/AnyConnectors.ico", "deploy/windows/install.ps1", "deploy/windows/Install Any Connectors.cmd",
+      "deploy/windows/INSTALL.md",
     ]) {
       if (!existsSync(join(appDir, required))) fail(`发布快照缺少 ${required}，当前状态不能构建安装包`);
     }
@@ -343,13 +344,15 @@ async function main() {
       const windowsAppDir = join(windowsDir, "app");
       await mkdir(windowsDir, { recursive: true });
       await cp(appDir, windowsAppDir, { recursive: true, dereference: true });
-      for (const file of ["tray.ps1", "Any Connectors.vbs", "start.cmd", "AnyConnectors.ico", "INSTALL.md"]) {
+      for (const file of ["tray.ps1", "Any Connectors.vbs", "start.cmd", "AnyConnectors.ico", "install.ps1", "Install Any Connectors.cmd", "INSTALL.md"]) {
         await copyFile(join(windowsKit, file), join(windowsDir, file));
       }
       await chmod(join(windowsDir, "tray.ps1"), 0o644);
       await chmod(join(windowsDir, "Any Connectors.vbs"), 0o644);
       await chmod(join(windowsDir, "start.cmd"), 0o644);
       await chmod(join(windowsDir, "AnyConnectors.ico"), 0o644);
+      await chmod(join(windowsDir, "install.ps1"), 0o644);
+      await chmod(join(windowsDir, "Install Any Connectors.cmd"), 0o644);
       await chmod(join(windowsDir, "INSTALL.md"), 0o644);
       const runtimeDir = join(windowsDir, "runtime/node");
       await mkdir(runtimeDir, { recursive: true });
@@ -363,11 +366,11 @@ async function main() {
         arch: "x64",
         format: "tray",
         nodeRuntime: { version: nodeVersion, executable: "runtime/node/node.exe", license: "runtime/node/LICENSE" },
-        install: "Any Connectors.vbs",
+        install: "Install Any Connectors.cmd",
         instructions: "INSTALL.md",
         dataDirDefault: "%LOCALAPPDATA%\\AnyConnectors",
         autoStart: { default: false, mechanism: "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" },
-        contains: ["application", "production node_modules", "windows node runtime", "connector packages", "powershell/winforms tray"],
+        contains: ["application", "production node_modules", "windows node runtime", "connector packages", "powershell/winforms tray", "windows install entry"],
       };
       await writeFile(join(windowsDir, "release.json"), `${JSON.stringify(releaseJson, null, 2)}\n`);
       const files = {};

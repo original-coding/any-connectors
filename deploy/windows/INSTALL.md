@@ -13,32 +13,51 @@ Get-Content .\any-connectors-<version>-<commit>-windows-x64.zip.sha256
 
 两边的哈希应一致。也可以使用 `certutil -hashfile <zip路径> SHA256`。
 
-## 2. 解压到长期目录
+## 2. 解压并运行安装入口
 
-把 zip 解压到一个长期保留的目录，例如 `%LOCALAPPDATA%\Programs\AnyConnectors`。不要直接在压缩包里运行，也不要解压后删除目录再使用开机自启。
-
-目录结构：
+把 zip 解压到任意临时目录，例如 `Downloads`。进入解压目录，双击：
 
 ```text
-Any Connectors.vbs       # 推荐的隐藏启动入口
-start.cmd                # VBS 被拦截时的备用入口
-tray.ps1                 # 托盘逻辑（PowerShell / WinForms）
-AnyConnectors.ico        # 托盘图标
-app/                     # 应用、生产依赖与内置连接器包
-runtime/node/node.exe    # 随包 Node 运行时
+Install Any Connectors.cmd
+```
+
+不需要手动解压到长期目录。安装入口会：
+
+- 将应用复制到 `%LOCALAPPDATA%\Programs\AnyConnectors`；
+- 创建开始菜单快捷方式「Any Connectors」；
+- 首次安装时生成 `%LOCALAPPDATA%\AnyConnectors\config.json`，默认端口 `4331`、公开地址 `http://127.0.0.1:4331`；
+- 启动托盘和随包 Node 服务。
+
+安装成功后，解压出来的临时目录可以删除；开始菜单中的「Any Connectors」会启动已安装版本。
+
+首次安装可以指定端口和公开地址：
+
+```powershell
+.\Install Any Connectors.cmd -Port 4331 -PublicOrigin http://127.0.0.1:4331
+```
+
+升级已有安装时，先通过托盘菜单「退出」，再解压新包并运行新的 `Install Any Connectors.cmd`；`%LOCALAPPDATA%\AnyConnectors` 下的数据和配置会保留。
+
+包内目录：
+
+```text
+Install Any Connectors.cmd  # 安装/更新入口
+install.ps1                 # 安装脚本
+Any Connectors.vbs          # 已安装目录的隐藏启动入口
+start.cmd                   # VBS 被拦截时的备用入口
+tray.ps1                    # 托盘逻辑（PowerShell / WinForms）
+AnyConnectors.ico           # 托盘图标
+app/                        # 应用、生产依赖与内置连接器包
+runtime/node/node.exe       # 随包 Node 运行时
 INSTALL.md
 release.json
 ```
 
-## 3. 启动托盘应用
+直接运行解压目录里的 `Any Connectors.vbs` 只会从临时目录启动，不会安装到长期目录；长期使用请优先走安装入口。
 
-双击 `Any Connectors.vbs`。它会在后台启动托盘和随包 Node 服务，不显示命令行窗口。
+## 3. 托盘与启动
 
-如果系统策略拦截 VBS，可以改为运行 `start.cmd`；它通过隐藏的 PowerShell 启动同一个 `tray.ps1`。也可以在 PowerShell 中手动执行：
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Sta -WindowStyle Hidden -File .\tray.ps1
-```
+安装入口成功后会启动托盘；之后从开始菜单启动「Any Connectors」。
 
 托盘图标出现后，右键菜单包含：
 
@@ -49,6 +68,18 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Sta -WindowStyle Hidden -File
 - **退出**：停止托盘与后台 Node 服务。
 
 默认生产端口为 `4331`，访问地址是 `http://127.0.0.1:4331`；与 Linux 默认端口（开发 `4310`、人工验收 `4320`、Linux 生产 `4330`、自动化验收 `4515/4516`）区分。服务只监听回环地址。
+
+如果安装入口被系统策略或安全软件拦截，可先解除 zip 的锁定再解压；也可以在解压目录用 PowerShell 执行：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Sta -File .\install.ps1
+```
+
+如果 VBS 被拦截，可在已安装目录使用 `start.cmd`，或在 PowerShell 中手动执行：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Sta -WindowStyle Hidden -File "$env:LOCALAPPDATA\Programs\AnyConnectors\tray.ps1"
+```
 
 ## 4. 在 Web 控制台完成连接器配置
 
@@ -62,7 +93,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Sta -WindowStyle Hidden -File
 ## 5. 数据与配置
 
 - 数据目录：`%LOCALAPPDATA%\AnyConnectors`，包含 Token、主密钥、SQLite、已安装 Provider 包与日志；
-- 配置文件：`%LOCALAPPDATA%\AnyConnectors\config.json`，首次启动自动生成；
+- 配置文件：`%LOCALAPPDATA%\AnyConnectors\config.json`，首次安装入口或首次启动时生成；
 - 托盘 Node 日志：`%LOCALAPPDATA%\AnyConnectors\logs\`。
 
 `config.json` 默认内容：
@@ -84,7 +115,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Sta -WindowStyle Hidden -File
 HKCU\Software\Microsoft\Windows\CurrentVersion\Run
 ```
 
-写入 `AnyConnectors` 项，指向 `wscript.exe` 和本目录的 `Any Connectors.vbs`；取消勾选会删除该项。
+写入 `AnyConnectors` 项，指向 `wscript.exe` 和已安装目录的 `Any Connectors.vbs`；取消勾选会删除该项。
 
 需要满足：
 
@@ -93,14 +124,16 @@ HKCU\Software\Microsoft\Windows\CurrentVersion\Run
 
 ## 7. 升级与卸载
 
-- **升级**：用新安装包替换整个目录中的 `app/`、`runtime/`、`tray.ps1` 和启动脚本；先退出托盘，升级后重新启动。`%LOCALAPPDATA%\AnyConnectors` 下的数据和配置保留。
-- **卸载**：退出托盘，删除安装目录和 `%LOCALAPPDATA%\AnyConnectors`。卸载会删除本机凭据、连接与已安装 Provider 包，不撤销远端账号授权。
+- **升级**：先退出托盘，解压新包并运行新的 `Install Any Connectors.cmd`。安装入口会替换 `%LOCALAPPDATA%\Programs\AnyConnectors` 下的程序文件并重建开始菜单快捷方式；`%LOCALAPPDATA%\AnyConnectors` 下的数据和配置保留。
+- **卸载**：退出托盘，取消开机自启，然后删除安装目录 `%LOCALAPPDATA%\Programs\AnyConnectors`、数据目录 `%LOCALAPPDATA%\AnyConnectors`，以及开始菜单快捷方式 `Any Connectors`。卸载会删除本机凭据、连接与已安装 Provider 包，不撤销远端账号授权。
 - 不需要时可在托盘菜单取消开机自启，再删除目录。
 
 ## 8. 排障
 
-- 如果 zip 来自网络，Windows 可能给它附加“阻止”标记；解压后对 `Any Connectors.vbs`、`start.cmd`、`tray.ps1` 解除锁定，或先解除 zip 的锁定再解压。
-- 托盘没有出现：确认使用的是 `Any Connectors.vbs` 或 `start.cmd`，并检查是否被杀毒软件/组策略拦截；可手动执行 `tray.ps1` 查看错误。
+- 如果 zip 来自网络，Windows 可能给它附加“阻止”标记；先对 zip 执行 `Unblock-File` 再解压。若已经解压，对 `Install Any Connectors.cmd`、`install.ps1`、`Any Connectors.vbs`、`start.cmd`、`tray.ps1` 解除锁定。
+- 安装入口提示“Any Connectors 正在运行”：先从托盘菜单选择「退出」，再重新运行安装入口。
+- 安装入口被 PowerShell 执行策略拦截：使用安装入口自带的 `-ExecutionPolicy Bypass` 执行方式；若组织策略仍拦截，按组织规则放行。
+- 托盘没有出现：确认使用的是开始菜单中的「Any Connectors」或已安装目录的 `Any Connectors.vbs`，并检查是否被杀毒软件/组策略拦截；可手动执行 `tray.ps1` 查看错误。
 - 端口被占用：编辑 `%LOCALAPPDATA%\AnyConnectors\config.json` 修改 `port`，并同步修改 `publicOrigin`，重启托盘。
 - 服务启动失败：查看 `%LOCALAPPDATA%\AnyConnectors\logs\tray-server.err.log` 与应用日志 `app.log`。
 - 安装包未做代码签名；SmartScreen 或安全软件可能提示。正式分发时可按组织策略签名或放行。

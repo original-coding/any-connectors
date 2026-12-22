@@ -13,7 +13,7 @@
   - `compose.yaml`：Docker Compose 配置；
   - `image/any-connectors-image.tar.gz`、`image/tag`：Docker 镜像（应用、生产依赖、Node 运行时、连接器包都在镜像内）；
   - `INSTALL.md`、`release.json`。
-- **Windows 产物**：`any-connectors-<version>-<commit>[-dirty]-windows-x64.zip` 与 `.sha256`，包含 `Any Connectors.vbs`、`start.cmd`、`tray.ps1`、图标、`INSTALL.md`、`app/`、`runtime/node/node.exe`、`release.json`。
+- **Windows 产物**：`any-connectors-<version>-<commit>[-dirty]-windows-x64.zip` 与 `.sha256`，包含 `Install Any Connectors.cmd`、`install.ps1`、`Any Connectors.vbs`、`start.cmd`、`tray.ps1`、图标、`INSTALL.md`、`app/`、`runtime/node/node.exe`、`release.json`。
 - 产物不包含 `data/`、Token、主密钥或连接凭据，也不预置连接器配置。
 
 ## 2. 构建安装包（构建机）
@@ -34,7 +34,7 @@ bash scripts/release.sh --skip-checks         # 跳过发布前检查
 - 构建所用 Node 同时作为 Linux 镜像与 Windows 包内的运行时版本；版本必须满足 `engines.node`。Linux 镜像以 `ubuntu:22.04` 为基础，复制构建机 Node 与系统 CA 证书；Windows Node 从 nodejs.org 下载并按 `SHASUMS256.txt` 校验。
 - 工作区有未提交改动或未跟踪文件时，这些内容进入产物，产物名带 `-dirty`，`release.json` 标记 `dirty: true`；正式发布应使用干净 checkout 的 tag 或提交。
 - 当前状态必须包含 `deploy/linux/`、`deploy/windows/` 与 `deploy/docker/` 发布套件；不包含这些文件的旧 tag 会构建失败。
-- Linux 镜像构建需要本机 Docker；Windows 包在 Linux 上交叉构建，但托盘、菜单与开机自启仍需在 Windows 真机验证。
+- Linux 镜像构建需要本机 Docker；只构建 Windows 包不需要 Docker。Windows 包在 Linux 上交叉构建，但安装入口、托盘、菜单与开机自启仍需在 Windows 真机验证。
 - 构建输出：Linux 与 Windows 产物及 `.sha256` 位于 `dist/release/`；可用 `sha256sum -c <产物>.sha256` 校验。
 
 ## 3. Linux 安装（Docker Compose）
@@ -71,12 +71,14 @@ cd <资源包>
 
 用户按包内 [INSTALL.md](../deploy/windows/INSTALL.md) 操作：
 
-1. 解压到长期目录；
-2. 双击 `Any Connectors.vbs`（系统拦截时用 `start.cmd`）；
-3. 托盘菜单选择「复制 Token」与「打开控制台」；
-4. 在 Web 控制台安装连接器包并配置连接与凭据。
+1. 解压到任意临时目录；
+2. 运行 `Install Any Connectors.cmd`；
+3. 安装入口将程序复制到 `%LOCALAPPDATA%\Programs\AnyConnectors`、创建开始菜单快捷方式并启动托盘；
+4. 通过托盘菜单选择「复制 Token」与「打开控制台」；
+5. 在 Web 控制台安装连接器包并配置连接与凭据。
 
 - 托盘应用由用户手动启动，不创建服务；数据目录为 `%LOCALAPPDATA%\AnyConnectors`。
+- 安装入口首次安装生成默认配置（端口 `4331`）；升级前先退出托盘，数据和配置保留。直接运行解压目录中的 `Any Connectors.vbs` 只是临时目录启动，不替代安装入口。
 - 「开机自启」默认关闭；勾选后才写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，取消勾选会删除该项。
 - 托盘进程以隐藏方式运行随包 Node；退出菜单会停止后台 Node 服务。
 - Windows 生产部署默认端口为 `4331`，与 Linux 默认端口区分；`config.json` 位于数据目录，默认端口 4331、公开地址 `http://127.0.0.1:4331`；修改后需退出并重新启动托盘。
@@ -85,7 +87,7 @@ cd <资源包>
 
 - 构建：`bash scripts/release.sh` 在当前项目状态生成 Linux 与 Windows 两个产物；Linux 镜像可启动并通过 `/health`，安装了 5 个内置连接器包；重复安装升级保留数据与 Token。
 - Linux 安装已在 Ubuntu 22.04 主机（Docker Engine + Compose v2）验证：以普通用户安装到用户目录、数据目录挂载到宿主机、`docker compose` 管理、健康检查、Token 读取、内置包安装与升级。
-- Windows 包在 Linux 上完成交叉打包与结构检查；**托盘显示、菜单、Token 复制、开机自启默认关闭、勾选/取消写入注册表、退出停止 Node 服务**属于 Windows 真机验证项，需在 Windows 10/11 上确认。
-- Windows 脚本位于包内 `tray.ps1`，启动脚本为 `Any Connectors.vbs` 与 `start.cmd`；如果执行策略或安全软件拦截 VBS/PowerShell，按 INSTALL.md 的排障说明处理。
+- Windows 包在 Linux 上完成交叉打包与结构检查；**安装入口复制到 `%LOCALAPPDATA%\Programs\AnyConnectors`、开始菜单快捷方式、托盘显示、菜单、Token 复制、开机自启默认关闭、勾选/取消写入注册表、退出停止 Node 服务**属于 Windows 真机验证项，需在 Windows 10/11 上确认。
+- Windows 安装入口为包内 `Install Any Connectors.cmd` + `install.ps1`；托盘脚本为 `tray.ps1`，启动脚本为 `Any Connectors.vbs` 与 `start.cmd`；如果执行策略或安全软件拦截，按 INSTALL.md 的排障说明处理。
 - 干净 `ubuntu:22.04` 容器验证：默认 `setup-env.sh` 在缺少 curl 时明确拒绝；`--full` 通过 apt 安装 curl、git、docker.io、docker-compose-v2 等系统依赖并准备项目 Node，随后 `npm ci`、`npm test`（59/59）与 `bash scripts/release.sh --platform linux` 构建成功。容器无 systemd，Docker 构建通过挂载宿主 Docker socket 验证；真实设备上 Docker daemon 由 `systemctl enable --now docker` 启动。
 - 生产部署默认端口已与开发/人工验收/自动化验收分离：Linux 发布包默认 `4330`，与开发 `4310` 同时运行的健康检查通过；Windows 托盘默认 `4331`，与所有 Linux 默认端口区分。
