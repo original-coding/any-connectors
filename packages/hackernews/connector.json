@@ -6,5 +6,5 @@
   "source": "vendored OpenConnector 1.12.1 bundled provider (no-auth public Firebase/Algolia API)",
   "providerReference": "OpenConnector @oomol-lab/open-connector@1.12.1 bundled provider; vendored at vendor/open-connector/src/providers/hackernews/** and assets/open-connector/catalog/apps/hackernews.json; files byte-identical to upstream (SHA-256 in vendor/open-connector/UPSTREAM.md); wrapper metadata only, no provider code changes",
   "credentialValidation": false,
-  "license": "Modified Apache-2.0 (OpenConnector); see vendor/open-connector/NOTICE.md"
+  "license": "Modified Apache-2.0 (OpenConnector); see node_modules/@oomol-lab/open-connector/NOTICE.md"
 }

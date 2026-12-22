@@ -119,6 +119,20 @@ async function copyWorkingTree(root, destination) {
   }
 }
 
+async function pruneRuntimeApp(appDir) {
+  const openConnector = join(appDir, "node_modules/@oomol-lab/open-connector");
+  const openConnectorInfo = await lstat(openConnector);
+  if (openConnectorInfo.isSymbolicLink()) {
+    const real = await realpath(openConnector);
+    await rm(openConnector, { recursive: true, force: true });
+    await cp(real, openConnector, { recursive: true, dereference: true, preserveTimestamps: true });
+  }
+  const keep = new Set(["LICENSE", "package.json", "node_modules", "packages", "public", "src"]);
+  for (const entry of await readdir(appDir, { withFileTypes: true })) {
+    if (!keep.has(entry.name)) await rm(join(appDir, entry.name), { recursive: true, force: true });
+  }
+}
+
 async function addDirectoryToZip(files, directory, prefix) {
   const entries = await readdir(directory, { withFileTypes: true });
   for (const entry of entries) {
@@ -228,7 +242,7 @@ async function main() {
       "deploy/docker/Dockerfile", "deploy/linux/install.sh", "deploy/linux/any-connectors.sh", "deploy/linux/compose.yaml", "deploy/linux/INSTALL.md",
       "deploy/windows/tray.ps1", "deploy/windows/Any Connectors.vbs", "deploy/windows/start.cmd",
       "deploy/windows/AnyConnectors.ico", "deploy/windows/install.ps1", "deploy/windows/Install Any Connectors.cmd",
-      "deploy/windows/INSTALL.md",
+      "deploy/windows/uninstall.ps1", "deploy/windows/Uninstall Any Connectors.cmd", "deploy/windows/INSTALL.md",
     ]) {
       if (!existsSync(join(appDir, required))) fail(`发布快照缺少 ${required}，当前状态不能构建安装包`);
     }
@@ -262,6 +276,7 @@ async function main() {
       if (entry.isDirectory() && existsSync(join(appDir, "packages", entry.name, "connector.json"))) bundled.push(entry.name);
     }
     bundled.sort();
+    await pruneRuntimeApp(appDir);
     const common = {
       name: source.name,
       version,
@@ -345,7 +360,7 @@ async function main() {
       const windowsAppDir = join(windowsDir, "app");
       await mkdir(windowsDir, { recursive: true });
       await cp(appDir, windowsAppDir, { recursive: true, dereference: true });
-      for (const file of ["tray.ps1", "Any Connectors.vbs", "start.cmd", "AnyConnectors.ico", "install.ps1", "Install Any Connectors.cmd", "INSTALL.md"]) {
+      for (const file of ["tray.ps1", "Any Connectors.vbs", "start.cmd", "AnyConnectors.ico", "install.ps1", "Install Any Connectors.cmd", "uninstall.ps1", "Uninstall Any Connectors.cmd", "INSTALL.md"]) {
         await copyFile(join(windowsKit, file), join(windowsDir, file));
       }
       await chmod(join(windowsDir, "tray.ps1"), 0o644);
@@ -354,6 +369,8 @@ async function main() {
       await chmod(join(windowsDir, "AnyConnectors.ico"), 0o644);
       await chmod(join(windowsDir, "install.ps1"), 0o644);
       await chmod(join(windowsDir, "Install Any Connectors.cmd"), 0o644);
+      await chmod(join(windowsDir, "uninstall.ps1"), 0o644);
+      await chmod(join(windowsDir, "Uninstall Any Connectors.cmd"), 0o644);
       await chmod(join(windowsDir, "INSTALL.md"), 0o644);
       const runtimeDir = join(windowsDir, "runtime/node");
       await mkdir(runtimeDir, { recursive: true });
@@ -368,10 +385,11 @@ async function main() {
         format: "tray",
         nodeRuntime: { version: nodeVersion, executable: "runtime/node/node.exe", license: "runtime/node/LICENSE" },
         install: "Install Any Connectors.cmd",
+        uninstall: "Uninstall Any Connectors.cmd",
         instructions: "INSTALL.md",
         dataDirDefault: "%LOCALAPPDATA%\\AnyConnectors",
         autoStart: { default: false, mechanism: "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" },
-        contains: ["application", "production node_modules", "windows node runtime", "connector packages", "powershell/winforms tray", "windows install entry"],
+        contains: ["application", "production node_modules", "windows node runtime", "connector packages", "powershell/winforms tray", "windows install entry", "windows uninstall entry"],
       };
       await writeFile(join(windowsDir, "release.json"), `${JSON.stringify(releaseJson, null, 2)}\n`);
       const files = {};

@@ -52,11 +52,13 @@ Install Any Connectors.cmd
 ```text
 Install Any Connectors.cmd  # 安装/更新入口
 install.ps1                 # 安装脚本
+Uninstall Any Connectors.cmd # 卸载入口
+uninstall.ps1               # 卸载脚本
 Any Connectors.vbs          # 已安装目录的隐藏启动入口
 start.cmd                   # VBS 被拦截时的备用入口
 tray.ps1                    # 托盘逻辑（PowerShell / WinForms）
 AnyConnectors.ico           # 托盘图标
-app/                        # 应用、生产依赖与内置连接器包
+app/                        # 运行所需的代码、前端资源、内置包与生产依赖
 runtime/node/node.exe       # 随包 Node 运行时
 INSTALL.md
 release.json
@@ -133,13 +135,17 @@ HKCU\Software\Microsoft\Windows\CurrentVersion\Run
 
 ## 7. 升级与卸载
 
-- **升级**：先退出托盘，解压新包并运行新的 `Install Any Connectors.cmd`。安装入口会替换 `%LOCALAPPDATA%\Programs\AnyConnectors` 下的程序文件并重建开始菜单快捷方式；`%LOCALAPPDATA%\AnyConnectors` 下的数据和配置保留。
-- **卸载**：退出托盘，取消开机自启，然后删除安装目录 `%LOCALAPPDATA%\Programs\AnyConnectors`、数据目录 `%LOCALAPPDATA%\AnyConnectors`，以及开始菜单快捷方式 `Any Connectors`。卸载会删除本机凭据、连接与已安装 Provider 包，不撤销远端账号授权。
-- 不需要时可在托盘菜单取消开机自启，再删除目录。
+- **升级**：先退出托盘，解压新包并运行新的 `Install Any Connectors.cmd`。安装入口会替换 `%LOCALAPPDATA%\Programs\AnyConnectors` 下的程序文件并重建开始菜单快捷方式、卸载快捷方式和卸载注册项；`%LOCALAPPDATA%\AnyConnectors` 下的数据和配置保留。
+- **卸载**：可以通过开始菜单的「Uninstall Any Connectors」，或 Windows 设置 → 应用 → 已安装的应用 → Any Connectors → 卸载。
+  - 卸载器会先确认，然后停止托盘和随包 Node 服务；
+  - 删除开始菜单快捷方式、开机自启项、卸载注册项和 `%LOCALAPPDATA%\AnyConnectors` 下的 Token、凭据、SQLite 数据与已安装 Provider 包；
+  - 程序目录 `%LOCALAPPDATA%\Programs\AnyConnectors` 会在卸载器退出后自动清理。
+  - 卸载会删除本机凭据、连接与已安装 Provider 包，不撤销远端账号授权。
+- 如果自动清理因文件占用失败，退出托盘后手动删除 `%LOCALAPPDATA%\Programs\AnyConnectors` 和 `%LOCALAPPDATA%\AnyConnectors`，并确认开始菜单和开机自启项已移除。
 
 ## 8. 排障
 
-- 如果 zip 来自网络，Windows 可能给它附加“阻止”标记；先对 zip 执行 `Unblock-File` 再解压。若已经解压，对 `Install Any Connectors.cmd`、`install.ps1`、`Any Connectors.vbs`、`start.cmd`、`tray.ps1` 解除锁定。
+- 如果 zip 来自网络，Windows 可能给它附加“阻止”标记；先对 zip 执行 `Unblock-File` 再解压。若已经解压，对 `Install Any Connectors.cmd`、`install.ps1`、`Uninstall Any Connectors.cmd`、`uninstall.ps1`、`Any Connectors.vbs`、`start.cmd`、`tray.ps1` 解除锁定。
 - 安装入口提示“Any Connectors 正在运行”：先从托盘菜单选择「退出」，再重新运行安装入口。
 - 安装入口被 PowerShell 执行策略拦截：使用安装入口自带的 `-ExecutionPolicy Bypass` 执行方式；若组织策略仍拦截，按组织规则放行。
 - 托盘没有出现：确认使用的是开始菜单中的「Any Connectors」或已安装目录的 `Any Connectors.vbs`，并检查是否被杀毒软件/组策略拦截；可手动执行 `tray.ps1` 查看错误。

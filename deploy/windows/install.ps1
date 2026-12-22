@@ -22,7 +22,7 @@ function Fail {
 }
 
 try {
-  foreach ($required in @('Any Connectors.vbs', 'tray.ps1', 'AnyConnectors.ico', 'app\src\server.js', 'runtime\node\node.exe')) {
+  foreach ($required in @('Any Connectors.vbs', 'tray.ps1', 'AnyConnectors.ico', 'install.ps1', 'Install Any Connectors.cmd', 'uninstall.ps1', 'Uninstall Any Connectors.cmd', 'app\src\server.js', 'runtime\node\node.exe')) {
     if (-not (Test-Path -LiteralPath (Join-Path $source $required))) {
       Fail "安装包不完整，缺少 $required。"
     }
@@ -114,6 +114,36 @@ try {
   $shortcut.IconLocation = (Join-Path $target 'AnyConnectors.ico') + ',0'
   $shortcut.Description = 'Any Connectors'
   $shortcut.Save()
+
+  $uninstallCmd = Join-Path $target 'Uninstall Any Connectors.cmd'
+  $uninstallShortcutPath = Join-Path $startMenuDir 'Uninstall Any Connectors.lnk'
+  $uninstallShortcut = $shell.CreateShortcut($uninstallShortcutPath)
+  $uninstallShortcut.TargetPath = $uninstallCmd
+  $uninstallShortcut.WorkingDirectory = $target
+  $uninstallShortcut.IconLocation = (Join-Path $target 'AnyConnectors.ico') + ',0'
+  $uninstallShortcut.Description = 'Uninstall Any Connectors'
+  $uninstallShortcut.Save()
+
+  $version = '0.1.0'
+  $releasePath = Join-Path $target 'release.json'
+  if (Test-Path -LiteralPath $releasePath) {
+    try {
+      $release = Get-Content -Raw -Encoding UTF8 -LiteralPath $releasePath | ConvertFrom-Json
+      if ($release.version) { $version = [string]$release.version }
+    } catch { }
+  }
+  $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AnyConnectors'
+  New-Item -Path $uninstallKey -Force | Out-Null
+  Set-ItemProperty -Path $uninstallKey -Name 'DisplayName' -Value 'Any Connectors'
+  Set-ItemProperty -Path $uninstallKey -Name 'DisplayVersion' -Value $version
+  Set-ItemProperty -Path $uninstallKey -Name 'Publisher' -Value 'Any Connectors'
+  Set-ItemProperty -Path $uninstallKey -Name 'InstallLocation' -Value $target
+  Set-ItemProperty -Path $uninstallKey -Name 'DisplayIcon' -Value (Join-Path $target 'AnyConnectors.ico')
+  $powershellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+  $uninstallString = '"' + $powershellPath + '" -NoProfile -ExecutionPolicy Bypass -Sta -WindowStyle Hidden -File "' + (Join-Path $target 'uninstall.ps1') + '"'
+  Set-ItemProperty -Path $uninstallKey -Name 'UninstallString' -Value $uninstallString
+  New-ItemProperty -Path $uninstallKey -Name 'NoModify' -Value 1 -PropertyType DWord -Force | Out-Null
+  New-ItemProperty -Path $uninstallKey -Name 'NoRepair' -Value 1 -PropertyType DWord -Force | Out-Null
 
   Write-Host "安装完成: $target"
   Write-Host "开始菜单快捷方式: $shortcutPath"
