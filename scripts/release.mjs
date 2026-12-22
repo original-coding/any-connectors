@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { unzipSync, zipSync } from "fflate";
+import { unzipSync } from "fflate";
 
 const SCRIPT_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const HELP = `用法: node scripts/release.mjs [选项]
@@ -25,8 +25,7 @@ const HELP = `用法: node scripts/release.mjs [选项]
 产物:
   Linux:   any-connectors-<version>-<commit>[-dirty]-linux-<arch>.tar.gz
            Docker 镜像（应用、生产依赖、Node 运行时、连接器包）+ Compose 套件
-  Windows: any-connectors-<version>-<commit>[-dirty]-windows-x64.zip
-           any-connectors-<version>-<commit>[-dirty]-windows-x64.tar.gz
+  Windows: any-connectors-<version>-<commit>[-dirty]-windows-x64.tar.gz
            托盘应用（应用、随包 Windows Node、PowerShell/WinForms 托盘、安装入口）
   以及对应的 .sha256 文件
 `;
@@ -133,18 +132,12 @@ async function pruneRuntimeApp(appDir) {
   }
 }
 
-async function addDirectoryToZip(files, directory, prefix) {
+async function assertNoSymlinks(directory, prefix) {
   const entries = await readdir(directory, { withFileTypes: true });
   for (const entry of entries) {
-    const full = join(directory, entry.name);
     const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) {
-      await addDirectoryToZip(files, full, relativePath);
-    } else if (entry.isFile()) {
-      files[relativePath] = new Uint8Array(await readFile(full));
-    } else if (entry.isSymbolicLink()) {
-      fail(`Windows 安装包中出现符号链接：${relativePath}`);
-    }
+    if (entry.isSymbolicLink()) fail(`Windows 安装包中出现符号链接：${relativePath}`);
+    if (entry.isDirectory()) await assertNoSymlinks(join(directory, entry.name), relativePath);
   }
 }
 
@@ -392,14 +385,7 @@ async function main() {
         contains: ["application", "production node_modules", "windows node runtime", "connector packages", "powershell/winforms tray", "windows install entry", "windows uninstall entry"],
       };
       await writeFile(join(windowsDir, "release.json"), `${JSON.stringify(releaseJson, null, 2)}\n`);
-      const files = {};
-      await addDirectoryToZip(files, windowsDir, windowsDirName);
-      const artifact = join(outDir, `${windowsDirName}.zip`);
-      await writeFile(artifact, zipSync(files, { level: 6 }));
-      const digest = sha256(await readFile(artifact));
-      await writeFile(`${artifact}.sha256`, `${digest}  ${basename(artifact)}\n`);
-      results.push({ platform: "windows", artifact, digest, size: (await stat(artifact)).size, detail: `Node ${nodeVersion} x64 / PowerShell WinForms 托盘` });
-
+      await assertNoSymlinks(windowsDir, windowsDirName);
       const tarArtifact = join(outDir, `${windowsDirName}.tar.gz`);
       run("tar", [
         "--sort=name", `--mtime=@${commitTime}`, "--owner=0", "--group=0", "--numeric-owner",

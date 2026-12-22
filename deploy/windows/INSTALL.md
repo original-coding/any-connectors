@@ -7,24 +7,22 @@
 在 PowerShell 中执行：
 
 ```powershell
-Get-FileHash .\any-connectors-<version>-<commit>-windows-x64.zip -Algorithm SHA256
-Get-Content .\any-connectors-<version>-<commit>-windows-x64.zip.sha256
+Get-FileHash .\any-connectors-<version>-<commit>-windows-x64.tar.gz -Algorithm SHA256
+Get-Content .\any-connectors-<version>-<commit>-windows-x64.tar.gz.sha256
 ```
 
-两边的哈希应一致。也可以使用 `certutil -hashfile <zip路径> SHA256`。
+两边的哈希应一致。也可以使用 `certutil -hashfile <tar.gz路径> SHA256`。
 
-安装包同时提供 zip 和 tar.gz，内容相同。如果 Windows 资源管理器解压 zip 报错（例如 `0x80004005`），可改用 tar.gz，并解压到较短路径：
+## 2. 解压并运行安装入口
+
+把 tar.gz 解压到任意临时目录，例如 `C:\ac`（路径尽量短）：
 
 ```powershell
 mkdir C:\ac
 tar -xzf .\any-connectors-<version>-<commit>-windows-x64.tar.gz -C C:\ac
 ```
 
-tar.gz 对应的校验文件是同名 `.tar.gz.sha256`。解压目录应尽量短，避免 Windows 路径长度限制。
-
-## 2. 解压并运行安装入口
-
-把 zip 或 tar.gz 解压到任意临时目录，例如 `C:\ac`（路径尽量短）。进入解压目录，双击：
+进入解压目录，双击：
 
 ```text
 Install Any Connectors.cmd
@@ -80,7 +78,7 @@ release.json
 
 默认生产端口为 `4331`，访问地址是 `http://127.0.0.1:4331`；与 Linux 默认端口（开发 `4310`、人工验收 `4320`、Linux 生产 `4330`、自动化验收 `4515/4516`）区分。服务只监听回环地址。
 
-如果安装入口被系统策略或安全软件拦截，可先解除 zip 的锁定再解压；也可以在解压目录用 PowerShell 执行：
+如果安装入口被系统策略或安全软件拦截，可先解除 tar.gz 的锁定再解压；也可以在解压目录用 PowerShell 执行：
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Sta -File .\install.ps1
@@ -145,7 +143,7 @@ HKCU\Software\Microsoft\Windows\CurrentVersion\Run
 
 ## 8. 排障
 
-- 如果 zip 来自网络，Windows 可能给它附加“阻止”标记；先对 zip 执行 `Unblock-File` 再解压。若已经解压，对 `Install Any Connectors.cmd`、`install.ps1`、`Uninstall Any Connectors.cmd`、`uninstall.ps1`、`Any Connectors.vbs`、`start.cmd`、`tray.ps1` 解除锁定。
+- 如果 tar.gz 来自网络，Windows 可能给它附加“阻止”标记；先对 tar.gz 执行 `Unblock-File` 再解压。若已经解压，对 `Install Any Connectors.cmd`、`install.ps1`、`Uninstall Any Connectors.cmd`、`uninstall.ps1`、`Any Connectors.vbs`、`start.cmd`、`tray.ps1` 解除锁定。
 - 安装入口提示“Any Connectors 正在运行”：先从托盘菜单选择「退出」，再重新运行安装入口。
 - 安装入口被 PowerShell 执行策略拦截：使用安装入口自带的 `-ExecutionPolicy Bypass` 执行方式；若组织策略仍拦截，按组织规则放行。
 - 托盘没有出现：确认使用的是开始菜单中的「Any Connectors」或已安装目录的 `Any Connectors.vbs`，并检查是否被杀毒软件/组策略拦截；可手动执行 `tray.ps1` 查看错误。
