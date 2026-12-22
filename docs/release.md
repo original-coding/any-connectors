@@ -74,7 +74,7 @@ cd <资源包>
 
 1. 解压 tar.gz 到任意临时目录（路径尽量短）；
 2. 双击解压目录中的 `Install Any Connectors.cmd`；
-3. 安装入口将程序复制到 `%LOCALAPPDATA%\Programs\AnyConnectors`、创建开始菜单快捷方式并启动托盘；
+3. 安装入口将程序复制到 `%LOCALAPPDATA%\Programs\AnyConnectors`、创建开始菜单快捷方式，并弹出安装成功提示询问是否启动托盘；
 4. 通过托盘菜单选择「复制 Token」与「打开控制台」；
 5. 在 Web 控制台安装连接器包并配置连接与凭据。
 
@@ -89,7 +89,7 @@ cd <资源包>
 
 - 构建：`bash scripts/release.sh` 在当前项目状态生成 Linux 产物与 Windows 的 tar.gz 产物；Linux 镜像可启动并通过 `/health`，安装了 5 个内置连接器包；重复安装升级保留数据与 Token。
 - Linux 安装已在 Ubuntu 22.04 主机（Docker Engine + Compose v2）验证：以普通用户安装到用户目录、数据目录挂载到宿主机、`docker compose` 管理、健康检查、Token 读取、内置包安装与升级。
-- Windows 包在 Linux 上完成交叉打包与结构检查；**安装入口复制到 `%LOCALAPPDATA%\Programs\AnyConnectors`、开始菜单启动/卸载快捷方式、Windows 卸载项、托盘显示、菜单、Token 复制、开机自启默认关闭、勾选/取消写入注册表、退出停止 Node 服务、卸载后清理**属于 Windows 真机验证项，需在 Windows 10/11 上确认。
+- Windows 包在 Linux 上完成交叉打包与结构检查；**安装入口复制到 `%LOCALAPPDATA%\Programs\AnyConnectors`、安装成功提示且默认不自动启动、开始菜单启动/卸载快捷方式、Windows 卸载项、托盘显示、菜单、Token 复制、开机自启默认关闭、勾选/取消写入注册表、退出停止 Node 服务、卸载后清理**属于 Windows 真机验证项，需在 Windows 10/11 上确认。
 - Windows 安装入口为包内 `Install Any Connectors.cmd` + `install.ps1`；托盘脚本为 `tray.ps1`，启动脚本为 `Any Connectors.vbs` 与 `start.cmd`；如果执行策略或安全软件拦截，按 INSTALL.md 的排障说明处理。
 - 干净 `ubuntu:22.04` 容器验证：默认 `setup-env.sh` 在缺少 curl 时明确拒绝；`--full` 通过 apt 安装 curl、git、docker.io、docker-compose-v2 等系统依赖并准备项目 Node，随后 `npm ci`、`npm test`（59/59）与 `bash scripts/release.sh --platform linux` 构建成功。容器无 systemd，Docker 构建通过挂载宿主 Docker socket 验证；真实设备上 Docker daemon 由 `systemctl enable --now docker` 启动。
 - 生产部署默认端口已与开发/人工验收/自动化验收分离：Linux 发布包默认 `4330`，与开发 `4310` 同时运行的健康检查通过；Windows 托盘默认 `4331`，与所有 Linux 默认端口区分。

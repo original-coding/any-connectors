@@ -33,7 +33,7 @@ Install Any Connectors.cmd
 - 将应用复制到 `%LOCALAPPDATA%\Programs\AnyConnectors`；
 - 创建开始菜单快捷方式「Any Connectors」；
 - 首次安装时生成 `%LOCALAPPDATA%\AnyConnectors\config.json`，默认端口 `4331`、公开地址 `http://127.0.0.1:4331`；
-- 启动托盘和随包 Node 服务。
+- 弹出安装成功提示，询问是否立即启动；默认不自动启动，也可稍后从开始菜单启动。
 
 安装成功后，解压出来的临时目录可以删除；开始菜单中的「Any Connectors」会启动已安装版本。
 
@@ -66,7 +66,7 @@ release.json
 
 ## 3. 托盘与启动
 
-安装入口成功后会启动托盘；之后从开始菜单启动「Any Connectors」。
+安装入口成功后会弹出安装成功提示；选择立即启动后托盘会启动，之后也可从开始菜单启动「Any Connectors」。
 
 托盘图标出现后，右键菜单包含：
 

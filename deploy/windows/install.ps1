@@ -10,6 +10,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+Add-Type -AssemblyName System.Windows.Forms
+
 $source = [System.IO.Path]::GetFullPath((Resolve-Path -LiteralPath $PSScriptRoot).Path)
 $target = [System.IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'Programs\AnyConnectors'))
 $dataDir = Join-Path $env:LOCALAPPDATA 'AnyConnectors'
@@ -145,13 +147,31 @@ try {
   New-ItemProperty -Path $uninstallKey -Name 'NoModify' -Value 1 -PropertyType DWord -Force | Out-Null
   New-ItemProperty -Path $uninstallKey -Name 'NoRepair' -Value 1 -PropertyType DWord -Force | Out-Null
 
+  $completionText = "Any Connectors 安装成功。`n`n程序目录: $target`n开始菜单: $shortcutPath"
   Write-Host "安装完成: $target"
   Write-Host "开始菜单快捷方式: $shortcutPath"
   if ($NoStart) {
+    [System.Windows.Forms.MessageBox]::Show(
+      $completionText + "`n`n已跳过启动，可从开始菜单启动。",
+      'Any Connectors 安装成功',
+      [System.Windows.Forms.MessageBoxButtons]::OK,
+      [System.Windows.Forms.MessageBoxIcon]::Information
+    ) | Out-Null
     Write-Host '已跳过启动。'
   } else {
-    Start-Process -FilePath $wscript -ArgumentList ('"' + (Join-Path $target 'Any Connectors.vbs') + '"') -WorkingDirectory $target
-    Write-Host 'Any Connectors 已启动。'
+    $answer = [System.Windows.Forms.MessageBox]::Show(
+      $completionText + "`n`n是否立即启动 Any Connectors？",
+      'Any Connectors 安装成功',
+      [System.Windows.Forms.MessageBoxButtons]::YesNo,
+      [System.Windows.Forms.MessageBoxIcon]::Information,
+      [System.Windows.Forms.MessageBoxDefaultButton]::Button2
+    )
+    if ($answer -eq [System.Windows.Forms.DialogResult]::Yes) {
+      Start-Process -FilePath $wscript -ArgumentList ('"' + (Join-Path $target 'Any Connectors.vbs') + '"') -WorkingDirectory $target
+      Write-Host 'Any Connectors 已启动。'
+    } else {
+      Write-Host '未启动，可从开始菜单启动。'
+    }
   }
 } catch {
   Write-Host ('安装失败: ' + $_.Exception.Message) -ForegroundColor Red
