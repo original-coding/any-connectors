@@ -75,6 +75,7 @@ validate_port() {
   [ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ] || die "端口必须在 1024-65535 之间。"
   case "$PORT" in
     4310) die "人工验收端口不能使用开发默认端口 4310。" ;;
+    4330) die "人工验收端口不能使用生产部署默认端口 4330。" ;;
     4515|4516) die "人工验收端口不能使用自动化验收端口 4515/4516。" ;;
   esac
 }
@@ -252,7 +253,7 @@ Any Connectors 人工验收环境 — 独立部署与管理
   数据目录:   ${DATA_DIR:-（读取 deploy.env）}
   ${current}
   隔离:       独立代码快照、独立数据目录与端口；默认端口 4320；不随开发提交自动更新
-  开发/自动化: 开发 data/default:4310；自动化验收 data/acceptance:4515、data/acceptance-ui:4516
+  开发/自动化/生产: 开发 data/default:4310；自动化验收 data/acceptance:4515、data/acceptance-ui:4516；生产部署默认 4330
 
 命令:
   deploy       从提交快照创建/更新人工验收环境（默认 tmp/acceptance，端口 4320）
@@ -341,7 +342,7 @@ ENV
 - 访问地址：\`http://127.0.0.1:$PORT/\`
 - 代码快照：\`$REF@$SHORT\`
 - 部署目录：\`$TARGET\`（\`app/\` 代码，\`data/\` 独立数据，\`logs/\` 日志）
-- 开发/自动化环境：开发 \`data/default\` 端口 \`4310\`；自动验收 \`data/acceptance\` 端口 \`4515\`、\`data/acceptance-ui\` 端口 \`4516\`
+- 开发/自动化/生产环境：开发 \`data/default\` 端口 \`4310\`；自动验收 \`data/acceptance\` 端口 \`4515\`、\`data/acceptance-ui\` 端口 \`4516\`；生产部署默认端口 \`4330\`
 - 获取 Token：\`cd $TARGET && ./acceptance-env.sh token\`
 - 仅明确要求时创建、启动、更新或重置；重部署会重置本人工验收数据。
 

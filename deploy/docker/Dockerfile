@@ -2,6 +2,7 @@ FROM ubuntu:22.04
 
 ENV NODE_ENV=production
 ENV ANY_CONNECTORS_HOST=127.0.0.1
+ENV ANY_CONNECTORS_PORT=4330
 
 WORKDIR /opt/any-connectors
 
@@ -13,6 +14,6 @@ COPY app/ /opt/any-connectors/
 RUN chmod 0755 /usr/local/bin/node \
  && mkdir -p /var/lib/any-connectors
 
-EXPOSE 4310
+EXPOSE 4330
 
 CMD ["node", "src/server.js"]

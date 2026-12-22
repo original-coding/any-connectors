@@ -74,7 +74,7 @@ DATA_DIR="$(read_env_value "$ENV_FILE" ANY_CONNECTORS_DATA_DIR)"
 [ -n "$DATA_DIR" ] || DATA_DIR="$DIR/data"
 PORT="$(read_env_value "$ENV_FILE" ANY_CONNECTORS_PORT)"
 case "$PORT" in
-  ''|*[!0-9]*) PORT=4310 ;;
+  ''|*[!0-9]*) PORT=4330 ;;
 esac
 
 case "$COMMAND" in

@@ -14,7 +14,7 @@ DEPLOY_DIR="${HOME:?HOME is not set}/any-connectors"
 DATA_DIR="$DEPLOY_DIR/data"
 ENV_FILE="$DEPLOY_DIR/.env"
 COMPOSE_DEST="$DEPLOY_DIR/compose.yaml"
-PORT=4310
+PORT=4330
 PUBLIC_ORIGIN=""
 
 die() { echo "错误: $*" >&2; exit 1; }
@@ -27,7 +27,7 @@ usage() {
 以普通用户安装到 $HOME/any-connectors，数据目录为 $HOME/any-connectors/data。
 首次安装需要能执行 docker 与 docker compose；不需要 root 权限。
 
---port <port>         首次安装写入的端口（默认 4310）
+--port <port>         首次安装写入的端口（默认 4330）
 --public-origin <url> 首次安装写入的公开地址（默认 http://127.0.0.1:<port>）
 --help, -h            显示帮助
 
