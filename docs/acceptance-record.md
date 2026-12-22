@@ -3,6 +3,8 @@
 > T08 验收收口与 T09 独立复核修复复跑：环境、命令与真实结果、原生基线对照、接入 7 环节/Provider 包/控制台/安全范围核对、体积与依赖、证据链接、人工验证项、独立复核与修复结果。
 > 本记录只写环境、端口、数据目录、命令与脱敏结果；**不包含 Token、凭据或请求/响应正文**。逐项实现证据见 [core-chain-checklist.md](core-chain-checklist.md)；原生基线与清理事实见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
 
+> 当前发布验收进展（2026-12-22）：Windows 版本已完成验收；Linux 已通过 `wecom_bot` 连接器包完成消息通知与文档相关接口测试；当前待完成项为 `zentao` 连接器包。详见 §12。
+
 ## 1. 环境
 
 | 项 | 值 |
@@ -282,3 +284,10 @@ T08–T12 清理要点：删除未引用目标外路由/能力模块（路由、
   7. `/v1` 等价：`/v1/providers` provider 集合一致；`/v1/actions/search` 命中相同动作（HTTP 含 schema）；`/api/actions/hackernews.get_item/agent.md` 同源含 schema、无选择器/策略措辞；`POST /v1/actions/hackernews.get_item` 返回同一 item，`meta:{}`；`/api/runs` 404。
   8. 清理：`DELETE /api/packages/hackernews` 成功，`/api/connectors` 恢复 0，`/health` 正常。
 - **结论**：真实 MCP 客户端经部署后的边缘/运行时链路完成 发现 → 搜索 → 指南 → 真实执行 全流程，结果与 `/v1`、原生对照一致；该验证只覆盖真实 Hacker News 外网动作，真实 GitHub OAuth、真实企业微信、真实禅道 21.7.9 仍为人工验证项。
+
+## 12. 发布验收进展（2026-12-22）
+
+- **Windows 10/11 x64**：Windows 版本已完成发布包安装与运行验收（用户确认）。
+- **Linux 企业微信机器人**：已通过 `wecom_bot` 连接器包完成消息通知与文档相关接口测试（用户确认）。
+- **待完成**：`zentao` 连接器包真实环境验收。自动化假 REST 验证已通过；真实禅道 21.7.9 的 URL、手动 Token 与只读动作验收尚未完成。
+- 说明：本节记录当前发布验收进展；§7 保留历史真实环境人工验证项记录。
