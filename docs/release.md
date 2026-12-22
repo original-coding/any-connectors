@@ -49,7 +49,7 @@ cd <资源包>
 ```
 
 - 以普通用户运行，安装到 `~/any-connectors`；需要能执行 `docker` 与 `docker compose`。
-- 生产部署默认端口为 `4330`（开发 `4310`、人工验收 `4320`、自动化验收 `4515/4516`）；首次安装可用 `--port` 覆盖。
+- Linux 生产部署默认端口为 `4330`（开发 `4310`、人工验收 `4320`、Windows 生产 `4331`、自动化验收 `4515/4516`）；首次安装可用 `--port` 覆盖。
 - 安装脚本加载镜像、生成 `~/any-connectors/.env` 与 `compose.yaml`、创建数据目录并执行 `docker compose up -d`。
 - Compose 使用 `network_mode: host`，应用只监听 `127.0.0.1`；宿主机数据目录以 bind mount 挂载到容器 `/var/lib/any-connectors`。
 - `restart: unless-stopped`：Docker daemon 启动后会重新拉起容器；没有 systemd 单元。
@@ -79,7 +79,7 @@ cd <资源包>
 - 托盘应用由用户手动启动，不创建服务；数据目录为 `%LOCALAPPDATA%\AnyConnectors`。
 - 「开机自启」默认关闭；勾选后才写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，取消勾选会删除该项。
 - 托盘进程以隐藏方式运行随包 Node；退出菜单会停止后台 Node 服务。
-- `config.json` 位于数据目录，默认端口 4330、公开地址 `http://127.0.0.1:4330`；修改后需退出并重新启动托盘。
+- Windows 生产部署默认端口为 `4331`，与 Linux 默认端口区分；`config.json` 位于数据目录，默认端口 4331、公开地址 `http://127.0.0.1:4331`；修改后需退出并重新启动托盘。
 
 ## 5. 验证
 
@@ -88,4 +88,4 @@ cd <资源包>
 - Windows 包在 Linux 上完成交叉打包与结构检查；**托盘显示、菜单、Token 复制、开机自启默认关闭、勾选/取消写入注册表、退出停止 Node 服务**属于 Windows 真机验证项，需在 Windows 10/11 上确认。
 - Windows 脚本位于包内 `tray.ps1`，启动脚本为 `Any Connectors.vbs` 与 `start.cmd`；如果执行策略或安全软件拦截 VBS/PowerShell，按 INSTALL.md 的排障说明处理。
 - 干净 `ubuntu:22.04` 容器验证：默认 `setup-env.sh` 在缺少 curl 时明确拒绝；`--full` 通过 apt 安装 curl、git、docker.io、docker-compose-v2 等系统依赖并准备项目 Node，随后 `npm ci`、`npm test`（59/59）与 `bash scripts/release.sh --platform linux` 构建成功。容器无 systemd，Docker 构建通过挂载宿主 Docker socket 验证；真实设备上 Docker daemon 由 `systemctl enable --now docker` 启动。
-- 生产部署默认端口已与开发/人工验收/自动化验收分离：Linux 发布包默认 `4330`，与开发 `4310` 同时运行的健康检查通过；Windows 托盘默认 `4330`。
+- 生产部署默认端口已与开发/人工验收/自动化验收分离：Linux 发布包默认 `4330`，与开发 `4310` 同时运行的健康检查通过；Windows 托盘默认 `4331`，与所有 Linux 默认端口区分。

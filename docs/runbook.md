@@ -127,11 +127,12 @@ curl -sS -X POST http://127.0.0.1:4310/mcp \
 | 自动化验收 | 当前工作区 | `data/acceptance` | 4515 | `npm run verify`（结束后清理） |
 | UI 自动化检查 | 当前工作区 | `data/acceptance-ui` | 4516 | `npm run test:ui`（结束后清理） |
 | 人工验收 | 提交快照 `<target>/app` | `<target>/data`（默认 `tmp/acceptance/data`） | 4320 | 仅明确要求时 `scripts/acceptance-env.sh deploy` |
-| 生产部署 | 发布包（Linux 镜像 / Windows 托盘） | `~/any-connectors/data`（Linux）、`%LOCALAPPDATA%\AnyConnectors`（Windows） | 4330 | `install.sh` / Windows 托盘 |
+| 生产部署（Linux） | 发布包预构建镜像 | `~/any-connectors/data` | 4330 | `install.sh` / Docker Compose |
+| 生产部署（Windows） | 发布包托盘应用 | `%LOCALAPPDATA%\AnyConnectors` | 4331 | Windows 托盘 |
 
 人工验收环境默认位于 `tmp/acceptance`，不随开发提交自动更新；开发提交、自动测试与浏览器检查不会触碰它。完整规则见 [acceptance-env.md](acceptance-env.md)。
 
-开发、人工验收、生产部署默认端口分别为 `4310`、`4320`、`4330`；自动化验收使用 `4515`、`4516`，均不冲突。
+开发、人工验收、Linux 生产、Windows 生产默认端口分别为 `4310`、`4320`、`4330`、`4331`；自动化验收使用 `4515`、`4516`，均不冲突。
 
 ```sh
 bash scripts/acceptance-env.sh deploy --ref main      # 人工验收环境部署/更新（从提交快照）

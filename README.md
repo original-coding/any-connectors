@@ -53,7 +53,7 @@ bash scripts/release.sh                   # 基于当前项目状态：发布前
 
 测试基线：`npm test` 59 项；`ui-check` 19 组；原生基线 fixture `test/fixtures/native-baseline-1.12.1.json` 对照 5→4 工具、58→23 条路径与无审计/guide schema 适配。验收记录与人工验证项见 [验收记录](docs/acceptance-record.md)、[核心链路清单](docs/core-chain-checklist.md) 与 [UI 截图](docs/acceptance/ui/README.md)。
 
-开发与自动化验收使用仓库工作区：开发 `data/default`（端口 4310），`npm run verify` / `scripts/acceptance.mjs` 的 `data/acceptance`（端口 4515），`npm run test:ui` 的 `data/acceptance-ui`（端口 4516）。人工验收环境为独立部署，默认 `tmp/acceptance`（端口 4320），从提交快照部署，不随开发提交自动更新，且仅在明确要求时创建/启动/更新/重置。生产部署（Linux Docker Compose 与 Windows 托盘）默认端口为 `4330`，与开发 `4310`、人工验收 `4320`、自动化验收 `4515/4516` 区分，可在同一环境共存：
+开发与自动化验收使用仓库工作区：开发 `data/default`（端口 4310），`npm run verify` / `scripts/acceptance.mjs` 的 `data/acceptance`（端口 4515），`npm run test:ui` 的 `data/acceptance-ui`（端口 4516）。人工验收环境为独立部署，默认 `tmp/acceptance`（端口 4320），从提交快照部署，不随开发提交自动更新，且仅在明确要求时创建/启动/更新/重置。生产部署默认端口为 Linux `4330`、Windows `4331`，与开发 `4310`、人工验收 `4320`、自动化验收 `4515/4516` 区分，可在同一环境共存：
 
 ```sh
 bash scripts/acceptance-env.sh deploy                 # 部署 tmp/acceptance

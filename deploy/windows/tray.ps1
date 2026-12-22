@@ -11,7 +11,7 @@ $script:LauncherPath = Join-Path $PSScriptRoot 'Any Connectors.vbs'
 $script:DataDir = Join-Path $env:LOCALAPPDATA 'AnyConnectors'
 $script:ConfigPath = Join-Path $script:DataDir 'config.json'
 $script:LogDir = Join-Path $script:DataDir 'logs'
-$script:Port = 4330
+$script:Port = 4331
 $script:ServerProcess = $null
 $script:NotifyIcon = $null
 $script:Mutex = $null
@@ -119,7 +119,7 @@ try {
   }
 
   if (-not (Test-Path -LiteralPath $script:ConfigPath)) {
-    [ordered]@{ port = 4330; publicOrigin = 'http://127.0.0.1:4330' } | ConvertTo-Json | Set-Content -Path $script:ConfigPath -Encoding UTF8
+    [ordered]@{ port = 4331; publicOrigin = 'http://127.0.0.1:4331' } | ConvertTo-Json | Set-Content -Path $script:ConfigPath -Encoding UTF8
   }
   $config = Get-Content -Raw -Encoding UTF8 -Path $script:ConfigPath | ConvertFrom-Json
   $configPort = [int]$config.port

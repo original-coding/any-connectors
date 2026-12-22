@@ -48,7 +48,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Sta -WindowStyle Hidden -File
 - **开机自启**：可选，默认不开启；
 - **退出**：停止托盘与后台 Node 服务。
 
-默认生产端口为 `4330`，访问地址是 `http://127.0.0.1:4330`；与开发 `4310`、人工验收 `4320`、自动化验收 `4515/4516` 区分。服务只监听回环地址。
+默认生产端口为 `4331`，访问地址是 `http://127.0.0.1:4331`；与 Linux 默认端口（开发 `4310`、人工验收 `4320`、Linux 生产 `4330`、自动化验收 `4515/4516`）区分。服务只监听回环地址。
 
 ## 4. 在 Web 控制台完成连接器配置
 
@@ -69,8 +69,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Sta -WindowStyle Hidden -File
 
 ```json
 {
-  "port": 4330,
-  "publicOrigin": "http://127.0.0.1:4330"
+  "port": 4331,
+  "publicOrigin": "http://127.0.0.1:4331"
 }
 ```
 
