@@ -4,7 +4,7 @@
 
 ## 1. 产物与前提
 
-- **构建机**：Linux、git、bash、tar/gzip、Docker（构建 Linux 镜像）以及下载 Node 所需的 curl/wget；项目 Node 与 npm 由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`（固定 24.22.1），发布脚本会自动使用它。默认安装列表只准备项目 Node，系统运行依赖需已就绪；干净的 Ubuntu 22.04 可用 `bash scripts/setup-env.sh --full` 通过 apt 安装 curl、git、docker.io、docker-compose-v2 等可选系统依赖到系统，首次加入 docker 组后需重新登录。构建时需要访问 npm registry 与 nodejs.org；Windows Node 压缩包会缓存到 `dist/cache/`。
+- **构建机**：Linux、git、bash、tar/gzip、Docker（构建 Linux 镜像）以及下载 Node 所需的 curl/wget；项目 Node 与 npm 由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`（固定 24.22.1），发布脚本会自动使用它。默认安装列表只准备项目 Node，系统运行依赖需已就绪；干净的 Ubuntu 22.04 可用 `bash scripts/setup-env.sh --full` 通过 apt 安装 curl、git、docker.io、docker-compose-v2 等可选系统依赖到系统，首次加入 docker 组后需重新登录。脚本只安装缺失项；检测到已有 Docker CE/Compose 时不会安装 docker.io，避免与 containerd.io 冲突。构建时需要访问 npm registry 与 nodejs.org；Windows Node 压缩包会缓存到 `dist/cache/`。
 - **Linux 目标机**：Linux（架构与包名一致）、Docker Engine 与 Docker Compose v2，当前用户能执行 Docker；不需要 root、Node、npm 或 systemd。默认安装到 `~/any-connectors`，数据目录 `~/any-connectors/data`。
 - **Windows 目标机**：Windows 10/11 x64，PowerShell 5.1（系统自带）；不需要 Node、npm 或管理员权限。
 - **Linux 产物**：`any-connectors-<version>-<commit>[-dirty]-linux-<arch>.tar.gz` 与 `.sha256`，包含：

@@ -28,11 +28,12 @@ usage() {
   建议以普通用户运行；需要安装系统依赖时由脚本内部调用 sudo，不要用 sudo 运行整个脚本。
 
 全量安装列表:
-  在默认列表之外，把可选系统依赖通过 apt 安装到系统：
+  在默认列表之外，按需把缺失的可选系统依赖通过 apt 安装到系统：
   ca-certificates curl git tar gzip mawk coreutils docker.io docker-compose-v2
+  只安装缺失项；已有 docker/docker compose（例如 Docker CE）时不会安装 docker.io。
 
 选项:
-  --full        使用全量安装列表，通过 sudo 将系统依赖安装到系统
+  --full        使用全量安装列表，通过 sudo 将缺失的系统依赖安装到系统
   --list        显示默认与全量安装列表
   --help, -h    显示本帮助
 USAGE
@@ -57,7 +58,7 @@ if [ "$LIST" -eq 1 ]; then
   echo "  - Node v$NODE_VERSION -> $NODE_DIR"
   echo "全量安装列表:"
   echo "  - Node v$NODE_VERSION -> $NODE_DIR"
-  echo "  - 系统包（apt，安装到系统）: ${FULL_PACKAGES[*]}"
+  echo "  - 系统包（apt，安装到系统；只安装缺失项）: ${FULL_PACKAGES[*]}"
   exit 0
 fi
 
@@ -117,21 +118,67 @@ install_full_packages() {
   if [ "$(id -u)" -ne 0 ] && [ "${#SUDO[@]}" -eq 0 ]; then
     die "安装系统依赖需要 root 或 sudo"
   fi
-  echo "安装列表: 全量（项目 Node + 系统可选依赖）"
-  echo "安装系统可选依赖: ${FULL_PACKAGES[*]}"
-  run_root env DEBIAN_FRONTEND=noninteractive apt-get update -y
-  run_root env DEBIAN_FRONTEND=noninteractive apt-get install -y "${FULL_PACKAGES[@]}"
-  if [ -n "$TARGET_USER" ]; then
-    if ! id -nG "$TARGET_USER" | tr ' ' '\n' | grep -qx docker; then
-      if ! getent group docker >/dev/null 2>&1; then run_root groupadd docker; fi
-      run_root usermod -aG docker "$TARGET_USER"
-      echo "已将 $TARGET_USER 加入 docker 组；重新登录后 docker 权限生效。"
+  echo "安装列表: 全量（项目 Node + 系统可选依赖；只安装缺失项）"
+
+  local missing=()
+  command -v curl >/dev/null 2>&1 || missing+=(curl)
+  if [ ! -f /etc/ssl/certs/ca-certificates.crt ]; then missing+=(ca-certificates); fi
+  command -v git >/dev/null 2>&1 || missing+=(git)
+  command -v tar >/dev/null 2>&1 || missing+=(tar)
+  command -v gzip >/dev/null 2>&1 || missing+=(gzip)
+  command -v awk >/dev/null 2>&1 || missing+=(mawk)
+  if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then missing+=(coreutils); fi
+
+  local docker_ce=0
+  if command -v dpkg >/dev/null 2>&1; then
+    for package in containerd.io docker-ce docker-ce-cli docker-compose-plugin; do
+      if dpkg -s "$package" >/dev/null 2>&1; then docker_ce=1; break; fi
+    done
+  fi
+  if ! command -v docker >/dev/null 2>&1; then
+    if [ "$docker_ce" -eq 1 ]; then
+      echo "提示: 检测到 Docker CE 相关包但找不到 docker 命令；跳过 docker.io（会与 containerd.io 冲突）。"
+    else
+      missing+=(docker.io)
     fi
   fi
-  if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
-    run_root systemctl enable --now docker >/dev/null 2>&1 || echo "提示: 未能通过 systemctl 启动 Docker，请手动检查 docker 服务。"
+  if command -v docker >/dev/null 2>&1; then
+    if ! docker compose version >/dev/null 2>&1; then
+      if [ "$docker_ce" -eq 1 ] && dpkg -s docker-compose-plugin >/dev/null 2>&1; then
+        echo "提示: Docker CE 的 compose 插件已安装但不可用；跳过 docker-compose-v2，请检查 docker compose。"
+      else
+        missing+=(docker-compose-v2)
+      fi
+    fi
+  elif [ "$docker_ce" -eq 0 ]; then
+    missing+=(docker-compose-v2)
+  fi
+
+  if [ "${#missing[@]}" -eq 0 ]; then
+    echo "系统可选依赖已就绪"
   else
-    echo "提示: 当前环境未运行 systemd，未自动启动 Docker daemon。"
+    echo "安装缺失系统依赖: ${missing[*]}"
+    run_root env DEBIAN_FRONTEND=noninteractive apt-get update -y
+    run_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"
+  fi
+
+  if [ -n "$TARGET_USER" ]; then
+    if ! id -nG "$TARGET_USER" | tr ' ' '\n' | grep -qx docker; then
+      if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+        if ! getent group docker >/dev/null 2>&1; then run_root groupadd docker; fi
+        run_root usermod -aG docker "$TARGET_USER"
+        echo "已将 $TARGET_USER 加入 docker 组；重新登录后 docker 权限生效。"
+      fi
+    fi
+  fi
+  if command -v docker >/dev/null 2>&1 && ! docker info >/dev/null 2>&1; then
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+      run_root systemctl enable --now docker >/dev/null 2>&1 || echo "提示: 未能通过 systemctl 启动 Docker，请手动检查 docker 服务。"
+    else
+      echo "提示: 当前环境未运行 systemd，未自动启动 Docker daemon。"
+    fi
+  elif ! command -v docker >/dev/null 2>&1; then
+    echo "提示: 未找到 docker 命令；已跳过 Docker 服务启动。"
   fi
 }
 
