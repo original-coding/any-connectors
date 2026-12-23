@@ -3,7 +3,7 @@
 > T08 验收收口与 T09 独立复核修复复跑：环境、命令与真实结果、原生基线对照、接入 7 环节/Provider 包/控制台/安全范围核对、体积与依赖、证据链接、人工验证项、独立复核与修复结果。
 > 本记录只写环境、端口、数据目录、命令与脱敏结果；**不包含 Token、凭据或请求/响应正文**。逐项实现证据见 [core-chain-checklist.md](core-chain-checklist.md)；原生基线与清理事实见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
 
-> 当前发布验收进展（2026-12-23）：Windows 版本已完成验收；Linux 已通过 `wecom_bot` 连接器包完成消息通知与文档相关接口测试；真实禅道 21.7.9 选定只读接口已验证，剩余边界见 §12。Windows Provider 包安装修复见 §14（真机复测待完成）。
+> 当前发布验收进展（2026-12-23）：Windows 版本已完成验收；Linux 已通过 `wecom_bot` 连接器包完成消息通知与文档相关接口测试；真实禅道 21.7.9 选定只读接口已验证，剩余边界见 §12。Windows Provider 包安装修复见 §14（真机复测待完成）。Provider 资源包界面导出与加载失败降级（T01–T06）已通过自动化与隔离往返验收；当前基线 `npm test` 89 项、UI 检查 20 组、脱敏截图 10 张，见 §15。
 
 ## 1. 环境
 
@@ -16,14 +16,15 @@
 | T08 分支 / worktree | `ticket/T08-acceptance` / `.worktrees/T08`；实现提交 `3fd6954`（基线脚本修复 + vendored runtime 清理 + `UPSTREAM.md`）；收口提交见 [T08 ticket Resolution](../.scratch/minimal-runtime/issues/08-acceptance-docs.md) |
 | T09 分支 / worktree | `ticket/T09-review-fixes` / `.worktrees/T09`；修复提交 `5c91b34`（缺陷修复、测试、UI 与端口）、`a959d46`（vendor 清理、README、目标文档与截图）；验收记录/checklist 更新与 ticket 关闭提交见 [T09 ticket Resolution](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) |
 | 最终收口 | 集成分支 `feature/minimal-runtime-v2`；T09 合并提交 `2bd2fca`；T10 `04e3838`、T11 存储/schema 清理 `3bc4a1e`、验收环境重部署重置修复 `a8bfe5f`、T12 深度复核清理 `3159aeb`、关闭 `03228a4` 见 §9–§11；T01–T12 ticket 分支与实现 worktree 已清理；脱敏截图由主工作区集成环境复拍确认 |
-| 自动化环境 | `data/acceptance`（端口 4515）、`data/acceptance-ui`（端口 4516）、`mkdtemp` 临时目录；不触碰 `data/default` 与 `tmp/acceptance` |
+| T06 特性验收（Provider 资源包导出与加载失败降级） | 2026-12-23；集成分支 `feature/provider-package-export`（基线 `b9abee5`，T01–T05 已合并）；worktree `.worktrees/ppe-t06`（`ticket/ppe-t06-acceptance`）；T06 提交 `2953421`（截图/UI README）、`2af94f3`（文档/清单）、本验收记录提交见 `git log`；结果见 §15 |
+| 自动化环境 | `data/acceptance`（端口 4515）、`data/acceptance-ui`（端口 4516）、`mkdtemp` 临时目录；T06 隔离往返另用临时数据目录与端口 4525/4526；不触碰 `data/default` 与 `tmp/acceptance` |
 | 人工验收环境 | `tmp/acceptance`（端口 4320）**未触碰**：T09 未执行 `acceptance-env.sh` 的 `deploy`/`start`/`stop`/`reset`，自动化仅使用 `data/acceptance*` 与临时目录 |
 | 假服务 | 假禅道 REST（LAN、假 Token）、假远端 MCP（Streamable HTTP、可切换 `tools/list` 失败，含 `get-item`/`sum.v1` 边缘 ID 用例）、浏览器层模拟企业微信扫码响应、假 GitHub OAuth 配置与验收 fixture Provider |
 | 证据入口 | 本记录、[core-chain-checklist.md](core-chain-checklist.md)、[UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)、[native-baseline-1.12.1.json](../test/fixtures/native-baseline-1.12.1.json)、[acceptance/ui/](acceptance/ui/README.md)、[T01–T12 tickets](../.scratch/minimal-runtime/issues/) |
 
 ## 2. 命令与结果
 
-所有命令在 `.worktrees/T09` 根执行，Node v24.22.1；结果均为 T09 复核修复后实际运行（未伪造）。最终收口时在主工作区 `feature/minimal-runtime-v2` 复跑 `npm run verify` 并通过，同时从主工作区复拍 8 张脱敏截图。T10–T12 收尾后的最终复跑结果见 §9–§11。
+所有命令在 `.worktrees/T09` 根执行，Node v24.22.1；结果均为 T09 复核修复后实际运行（未伪造）。最终收口时在主工作区 `feature/minimal-runtime-v2` 复跑 `npm run verify` 并通过，同时从主工作区复拍 8 张脱敏截图。T10–T12 收尾后的最终复跑结果见 §9–§11。**当前基线（T06，2026-12-23）见 §2.2 与 §15**：`npm test` 89/89、UI 检查 20 组、脱敏截图 10 张；T08/T09/T12 的历史实测保持原记录，不篡改历史事实。
 
 | 命令 | 结果 |
 | --- | --- |
@@ -48,6 +49,21 @@
 - T09 可移植性：报错文案不再硬编码用户主目录，改为通用 Node 24 指引；泄漏自检由固定 `/home/lightning` 改为通用 home 路径模式（POSIX `/home/<user>`、`/Users/<user>` 与 Windows `C:\Users\<user>`），fixture 字节不变。
 - 结果：Node 24 下 `node scripts/baseline.mjs` exit 0；重跑复用依赖；fixture 字节未变（见上表与 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md) §1）。
 - 注意：原生包完整依赖仅存在于 `tmp/baseline/native/package/node_modules`（被忽略、按需安装），**不属于**交付运行时依赖；交付运行时仅 3 个直接依赖 + vendor 11 个声明依赖。
+
+### 2.2 当前基线（T06，2026-12-23）
+
+T06 收口后的当前测试/UI/截图基线与覆盖项（历史 T08/T09/T12 结果保留在第 2 节与 §8–§14）：
+
+| 命令 | 结果（T06 实测） |
+| --- | --- |
+| `npm test` | **89/89 通过**（fail 0、cancelled 0、skipped 0，约 17.7s；新增 Provider 导出核心/API 与加载失败降级用例） |
+| `node scripts/check-docs.mjs` | 通过：扫描 **38** 个 Markdown 文件 |
+| `node scripts/acceptance.mjs` | 通过：独立端口 4515 / `data/acceptance`；健康检查、公开发现文档、管理/Agent 鉴权、Provider 包、`/v1` 搜索、OpenAPI 控制面路径、MCP 4 工具与 `list_apps`/`search_actions` |
+| `node scripts/ui-check.mjs` | **20 组通过**（新增第 19 组 Provider 资源包导出）；无 pageerror / JS console 错误；忽略 14 条预期失败请求的浏览器资源日志；`data/acceptance-ui` 隔离并清理 |
+| `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` | 20 组通过并重新生成 **10 张**脱敏 PNG（68–214KB，单张 < 500KB），逐张检查；T06 在 `.worktrees/ppe-t06` 重拍 |
+| `npm run verify` | 通过：89 项测试 + 文档/ticket 检查 + 独立验收环境 `data/acceptance` + UI 20 组无头检查 |
+| `node scripts/measure-runtime.mjs` | 通过：vendor 1,665,698 bytes / 321 文件；`packages/` 21,520 bytes / 7 文件；`node_modules` 92 包 / 28.3 MiB；启动 `startMs` 13、RSS 79.4→84.4→90.1MB、4 Provider / 217 动作（与 T12 历史值的差异来自主干既有提交，见 §15.3） |
+| 隔离往返验证 | 通过：禅道 zip 导出 → 另一隔离实例安装 → 10 个只读动作、4 个 MCP 工具（见 §15.4） |
 
 ## 3. 原生基线对照摘要
 
@@ -135,7 +151,7 @@ T08–T12 清理要点：删除未引用目标外路由/能力模块（路由、
 - 逐项清单与人工验证步骤：[core-chain-checklist.md](core-chain-checklist.md)
 - vendored 来源/校验和/修改记录/清理结论/体积复测：[UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)
 - 原生基线与 5→4 工具/23 路径对照：[baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)、fixture [native-baseline-1.12.1.json](../test/fixtures/native-baseline-1.12.1.json)、脚本 [baseline.mjs](../scripts/baseline.mjs)
-- UI 检查与脱敏截图：[acceptance/ui/README.md](acceptance/ui/README.md)（8 张 PNG）
+- UI 检查与脱敏截图：[acceptance/ui/README.md](acceptance/ui/README.md)（当前 10 张 PNG；T09 时点 8 张）
 - 上游事实与目标适配：[reference/openconnector.md](reference/openconnector.md)
 - 共享契约：[runtime-contract.mjs](../scripts/runtime-contract.mjs)
 - 任务记录：[T01](../.scratch/minimal-runtime/issues/01-baseline-comparison.md) … [T08](../.scratch/minimal-runtime/issues/08-acceptance-docs.md)、[T09](../.scratch/minimal-runtime/issues/09-code-review-fixes.md)
@@ -306,3 +322,97 @@ T08–T12 清理要点：删除未引用目标外路由/能力模块（路由、
 - **不能改为复制运行库**：从安装包复制 `@oomol-lab/open-connector` 后，ZenTao 凭据校验与错误映射出现 400/403（Provider 与宿主不再是同一模块实例，`ProviderRequestError` 等类身份不一致）；该方案已回退。
 - **修复**：Windows 使用目录 junction（普通用户可创建、无需管理员权限），Linux/macOS 保持符号链接；未自带依赖的包仍与宿主共用同一 OpenConnector runtime 模块实例；包自带的 `node_modules` 不变。
 - **验证**：`test/package.test.js` 的未自带依赖用例验证包内 `node_modules` 解析到宿主 runtime；Linux `npm test` 59/59、文档检查通过。Windows 真机需用重新构建的安装包复测禅道包安装。
+
+## 15. Provider 资源包界面导出与加载失败降级（2026-12-23）
+
+### 15.1 环境
+
+| 项 | 值 |
+| --- | --- |
+| 日期 | 2026-12-23（Asia/Shanghai） |
+| 系统 / Node | Linux 6.6.87.2-microsoft-standard-WSL2 x86_64（WSL2）；Node v24.22.1 / npm 11.19.1（`.tools/node24`，`./scripts/run.sh`） |
+| 集成分支 / 基线 | `feature/provider-package-export`；基线 `b9abee5`（含 T01–T05 合并：T01 `ee21dca`、T02 `449a33b`、T03 `e793494`、T05 `f73b6a1`、T04 `e5e7a48`） |
+| T06 分支 / worktree | `ticket/ppe-t06-acceptance` / `.worktrees/ppe-t06`；提交 `2953421`（10 张截图、UI 数据目录遮罩与 UI README）、`2af94f3`（文档、错误措辞、计数与清单同步）、本验收记录提交见 `git log` |
+| 自动化环境 | `data/acceptance`（4515）、`data/acceptance-ui`（4516）、`tmp/t06-roundtrip-*` 临时数据目录与临时端口 4525/4526；不触碰 `data/default` 与 `tmp/acceptance` |
+| 假服务 | 假禅道 REST（LAN、假 Token）、假远端 MCP、浏览器层模拟企业微信扫码、假 GitHub OAuth 配置；隔离往返不写真实凭据、不访问真实外部服务 |
+| 未触碰人工验收环境 | `tmp/acceptance`（4320）未创建/启动/更新/重置；未执行 `acceptance-env.sh` 的 `deploy`/`start`/`stop`/`reset` |
+
+### 15.2 变更概要
+
+- **T01 契约文档**：`functional-design`、`technical-design`、`connector-packages`、`runbook` 写入导出 API、zip 内容、文件名/SHA-256、无 `.sha256`、构建可选与加载失败降级契约；T06 按 T02/T03/T05 实现精确化错误措辞（已安装目录或清单不存在、随包目录不存在 → 404 `package_not_found`；清单存在但损坏/非法/`service` 不一致、或随包目录存在但清单缺失 → 400 `invalid_package`）。
+- **T02 导出核心**：`src/package-manager.js` 共享包遍历与 `exportPackage(service, source)`；不跟随符号链接/junction、排除 `.installed.json`、保留包自带真实 `node_modules`；固定排序/时间戳/压缩参数，内存生成 zip 并实算 SHA-256；文件名 `<service>-<version>.zip`。
+- **T03 导出 API**：`src/app.js` 与 `src/connector-service.js` 新增 `GET /api/packages/:service/export`、`GET /api/packages/bundled/:service/export`，返回二进制 zip 与 `Content-Disposition`/`Content-Length`/`X-Package-SHA256`；错误映射 404/400；不提供 `.sha256` 路由；不进入 OpenAPI 或转发白名单。
+- **T04 控制台**：详情（正常/禁用/失败）「导出资源包」、安装弹窗未安装 custom entry 行「导出」；下载后显示文件名与完整 SHA-256 对话框（复制/关闭），不下载 `.sha256`；`builtinService` 无导出、已安装行不重复导出；`scripts/ui-check.mjs` 新增第 19 组导出检查。
+- **T05 加载失败降级**：`loadEnabled()` 按包记录失败并继续加载其他包；失败 Provider 不注册动作、不进入目录/`/v1`/MCP；`/api/connectors` 返回 `load_failed` + `loadError`，详情返回 `loadFailedPackage`；包文件与 `.installed.json` 不变；修复/重装/禁用后重新启用可恢复。
+- **未改 Provider 业务代码**（`packages/**`、`vendor/**` 相对基线未变）、未新增依赖（复用 `fflate` 与 Node `crypto`）、未改 `scripts/release.*`（构建不强制 Provider zip/`.sha256`）。
+- **T06** 仅改 `scripts/ui-check.mjs` 截图数据目录遮罩（`dataDir` → `data/acceptance-ui`）与文档/截图；未改 `src/**`、`public/**`、`test/**`、`vendor/**`、`packages/**`。
+
+### 15.3 命令与结果（Node v24.22.1，`.worktrees/ppe-t06`，`./scripts/run.sh`）
+
+| 命令 | 实际结果 |
+| --- | --- |
+| `npm test` | **89/89 通过**（fail 0、cancelled 0、skipped 0，约 17.7s）；新增 `test/package-export-api.test.js`（12 项）与 `test/package-load-failure.test.js`（6 项），`test/package.test.js` 21 项 |
+| `node scripts/check-docs.mjs` | 通过：扫描 **38** 个 Markdown 文件，无断链 |
+| `node scripts/acceptance.mjs` | 通过：独立端口 4515 / `data/acceptance`；健康检查、公开发现文档、管理/Agent 鉴权、Provider 包、`/v1` 搜索、OpenAPI 控制面路径、MCP 4 工具与 `list_apps`/`search_actions` |
+| `node scripts/ui-check.mjs` | **20 组通过**；无 pageerror / JS console 错误；忽略 14 条预期失败请求的浏览器资源日志；`data/acceptance-ui` 隔离并清理 |
+| `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` | 20 组通过并重新生成 **10 张**脱敏 PNG（68–214KB，单张 < 500KB）；逐张检查；T06 在 `.worktrees/ppe-t06` 重拍 |
+| `npm run verify` | 通过：89 项测试 + 文档/ticket 检查 + 独立验收环境 `data/acceptance` + UI 20 组无头检查 |
+| `node scripts/measure-runtime.mjs` | 通过：vendor 1,665,698 bytes（1.59 MiB）/ 321 文件 / 11 直接依赖；`packages/` 21,520 bytes / 7 文件；`node_modules` 92 包 / 29,639,067 bytes（28.3 MiB）；启动 `startMs` 13、RSS 79.4 → 84.4 → 90.1MB、4 Provider / 217 动作。无依赖变化；与 §5/T12 历史值的差异来自主干既有提交（`330b96e` 更新 UPSTREAM 记录、`83c6a31` 移植禅道账号密码自动登录），本特性未改 `vendor/`、`packages/` |
+| 仓库核对 | 提交后 `git status` 干净（`.tools` 为本地工具链、被忽略）；无 `data/`、`tmp/`、凭据或临时脚本入库；`tmp/acceptance`、`data/default` 未触碰 |
+
+### 15.4 隔离往返验证（脱敏）
+
+在 `.worktrees/ppe-t06` 用临时脚本（位于被忽略的 `tmp/`，验证后删除）与临时目录启动两个隔离实例（数据目录 `tmp/t06-roundtrip-*/instance-{a,b}`，端口 4525/4526，随机临时 Token 不落盘、不写入记录）；不写真实凭据、不访问真实外部服务、不触碰 `data/default` 与 `tmp/acceptance`。
+
+1. 实例 A 未安装禅道，调用 `GET /api/packages/bundled/zentao/export` → 200 `application/zip`，`Content-Disposition: attachment; filename="zentao-1.0.0.zip"`，5020 bytes，`X-Package-SHA256` 与下载内容实算一致：`0033978e8db3070e83fba3e31854f24c1847e17dc3279303df9cc45024acd5fb`。
+2. zip 条目（解压核对）：`zentao/connector.json`、`zentao/index.js`、`zentao/provider.js`；无 `.installed.json`、无 `.sha256`、无宿主 `node_modules` 链接、无凭据/数据目录/运行数据。
+3. 将 zip 通过 `POST /api/packages/install`（multipart）安装到实例 A，再调用 `GET /api/packages/zentao/export`：文件名与大小相同，SHA-256 仍为 `0033978e8db3070e83fba3e31854f24c1847e17dc3279303df9cc45024acd5fb`（已安装导出排除 `.installed.json` 与宿主链接，与随包导出一致）。
+4. 将导出 zip 上传安装到实例 B：`POST /api/packages/install` 返回 `service=zentao`、`enabled=true`。
+5. 实例 B 列表：`/api/connectors` 出现 `zentao`（`status=not_configured`、`actionCount=10`）；`/v1/providers` 出现 `zentao`。
+6. 动作加载：`/api/connectors/zentao` 与 `/v1/actions?service=zentao` 均返回 10 个只读动作：`zentao.projects_list`、`zentao.project_get`、`zentao.project_executions_list`、`zentao.execution_tasks_list`、`zentao.task_get`、`zentao.users_list`、`zentao.project_team_workhour`、`zentao.execution_get`、`zentao.task_detail`、`zentao.task_effort_list`。
+7. MCP：`/mcp/tools` 与 `tools/list` 均恰 4 工具（`list_apps`、`search_actions`、`get_action_guide`、`execute_action`）；`list_apps` 返回 `zentao`；`search_actions(service=zentao, query=project)` 命中 `zentao.projects_list`（4 条）。
+8. `.sha256` 路由：`GET /api/packages/zentao/export.sha256` 与 `GET /api/packages/bundled/zentao/export.sha256` 均返回 404。
+9. 清理：终止两个实例进程，删除全部临时数据目录与脚本；不残留端口占用与临时文件。
+
+结论：导出 zip（随包与已安装版本同哈希）可安装到另一隔离 any-connectors 并加载 10 个只读动作与 4 个 MCP 工具；本次未验证真实禅道凭据/上游调用（仍为人工验证项）。
+
+### 15.5 截图逐张检查
+
+10 张截图（`docs/acceptance/ui/`，68–214KB，均 < 500KB）逐张查看，内容与 `docs/acceptance/ui/README.md` 一致，无 Token、凭据、真实数据、请求/响应正文或本机绝对路径：
+
+- `01-connectors-list.png`（100KB）：4 个内置 Provider、状态/筛选与入口；同前，无凭据。
+- `02-packages-modal.png`（125KB）：4 个已安装内置行仅「已安装」，未安装禅道行新增「导出」；目录/上传为空；无凭据。
+- `03-connector-detail-zentao.png`（198KB）：新增右上「导出资源包」；假禅道地址脱敏为 `http://zentao.example.test`，账号为假值、密码为空。
+- `04-github-oauth-onboarding.png`（207KB）：`builtinService` 仅「禁用包」「卸载包」、无导出；截图在填写配置前，无 clientId/clientSecret。
+- `05-action-debug.png`（93KB）：背景含导出按钮；执行前截图，无响应正文。
+- `06-action-guide.png`（109KB）：背景含导出按钮；无响应正文/凭据。
+- `07-agent-access.png`（193KB）：Token 遮蔽、配置片段 `<RUNTIME_TOKEN>`；同前。
+- `08-settings.png`（214KB）：数据目录在存档中显示为 `data/acceptance-ui`（T06 遮罩，不再显示本机绝对路径）；Token 遮蔽、日志脱敏。
+- `09-package-export.png`（141KB）：导出结果对话框；文件名 `zentao-1.0.0.zip`、完整 64 位 SHA-256、复制/关闭；无 `.sha256` 下载；SHA-256 为公开校验值、非凭据。
+- `10-package-load-failed.png`（68KB）：加载失败详情；错误码 `package_load_failed` 与脱敏消息，不含数据目录/绝对路径/堆栈/凭据；含导出/禁用/卸载入口，无动作/接入表单。
+
+T06 对 `scripts/ui-check.mjs` 的截图遮罩补充：设置页数据目录（本机绝对路径）在截图前替换为 `data/acceptance-ui`，截图后恢复 DOM；其余脱敏机制（假服务地址替换、Token/凭据扫描、单张 > 500KB 中止、清空 toast）沿用。截图模式未写入 `docs/acceptance/ui/` 之外的跟踪文件。
+
+### 15.6 安全与最小披露核对
+
+- 导出响应只含 zip、`Content-Disposition` 文件名、`Content-Length` 与 `X-Package-SHA256`；错误为管理面 `{error:{code,message}}` JSON 信封，不含包内容、包外绝对路径、凭据或数据目录。
+- 导出 zip 仅含包自身文件：无 `.installed.json`、安装临时目录、宿主 `node_modules` 链接/junction、凭据、数据或运行日志；不读取包目录之外路径，不跟随符号链接。
+- 导出不加载 Provider 入口、不访问 runtime、不改写包文件或启用状态；禁用包、加载失败包、入口损坏包仍可导出；`builtinService` 拒绝导出。
+- 加载失败消息脱敏（丢弃堆栈、替换包根与绝对路径、截断）；失败 Provider 不进入目录/`/v1`/MCP；日志 `package_load_failed` 仅含 `service` 与错误码。
+- 截图与验收记录不含 Token、真实凭据、请求/响应正文或本机绝对路径；隔离往返使用随机临时 Token、不落盘、不写入记录。
+- 未触碰 `tmp/acceptance` 与 `data/default`；未新增依赖；未改 `vendor/**`、`packages/**`、`provider.js` 与 KEEP 校验和。
+- 与 T01 文档的偏差：无功能偏差；仅按实现精确化导出错误措辞（见 §15.2），并同步四份目标文档、runbook 与清单/验收记录。
+
+### 15.7 未验证项
+
+- 真实外部环境：真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道凭据与上游调用、真实外部 MCP 仍为人工验证项（见 §7 与 [core-chain-checklist.md](core-chain-checklist.md) 第 4 节）；本次隔离往返只验证“导出包可安装并加载 10 个只读动作”，不访问真实禅道。
+- Windows 真机：导出与加载失败行为仅在 Linux 自动化验证（WSL2）；Windows 真机导出/失败降级未复测（既有 Windows 安装修复的真机复测仍待完成，见 §14）。
+- 真实浏览器人工交互与非 Chromium 内核未验证；UI 证据为 Playwright 无头检查与截图人工目检。
+- 本次未重跑 `ANY_CONNECTORS_NETWORK_TESTS=1 npm test`（真实 Hacker News 外网动作）与 `node scripts/baseline.mjs`；本特性未改 Provider/Agent 行为、无依赖变化，离线门禁与既有历史结果覆盖。
+- 导出不验证跨版本兼容（设计明确不支持旧版本 any-connectors）；同一 service 覆盖更新与版本号递增仍为分发纪律。
+
+### 15.8 结论与提交
+
+- 结论：Provider 资源包界面导出与加载失败降级（T01–T06）达到验收标准：已安装/随包导出、`builtinService` 无导出、zip exclusions、文件名/SHA-256、无 `.sha256`、禁用/失败包可导出、导出 zip 安装往返、加载失败不阻断启动与恢复均通过自动化与隔离往返验证；文档、清单、截图与验收记录已同步；未改 Provider 代码、未新增依赖、未触碰人工验收环境。
+- 提交：T01 `ee21dca`（合并；实现 `f8dd1ed`）、T02 `449a33b`（合并；实现 `3bd3616`）、T03 `e793494`（合并；实现 `4acbc69`）、T05 `f73b6a1`（合并；实现 `d76dd1d`、`36288be`）、T04 `e5e7a48`（合并；实现 `22ffda5`）、T06 截图与 UI README `2953421`、T06 文档与清单同步 `2af94f3`、T06 验收记录（本提交，见 `git log`）。
+- Ticket 关闭与合并由 merger 执行；本记录不修改 T06 ticket 的 `Status`/`Resolution`。
