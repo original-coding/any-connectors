@@ -4,7 +4,7 @@
 
 > 目标版本：**禅道开源版 21.7.9**（发布 2026-03-03，源码 tag `zentaopms_21.7.9_20260303`）。
 > 用途：**本项目 ZenTao REST Provider 包的实现依据**（21.7.9 只读、原始数据接口子集）；由网关的 Provider 直接调用禅道 REST，Agent 不直接访问禅道。不做数据处理/指标/成本金额/EVM。
-> 核对状态：本文路径、字段、参数基于 **21.7.9 源码 + 官方文档**核对；**2026-12-22 已在本项目可访问的真实禅道开源版 21.7.9 实例完成选定只读接口连通验证**，涉及字段类型、分页边界等未覆盖项仍标记为 `[待验证]`，详见 §8。
+> 核对状态：本文路径、字段、参数基于 **21.7.9 源码 + 官方文档**核对；**已在本项目可访问的真实禅道开源版 21.7.9 实例完成选定只读接口连通验证**，涉及字段类型、分页边界等未覆盖项仍标记为 `[待验证]`，详见 §8。
 > 不使用 `zentao-cli` 或现成禅道 MCP（原因见 §1）；本项目不实现 `zentao-mcp` 服务、外部 MCP 服务或本地进程。
 
 ## 1. 范围、版本与实现选择
@@ -197,7 +197,7 @@
 ### 4.2 项目列表（v2）
 
 - 路径：`GET /api.php/v2/projects`
-- 核对：官方文档 + 源码已核对；真实环境已验证（2026-12-22，接口可读）
+- 核对：官方文档 + 源码已核对；真实环境已验证（真实实例接口可读）
 - 参数：`browseType`（建议 `all`）、`orderBy`（可选，取值以文档/实际为准）、`recPerPage`、`pageID`、`programID`（可选）。
 - 响应：`{ status, projects: [...], pager }`。
 - 常见字段（`projects[]`，以实际响应为准）：`id`、`name`、`code`、`model`（`scrum|waterfall|kanban|agileplus|waterfallplus|ipd`）、`type`、`status`（`wait|doing|suspended|closed`）、`subStatus`、`begin`、`end`、`realBegan`、`realEnd`、`progress`、`estimate`（格式化）、`consumed`、`left`、`teamCount`、`teamMembers`（账号数组，源码行为）、`PM`/`PO`/`QD`/`RD`、`parent`、`budget`（格式化）、`budgetUnit`、`acl`、`storyCount`、`executionCount`、`leftTasks`、`delay` 等。
@@ -271,7 +271,7 @@
 ### 4.4 项目下执行列表（v2）
 
 - 路径：`GET /api.php/v2/projects/{id}/executions`
-- 核对：官方文档/源码已核对；真实环境已验证（2026-12-22，接口可读）
+- 核对：官方文档/源码已核对；真实环境已验证（真实实例接口可读）
 - 参数：`status`（建议 `all`；不要用 22.x 的 `browseType`）、`recPerPage`、`pageID`。
 - 路由：禅道内部按 `/projects/execution?projectID=...` 处理；真实实例该路径返回 200，Provider 不跟随 HTTP 3xx。
 - 响应：`{ status, executions: [...], pager }`。
@@ -309,7 +309,7 @@
 - 路径（二选一）：
   - `GET /api.php/v2/executions/task?executionID={id}`
   - `GET /api.php/v2/executions/{id}/tasks`（内部路由到 `/executions/task`）
-- 核对：官方文档/源码已核对；真实环境已验证（2026-12-22，接口可读）
+- 核对：官方文档/源码已核对；真实环境已验证（真实实例接口可读）
 - 参数：`executionID`（第一种路径）或路径 `id`；`status`（建议 `all`；可选 `all|unclosed|assignedtome|myinvolved|assignedbyme` 等，以实际为准）、`recPerPage`、`pageID`。
 - 响应：`{ status, tasks: [...], pager }`。
 - 常见字段：`id`、`project`、`execution`、`parent`、`name`、`type`、`pri`、`estimate`、`consumed`、`left`、`deadline`、`status`（`wait|doing|done|pause|cancel|closed` 等）、`subStatus`、`assignedTo`、`assignedToRealName`、`assignedDate`、`estStarted`、`realStarted`、`finishedBy`、`finishedDate`、`progress`、`delay`、`story`、`product`、`module`、`desc`、`mode`、`team` 等。
@@ -404,7 +404,7 @@
 ### 4.7 用户列表（v2）
 
 - 路径：`GET /api.php/v2/users`
-- 核对：官方文档/源码已核对；真实环境已验证（2026-12-22，接口可读）
+- 核对：官方文档/源码已核对；真实环境已验证（真实实例接口可读）
 - 参数：`browseType`（建议 `all`）、`recPerPage`、`pageID`。
 - 路由：内部转到公司浏览；真实实例该路径返回 200，Provider 不跟随 HTTP 3xx。
 - 响应：`{ status, users: [...], pager }`。
@@ -430,7 +430,7 @@
 ### 4.8 项目成员 + 项目工时汇总（v1）
 
 - 路径：`GET /api.php/v1/projects/{id}?fields=team,workhour`
-- 核对：21.7.9 源码/官方 v1 文档已核对；真实环境已验证（2026-12-22，接口可读）
+- 核对：21.7.9 源码/官方 v1 文档已核对；真实环境已验证（真实实例接口可读）
 - 参数：路径 `id`；`fields` 指定附加字段，至少传 `team,workhour`。
 - 响应：顶层为平铺项目对象（**无外层 status**），附加：
   - `teams`：以账号为 key 的对象，每项含 `account`、`role`、`join`、`realname`、`avatar`（**不含工时**）。
@@ -466,7 +466,7 @@
 ### 4.9 执行详情与执行成员（v1）
 
 - 路径：`GET /api.php/v1/executions/{id}`（可选 `?fields=members`）
-- 核对：21.7.9 源码/官方 v1 文档已核对；真实环境已验证（2026-12-22，接口可读）
+- 核对：21.7.9 源码/官方 v1 文档已核对；真实环境已验证（真实实例接口可读）
 - 参数：路径 `id`；`fields=members` 时额外返回 `members: { account: realname }`。
 - 响应：平铺执行对象（无外层 status），包含：
   - `teamMembers`：原始 `zt_team` 行数组；常见字段 `account`、`role`、`position`、`limited`、`join`、`days`、`hours`、`estimate`、`consumed`、`left`、`order`、`totalHours`、`userID`、`realname`、`root`、`type`、`id` 等。
@@ -500,7 +500,7 @@
 ### 4.10 任务详情（v1，逐人 `team[]`）
 
 - 路径：`GET /api.php/v1/tasks/{id}`
-- 核对：官方 v1 文档 + 21.7.9 源码已核对；真实环境已验证（2026-12-22，接口可读）
+- 核对：官方 v1 文档 + 21.7.9 源码已核对；真实环境已验证（真实实例接口可读）
 - 参数：路径 `id`。
 - 响应：平铺任务对象（无外层 status）。关键差异：
   - `assignedTo`：用户对象（含 `id`、`account`、`avatar`、`realname` 等）或空。
@@ -536,7 +536,7 @@
 ### 4.11 任务工时日志（v1）
 
 - 路径：`GET /api.php/v1/tasks/{id}/estimate`
-- 核对：官方 v1 文档“获取任务日志” + 21.7.9 源码已核对；真实环境已验证（2026-12-22，接口可读）
+- 核对：官方 v1 文档“获取任务日志” + 21.7.9 源码已核对；真实环境已验证（真实实例接口可读）
 - 参数：路径 `id`。
 - 响应：`{ "effort": { "<日志ID>": { ... }, ... } }` —— **按日志 ID 为 key 的对象**，不是数组；无日志时为 `{}`。
 - 日志字段（以实际为准）：`id`、`objectType`（`"task"`）、`objectID`、`product`、`project`、`execution`、`account`、`work`、`vision`、`date`、`left`、`consumed`、`begin`、`end`、`extra`、`order`、`deleted` 等。
@@ -632,7 +632,7 @@
 
 ## 8. 核对状态与真实环境验证
 
-当前状态：**21.7.9 源码/官方文档核对 + 2026-12-22 真实 21.7.9 开源版实例只读验证**。验证未修改测试账号密码、未调用写接口；不记录实例地址、账号、项目/用户业务数据或响应正文。
+当前状态：**21.7.9 源码/官方文档核对 + 真实 21.7.9 开源版实例只读验证**。验证未修改测试账号密码、未调用写接口；不记录实例地址、账号、项目/用户业务数据或响应正文。
 
 已验证：
 

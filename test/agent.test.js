@@ -13,7 +13,7 @@ function mcpRpc(method, params, id = 1, extra = {}) {
 
 const ALLOWED_OPENAPI_PATHS = OPENAPI_PATHS;
 
-// 越界能力与旧自写访问层：带 Token 必须 404（边缘拒绝），未授权时 401。
+// 目标外能力与自写访问层入口：带 Token 必须 404（边缘拒绝），未授权时 401。
 const OUT_OF_BOUNDS = [
   ["GET", "/docs"],
   ["GET", "/.well-known/oauth-authorization-server"],
@@ -53,7 +53,7 @@ const OUT_OF_BOUNDS = [
   ["GET", "/api/auth/session"],
   ["POST", "/api/auth/logout"],
   ["GET", "/api/connection-requests/abc"],
-  // 旧自写访问层入口；目标 OpenAPI 列出的控制面路径另行验证可达。
+  // 目标外自写访问层入口；OpenAPI 列出的控制面路径另行验证可达。
   ["GET", "/v1/openapi.json"],
   ["GET", "/v1/connectors"],
   ["GET", "/v1/actions/echo_probe.echo/guide"],
@@ -233,7 +233,7 @@ test("鉴权：公开路径、401 形状与非法 Token", async () => {
   }
 });
 
-test("越界与未知路径：带 Token 404、未授权 401，旧自写接口不可达", async () => {
+test("越界与未知路径：带 Token 404、未授权 401，目标外自写接口不可达", async () => {
   const ctx = await makeApp();
   try {
     for (const [method, path] of OUT_OF_BOUNDS) {
@@ -244,7 +244,7 @@ test("越界与未知路径：带 Token 404、未授权 401，旧自写接口不
       assert.equal(anonymous.response.status, 401, `${method} ${path} 未授权应 401`);
     }
 
-    // 仍被边缘拒绝的控制面/旧自写路由返回统一 404 JSON，而不是 runtime 的成功响应。
+    // 仍被边缘拒绝的目标外控制面/自写路由返回统一 404 JSON，而不是 runtime 的成功响应。
     for (const path of ["/api/runs", "/api/runtime-tokens", "/api/actions/echo_probe.echo/execute", "/v1/connectors"]) {
       const result = await ctx.json(path);
       assert.equal(result.response.status, 404);

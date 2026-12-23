@@ -101,6 +101,6 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 5. **资源包导出与加载失败降级**：已安装 custom entry 包与未安装随包 custom entry 包均可导出，导出 zip 可再次安装并加载动作；导出内容只含包自身文件，排除 `.installed.json`、安装临时目录、宿主 `node_modules` 链接/junction、凭据与数据；文件名为 `<service>-<version>.zip`，界面显示正确 SHA-256，不生成也不下载 `.sha256` 文件；禁用包、加载失败包可导出，`builtinService` 不提供导出；单个启用包加载失败不阻断启动与其他 Provider，失败 Provider 不进入目录/MCP/`/v1`，失败详情可查看错误并导出/禁用/卸载，修复或重装/重新启用后恢复；构建期不强制生成 Provider zip 或 `.sha256`。
 6. **控制台**：页面与入口与功能清单一致；关键路径无头 UI 检查通过；无死链。
 7. **本地运行与安全**：回环监听、单 Token、单连接、凭据不回显、日志脱敏、数据目录可重置；最小披露。
-8. **人工验证项**：真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9、真实外部 MCP 在具备环境时验证并记录；自动化使用假服务，不冒充真实环境验证。
+8. **人工验证项**：真实 GitHub OAuth、真实企业微信 MCP、真实外部 MCP 在具备环境时验证并记录；企业微信机器人扫码与真实禅道 21.7.9 主流程已验证；自动化使用假服务，不冒充真实环境验证。
 
-验收执行与证据记录在 [acceptance-record.md](acceptance-record.md)；独立复核由集成者在验收后执行，复核发现、修复提交与复跑结果见 [acceptance-record.md](acceptance-record.md) §8。
+验收执行与证据记录在 [acceptance-record.md](acceptance-record.md)；逐项实现证据见 [core-chain-checklist.md](core-chain-checklist.md)。

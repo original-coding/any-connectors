@@ -68,7 +68,7 @@ cd tmp/acceptance
 
 ## 5. 人工验证项
 
-真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9、真实外部 MCP 在人工验收环境或具备相应外部环境的机器上验证；自动化假服务不替代真实环境结果。验证步骤与通过标准见 [core-chain-checklist.md](core-chain-checklist.md) 第 4 节，结果记录在 [acceptance-record.md](acceptance-record.md)；验收基线见 [实施计划](implementation-plan.md)。
+真实 GitHub OAuth、真实企业微信 MCP、真实外部 MCP 在人工验收环境或具备相应外部环境的机器上验证；企业微信机器人扫码与真实禅道 21.7.9 主流程已通过。自动化假服务不替代真实环境结果。验证步骤与通过标准见 [core-chain-checklist.md](core-chain-checklist.md) 第 4 节，结果记录在 [acceptance-record.md](acceptance-record.md)；验收基线见 [实施计划](implementation-plan.md)。
 
 ## 6. 环境核对
 

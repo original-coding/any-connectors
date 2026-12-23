@@ -21,7 +21,7 @@
 OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-connector`）：
 
 - 版本 1.12.1；要求 Node.js `^22.23.4 || ^24.22.1 || >=26.12.1` 或 Bun 1.4.4+；本项目选择 Node.js（实测 v24.22.1）。
-- 本项目的运行时副本位于 `vendor/open-connector/`；根 `package.json` 以 `file:vendor/open-connector` 引用，安装后 `node_modules/@oomol-lab/open-connector` 链接到 vendor，`@oomol-lab/open-connector` 及其 `./provider`、`./build` 导出均由该副本提供。Provider 子集裁剪、运行时修改与 T08/T09 清理结论见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。
+- 本项目的运行时副本位于 `vendor/open-connector/`；根 `package.json` 以 `file:vendor/open-connector` 引用，安装后 `node_modules/@oomol-lab/open-connector` 链接到 vendor，`@oomol-lab/open-connector` 及其 `./provider`、`./build` 导出均由该副本提供。Provider 子集裁剪、运行时修改与清理结论见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。
 - 职责：Provider、授权、凭据与存储、Provider 目录、`/v1` 与 `/mcp` HTTP 边界。
 - 宿主负责 HTTP server、配置与进程生命周期；`connector.fetch(request)` 是运行时 HTTP 边界。
 - API 包括 `createConnectorRuntime`、`customProviders`、`getConnectorAssetDirectory`、`@oomol-lab/open-connector/provider` authoring helpers；构建 helper `getConnectorBuildOptions({ providers })` 按选定 Provider 生成目录资产与 `schema.sql` 当前 schema 文件。
@@ -49,18 +49,18 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 ## 4. 基线捕获与对照
 
 - **脚本**：`scripts/baseline.mjs` 从完整 1.12.1 tarball 解出原生包到 `tmp/baseline/native/package/`，按上游 `package.json` 安装/复用隔离依赖（首次联网；`npm install --omit=dev --ignore-scripts --no-audit --no-fund`，缓存默认 `tmp/npm-cache`），启动原生 runtime、假禅道 REST 与假远端 MCP，用真实 `@modelcontextprotocol/client` 与 HTTP 调用捕获脱敏基线。
-- **产物**：稳定 fixture `test/fixtures/native-baseline-1.12.1.json`（T03/T04 测试锚点，捕获 58 条 OpenAPI 路径、5 个 MCP 工具与 94 次调用样例）；完整脱敏样例 `tmp/baseline/samples.json`（被忽略）。
-- **复现**：`node scripts/baseline.mjs`（首次需网络；`--tarball`/`--package`/`BASELINE_NATIVE_*` 可指定输入）；复跑后 fixture 字节一致（SHA-256 `ac20e99e8e9ec3347b56d65edac464853d2bc4e4d41b29c64f4b57d216ce21e4`）。说明与基线事实见 [baseline-comparison.md](../../.scratch/minimal-runtime/baseline-comparison.md)。
+- **产物**：稳定 fixture `test/fixtures/native-baseline-1.12.1.json`（测试锚点，捕获 58 条 OpenAPI 路径、5 个 MCP 工具与 94 次调用样例）；完整脱敏样例 `tmp/baseline/samples.json`（被忽略）。
+- **复现**：`node scripts/baseline.mjs`（首次需网络；`--tarball`/`--package`/`BASELINE_NATIVE_*` 可指定输入）；复跑后 fixture 字节一致（SHA-256 `c1adcbf79ccbaadb7d0f953478c79ef729708899aff809be2b78b719dc80749e`）。说明与基线事实见 [baseline-comparison.md](baseline-comparison.md)。
 - **5 → 4 工具对照**：删除 `list_connections`，保留 `list_apps`、`search_actions`、`get_action_guide`、`execute_action`；guide 增加完整输入/输出 schema；execute 移除审计/连接元数据；`list_apps`/`search_actions` 结果形状沿用原生，`available` 仍依据本地连接状态。
 - **基线约束**：假服务（禅道、远端 MCP）绑定非回环 LAN 地址并启用 `allowPrivateNetwork`（OpenConnector 网络策略始终阻止回环/链路本地）；基线脚本注册的 `baseline_echo` 仅用于捕获语义，不属于目标 Provider 集。
 
 ### 体积观察与 vendored 事实
 
 - 完整 npm 包：tarball 14,663,299 bytes；解包约 175M（`du -sh`）、9,949 个文件。
-- 本项目 vendored（KEEP：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`；T08–T12 清理后）：`vendor/open-connector/` 1,664,148 bytes（1.59 MiB，含 `UPSTREAM.md`）、321 个文件（154 个 `.js`、155 个 `.d.ts`、6 个 JSON（4 个 catalog + `apps-index.json` + `package.json`）、`schema.sql`、5 个许可证/README/`UPSTREAM.md`；KEEP Provider 源码 40 个）；`du -sh` 约 2.8M。KEEP Provider 源码与 catalog 与上游逐字节一致，SHA-256 清单见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。原生基线脚本使用完整上游 1.12.1（含其迁移）；本项目运行时使用最小 `schema.sql`。
-- 内置可选包（`packages/`）合计 18,223 bytes（0.02 MiB）、7 个文件：5 个 `connector.json` 与禅道入口/Provider 文件；Provider 行为代码全部来自 vendor 或自定义包自身。
+- 本项目 vendored（KEEP：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`）：`vendor/open-connector/` 1,665,698 bytes（1.59 MiB，含 `UPSTREAM.md`）、321 个文件（154 个 `.js`、155 个 `.d.ts`、6 个 JSON（4 个 catalog + `apps-index.json` + `package.json`）、`schema.sql`、5 个许可证/README/`UPSTREAM.md`；KEEP Provider 源码 40 个）；`du -sh` 约 2.8M。KEEP Provider 源码与 catalog 与上游逐字节一致，SHA-256 清单见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。原生基线脚本使用完整上游 1.12.1（含其迁移）；本项目运行时使用最小 `schema.sql`。
+- 内置可选包（`packages/`）合计 21,520 bytes（0.02 MiB）、7 个文件：5 个 `connector.json` 与禅道入口/Provider 文件；Provider 行为代码全部来自 vendor 或自定义包自身。
 - 依赖：根 `package.json` 直接依赖 3 个（`@oomol-lab/open-connector` 的 `file:vendor/open-connector`、`fflate`、`qrcode-svg`）；vendor `package.json` 声明 11 个直接依赖；安装后 `node_modules` 92 个包（含传递依赖）、29,639,067 bytes（28.3 MiB）、`du -sh` 40M。
-- 启动（Node v24.22.1，默认 4 个内置 Provider，`node scripts/measure-runtime.mjs`）：冷启动约 17ms、RSS 约 78.3 → 84.4 → 91.0MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）；单次实测，随机器负载波动。
+- 启动（Node v24.22.1，默认 4 个内置 Provider，`node scripts/measure-runtime.mjs`）：冷启动约 11ms、RSS 约 78.6 → 83.2 → 89.5MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）；单次实测，随机器负载波动。
 - 复测：`node scripts/measure-runtime.mjs` 输出 vendor 体积/文件数/Provider 文件数/catalog 数、`packages/` 体积与包清单、依赖数量/体积与启动数据；`--providers=a,b` 可测子集，`--providers=` 测空 Provider 集。
 - 完整 Docker 镜像约 445MB；因此运行时按选定 Provider 裁剪/打包，不带入全量 Provider 生态。
 - 详细数据、校验和、清理结论与复现步骤见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。
@@ -79,7 +79,7 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 
 - OpenConnector 内置 Provider（GitHub、Hacker News、企业微信 `wecom_bot`、`wecom_mcp`）直接复用；通用远端 MCP 复用其自定义 MCP 服务；禅道按同一 Provider 包格式实现。
 - 核心链路（目录/setup、连接与凭据、OAuth、自定义 MCP、动作搜索/指南/执行、MCP、`/v1`、OpenAPI）沿用其已验证的实现与契约；按目标组成做最小适配（4 工具、单连接、单 Token、无审计、guide schema、23 条路径、OAuth 配置安全回显与保留、自定义 MCP 更新仅显示名/启停）。
-- 目标外清理（T08 删除未引用路由/能力模块与 PostgreSQL；T09 删除无调用方 store/类型模块并收敛 README、OAuth 摘要与自定义 MCP 错误映射）不改变上述 Provider 与核心链路契约；路径语法、OpenAPI 方法集与单连接拒绝语义在边缘与 runtime 保持一致。
+- 目标外能力与模块已移除，当前 vendor 差异记录在 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)；清理不改变上述 Provider 与核心链路契约；路径语法、OpenAPI 方法集与单连接拒绝语义在边缘与 runtime 保持一致。
 - 移除能力：多连接/apps、策略/令牌/scope、runs 审计、transit files、触发器、marketplace、代理、入站 OAuth AS/SaaS、MCP resources、`/docs`、PostgreSQL。依赖 transit files 的 Provider 动作不可用；KEEP Provider 引用的 trigger 公共模块与签名模块保留但不暴露触发器能力。
 - 依赖保持最小：Provider 包不新增运行时依赖，仅使用根 `package.json` 中已记录的 3 个直接依赖。
 

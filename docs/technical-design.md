@@ -56,7 +56,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 - **位置与引用**：运行时核心位于 `vendor/open-connector/`，保留包名 `@oomol-lab/open-connector` 与 `.`、`./build`、`./provider` 导出；根 `package.json` 以 `file:vendor/open-connector` 引用，安装后 `node_modules/@oomol-lab/open-connector` 链接到 vendor 目录，应用与 Provider 包继续按原包名解析。
 - **Provider 子集**：内置可选 Provider 固定为 `github`、`hackernews`、`wecom_bot`、`wecom_mcp`；`scripts/prune-runtime.mjs` 只保留该集合的 Provider 代码与 catalog，并重建 executor registry 与 catalog index；脚本幂等，可由 `npm install` 的 `postinstall` 重复执行，且只允许裁剪链接到 `vendor/open-connector/` 的目标。
 - **Provider 文件**：与上游 1.12.1 逐字节一致，SHA-256 清单与裁剪方式记录在 `vendor/open-connector/UPSTREAM.md`；`test/provider-list.test.js` 校验清单、KEEP 一致性、链接与幂等。
-- **目标外清理**：未挂载路由、OAuth AS、代理、文件、事件验证、Cloudflare、marketplace、SaaS、邮件、触发器实现、OAuth 连接请求、命名连接分支、策略/触发器/代理规则代码与上游 24 个 SQLite 迁移已移除；T09–T12 删除无调用方的 store/类型模块，并改为最小 schema 与默认放行的内部执行边界。当前 SQLite 仅保留 5 张目标表（`connections`、`connection_retirements`、`oauth_client_configs`、`oauth_states`、`custom_mcp`），无迁移框架、`runs` 或其它历史表；旧数据目录不支持，直接重置数据目录。KEEP Provider 与导入图核对后仅剩的 12 个类型/兼容模块保留；KEEP Provider 引用的 `triggers/common/*` 与签名模块保留。删除与保留清单见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 的清理结论。
+- **目标外清理**：未挂载路由、OAuth AS、代理、文件、事件验证、Cloudflare、marketplace、SaaS、邮件、触发器实现、OAuth 连接请求、命名连接分支、策略/触发器/代理规则代码与上游 SQLite 迁移已移除；无调用方的 store/类型模块已删除，当前使用最小 schema 与默认放行的内部执行边界。当前 SQLite 仅保留 5 张目标表（`connections`、`connection_retirements`、`oauth_client_configs`、`oauth_states`、`custom_mcp`），无迁移框架、`runs` 或其它历史表；旧数据目录不支持，直接重置数据目录。KEEP Provider 与导入图核对后仅剩的 12 个类型/兼容模块保留；KEEP Provider 引用的 `triggers/common/*` 与签名模块保留。删除与保留清单见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 的清理结论。
 - **修改记录**：运行时核心的每次修改在 `vendor/open-connector/UPSTREAM.md` 的修改记录中登记（文件、原因、基线对照）；Provider 文件不改写，差异仅限包入口/元数据/裁剪等最小适配。
 
 ## 4. 核心链路实现
@@ -142,22 +142,22 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 - 直接依赖：`@oomol-lab/open-connector`（`file:vendor/open-connector`，runtime 核心）、`fflate`（zip 包导入与资源包导出）、`qrcode-svg`（本地生成扫码二维码）；根 `devDependencies` 含 `@modelcontextprotocol/client`（测试与基线脚本）。
 - 资源包导出复用 `fflate`（zip）与 Node `crypto`（SHA-256），不新增运行时依赖；构建与发布不强制生成 Provider zip 或 `.sha256`，`scripts/release.*` 继续只打包应用与随包 `packages/` 源目录。
 - 内置 Provider 只保留选定集合；运行时不加载全量 Provider 目录；vendor `package.json` 声明 11 个直接依赖。
-- 实测记录（Node v24.22.1，2026-12-18；`node scripts/measure-runtime.mjs` 可复测，完整数据与复现步骤见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [acceptance-record.md](acceptance-record.md)）：
-  - vendored runtime：`du -sh` 约 2.8M，文件内容合计 1,664,148 bytes（1.59 MiB）、321 个文件（KEEP Provider 源码 40 个、catalog 4 个、`schema.sql` 1 个、`UPSTREAM.md` 等）；完整上游 1.12.1 解包 175M、9,949 个文件。
+- 实测记录（Node v24.22.1；`node scripts/measure-runtime.mjs` 可复测，完整数据与复现步骤见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [acceptance-record.md](acceptance-record.md)）：
+  - vendored runtime：`du -sh` 约 2.8M，文件内容合计 1,665,698 bytes（1.59 MiB）、321 个文件（KEEP Provider 源码 40 个、catalog 4 个、`schema.sql` 1 个、`UPSTREAM.md` 等）；完整上游 1.12.1 解包 175M、9,949 个文件。
   - 安装后 `node_modules`：92 个包、`du -sh` 40M、内容合计 29,639,067 bytes（28.3 MiB，含传递依赖）；相对完整上游依赖树 366 包 / 78.0 MiB 大幅收敛。
-  - 启动（默认 4 个内置 Provider）：冷启动约 10ms、RSS 约 77.9 → 83.0 → 88.7MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。
+  - 启动（默认 4 个内置 Provider）：冷启动约 11ms、RSS 约 78.6 → 83.2 → 89.5MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。
 - 原生基线脚本（`scripts/baseline.mjs`）在 `tmp/baseline/native/package/` 内单独安装完整上游依赖（首次需网络），不属于交付运行时依赖。
 - 体积与启动内存随依赖树和机器负载变化，以实测记录为准；新增依赖须说明用途、替代方案与体积代价。
 
 ## 7. 测试与验收
 
-- **基线对照**：以 OpenConnector 1.12.1 原生实现为基准，`scripts/baseline.mjs` 重新捕获 fixture（原生 5 工具 → 目标 4 工具、58 → 23 条 OpenAPI 路径、无审计、guide 完整输入/输出 schema 适配）；复现说明见 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
+- **基线对照**：以 OpenConnector 1.12.1 原生实现为基准，`scripts/baseline.mjs` 重新捕获 fixture（原生 5 工具 → 目标 4 工具、58 → 23 条 OpenAPI 路径、无审计、guide 完整输入/输出 schema 适配）；复现说明见 [baseline-comparison.md](reference/baseline-comparison.md)。
 - **自动化**：`npm test`（93 项，含真实 MCP 客户端端到端、`/v1` 等价、鉴权/越界/单连接/无审计、OpenAPI、Provider 包安装/更新/导出（已安装与随包、内容排除、稳定 SHA-256、错误映射、往返安装、禁用/失败包可导出）、安装期定义注册契约校验（action 归属与唯一性、trigger/triggerPermission 归属、保留 service 名、内置 service 冲突拒绝且不替换现有包）、加载失败降级（坏包不阻断启动、定义契约违反与 service 冲突按包降级、含空格外部路径脱敏、失败状态与详情、不进入工具面、修复/重装/禁用恢复）、禅道假 REST、企业微信扫码、生命周期/备份恢复、组成契约、Action ID 边缘对齐、OAuth 配置回显/合并与 OAuth 回调换取/重放/拒绝/脱敏）；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 额外执行真实 Hacker News 外网动作。
-- **脚本**：`node scripts/check-docs.mjs`（文档与 ticket 链接）、`node scripts/acceptance.mjs`（独立端口 4515 / `data/acceptance`）、`node scripts/ui-check.mjs`（20 组无头检查 / `data/acceptance-ui`，含导出入口可见性与结果对话框、禁用/加载失败包导出；Chrome/Playwright 缺失时明确跳过；显式设置 `UI_SCREENSHOT_DIR` 时重新生成 10 张脱敏截图）、`npm run verify`（上述串联）、`node scripts/measure-runtime.mjs`、`node scripts/baseline.mjs`。
+- **脚本**：`node scripts/check-docs.mjs`（文档链接）、`node scripts/acceptance.mjs`（独立端口 4515 / `data/acceptance`）、`node scripts/ui-check.mjs`（20 组无头检查 / `data/acceptance-ui`，含导出入口可见性与结果对话框、禁用/加载失败包导出；Chrome/Playwright 缺失时明确跳过；显式设置 `UI_SCREENSHOT_DIR` 时重新生成 10 张脱敏截图）、`npm run verify`（上述串联）、`node scripts/measure-runtime.mjs`、`node scripts/baseline.mjs`。
 - **接入链路**：7 环节与接入标准逐项证据见 [core-chain-checklist.md](core-chain-checklist.md)；自动化使用假禅道 REST、LAN 假 MCP、浏览器层模拟扫码与假 gitHub OAuth 配置。
-- **人工验证项**：真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9、真实外部 MCP；自动化不冒充真实环境，步骤与通过标准见 [core-chain-checklist.md](core-chain-checklist.md) 第 4 节。
-- **验收记录**：环境、命令与结果、基线对照、范围核对、体积与依赖、人工项与独立复核状态见 [acceptance-record.md](acceptance-record.md)。
+- **人工验证项**：真实 GitHub OAuth、真实企业微信 MCP、真实外部 MCP；企业微信机器人扫码与真实禅道 21.7.9 主流程已验证。自动化不冒充真实环境，步骤与通过标准见 [core-chain-checklist.md](core-chain-checklist.md) 第 4 节。
+- **验收记录**：环境、命令与结果、基线对照、范围核对、体积与依赖、人工项状态见 [acceptance-record.md](acceptance-record.md)。
 
 ## 8. 实现路线
 
-分阶段实施见 [implementation-plan.md](implementation-plan.md)：基线对照 → 运行时核心 → 访问链路切换 → 接入可用性 → Provider 包与人工分发 → 控制台收尾 → 验收与文档。
+当前基线与后续连接器生态目标见 [implementation-plan.md](implementation-plan.md)；当前验收结果见 [acceptance-record.md](acceptance-record.md)。

@@ -176,7 +176,7 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 该环境 Token
 ```sh
 ./scripts/run.sh npm test                                  # 离线自动化测试（93 项）
 ANY_CONNECTORS_NETWORK_TESTS=1 ./scripts/run.sh npm test   # 额外执行未修改 Hacker News 外网动作
-./scripts/run.sh node scripts/check-docs.mjs               # 文档与 ticket 相对链接检查
+./scripts/run.sh node scripts/check-docs.mjs               # 文档相对链接检查
 ./scripts/run.sh node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）
 ./scripts/run.sh node scripts/ui-check.mjs                 # 20 组无头 Chrome UI 检查（data/acceptance-ui、4516；需 Chrome + playwright-core）
 UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs   # 重新生成 10 张脱敏截图到 docs/acceptance/ui/
@@ -185,11 +185,11 @@ UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs 
 ./scripts/run.sh node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网安装原生依赖，见第 7 节）
 ```
 
-`npm run verify` 运行测试、文档与 ticket 检查、独立验收环境（`data/acceptance`、端口 `4515`）与无头 UI 检查；完成后清理自动化验收数据，不读取/覆盖 `data/default` 与人工验收环境。UI 检查使用 `data/acceptance-ui` 与端口 `4516`；缺少本机 Chrome 与 `playwright-core` 时明确跳过。普通 `ui-check` 只写被忽略的 `data/acceptance-ui-result.png`；仅当设置 `UI_SCREENSHOT_DIR` 时写入 `docs/acceptance/ui/`（10 张脱敏 PNG + README，见 [docs/acceptance/ui/](acceptance/ui/README.md)）。
+`npm run verify` 运行测试、文档检查、独立验收环境（`data/acceptance`、端口 `4515`）与无头 UI 检查；完成后清理自动化验收数据，不读取/覆盖 `data/default` 与人工验收环境。UI 检查使用 `data/acceptance-ui` 与端口 `4516`；缺少本机 Chrome 与 `playwright-core` 时明确跳过。普通 `ui-check` 只写被忽略的 `data/acceptance-ui-result.png`；仅当设置 `UI_SCREENSHOT_DIR` 时写入 `docs/acceptance/ui/`（10 张脱敏 PNG + README，见 [docs/acceptance/ui/](acceptance/ui/README.md)）。
 
-`./scripts/run.sh node scripts/baseline.mjs` 从完整 1.12.1 tarball 解出原生包到 `tmp/baseline/native/package`，首次或依赖缺失时在解出目录内执行 `npm install --omit=dev --ignore-scripts --no-audit --no-fund`（使用可写 `npm_config_cache`，默认仓库 `tmp/npm-cache`；需网络）；之后复用已装依赖。输出 `test/fixtures/native-baseline-1.12.1.json` 与 `tmp/baseline/samples.json`，自检失败或依赖安装失败以非 0 退出。复现与基线事实见 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
+`./scripts/run.sh node scripts/baseline.mjs` 从完整 1.12.1 tarball 解出原生包到 `tmp/baseline/native/package`，首次或依赖缺失时在解出目录内执行 `npm install --omit=dev --ignore-scripts --no-audit --no-fund`（使用可写 `npm_config_cache`，默认仓库 `tmp/npm-cache`；需网络）；之后复用已装依赖。输出 `test/fixtures/native-baseline-1.12.1.json` 与 `tmp/baseline/samples.json`，自检失败或依赖安装失败以非 0 退出。复现与基线事实见 [baseline-comparison.md](reference/baseline-comparison.md)。
 
-测试/验收不打印 Token/密码；不要把真实凭据放入测试数据。真实 GitHub OAuth、真实企业微信（扫码、MCP URL）与真实外部 MCP 属于人工验证项；真实禅道 21.7.9 选定只读接口已验证，剩余边界见验收记录。自动化使用假服务。验收记录、逐项清单与人工验证步骤见 [acceptance-record.md](acceptance-record.md) 与 [core-chain-checklist.md](core-chain-checklist.md)。
+测试/验收不打印 Token/密码；不要把真实凭据放入测试数据。真实企业微信机器人扫码与真实禅道 21.7.9 主流程已验证；真实 GitHub OAuth、真实企业微信 MCP、真实外部 MCP 仍待验证，剩余边界见验收记录。自动化使用假服务。验收记录、逐项清单与人工验证步骤见 [acceptance-record.md](acceptance-record.md) 与 [core-chain-checklist.md](core-chain-checklist.md)。
 
 ## 7. 排障
 

@@ -10,6 +10,7 @@
 - 核心链路对标 OpenConnector：从连接器接入流程，到 Agent 通过 MCP 找到某个连接器的工具并完成调用。
 - 运行时保持最小：本地单用户、回环访问、单 Token、单连接；只包含核心链路与接入体验所需能力。
 - 连接器包复用 OpenConnector Provider 包，允许最小接入适配；人工分发导入（内置包、本机目录、zip）是必需能力。
+- 连接器生态按业务需求持续扩展：优先复用上游 Provider，无现成 Provider 时按同一包格式实现；每个新连接器都完成接入、动作、MCP 与验收闭环。
 - 接入体验沿用 Provider/官方真实提供的引导、字段与帮助链接；凭据只留在本地。
 
 ## 文档原则
@@ -58,7 +59,7 @@
 | --- | --- |
 | 核心目标、功能清单、核心链路、验收 | [docs/functional-design.md](docs/functional-design.md) |
 | 运行时组成、核心链路实现、Provider 包、安全 | [docs/technical-design.md](docs/technical-design.md) |
-| 实现路线、任务与验收基线 | [docs/implementation-plan.md](docs/implementation-plan.md) |
+| 当前状态与后续连接器生态目标 | [docs/implementation-plan.md](docs/implementation-plan.md) |
 | Provider 包与人工分发 | [docs/connector-packages.md](docs/connector-packages.md) |
 | 连接器接入体验标准 | [docs/connector-onboarding-standard.md](docs/connector-onboarding-standard.md) |
 | 启动、命令、排障 | [docs/runbook.md](docs/runbook.md) |

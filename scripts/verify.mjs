@@ -11,7 +11,7 @@ function run(label, command, args, extraEnv = {}) {
 
 const network = process.env.ANY_CONNECTORS_NETWORK_TESTS === "1";
 run("自动化测试", process.execPath, ["--test", "--test-concurrency=1", ...(await import("node:fs")).readdirSync("test").filter((name) => name.endsWith(".test.js")).map((name) => `test/${name}`)], network ? { ANY_CONNECTORS_NETWORK_TESTS: "1" } : {});
-run("文档与 ticket 检查", process.execPath, ["scripts/check-docs.mjs"]);
+run("文档检查", process.execPath, ["scripts/check-docs.mjs"]);
 run("独立验收环境", process.execPath, ["scripts/acceptance.mjs"]);
 run("UI 无头检查（无 Chrome/Playwright 时跳过）", process.execPath, ["scripts/ui-check.mjs"]);
 console.log("\nverify 完成。");

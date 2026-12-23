@@ -132,8 +132,8 @@ function isWithin(root, candidate) {
 // Deterministic walk shared by treeChecksum() and exportPackage(). Only regular
 // files inside the package directory are collected: symlinks and junctions
 // (including the host node_modules link) are never followed, and installation
-// metadata (.installed.json) is excluded at any depth. The legacy per-directory
-// name order is preserved so existing checksums do not change.
+// metadata (.installed.json) is excluded at any depth. Entries are sorted per
+// directory so checksums and archives are deterministic.
 async function walkPackageFiles(directory) {
   const files = [];
   async function walk(current, prefix) {

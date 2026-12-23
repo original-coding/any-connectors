@@ -10,7 +10,8 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - 执行前检查 `Blocked by`；依赖未全部完成时不得开始，即使 `Status:` 为 `ready-for-agent`
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
-- Implementation ticket closure: set `Status: resolved` and append a `## Resolution` section with evidence/links; dependency-blocked tickets stay open until their blockers are resolved
+- Implementation ticket closure: set `Status: resolved` with evidence/links; dependency-blocked tickets stay open until their blockers are resolved
+- Completed tickets are deleted when the phase is closed; only current or pending tickets remain. Conclusions that outlive the phase move into `docs/`, not into ticket history
 
 ## When a skill says "publish to the issue tracker"
 

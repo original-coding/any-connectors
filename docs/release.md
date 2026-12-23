@@ -90,8 +90,8 @@ cd <资源包>
 - 构建：`bash scripts/release.sh` 在当前项目状态生成 Linux 产物与 Windows 的 tar.gz 产物；Linux 镜像可启动并通过 `/health`，安装了 5 个内置连接器包；重复安装升级保留数据与 Token。
 - Linux 安装已在 Ubuntu 22.04 主机（Docker Engine + Compose v2）验证：以普通用户安装到用户目录、数据目录挂载到宿主机、`docker compose` 管理、健康检查、Token 读取、内置包安装与升级。
 - Windows 10/11 x64 真机部署验收已完成：安装入口复制到 `%LOCALAPPDATA%\Programs\AnyConnectors`、安装成功提示且默认不自动启动、开始菜单启动/卸载快捷方式、Windows 卸载项、托盘显示、菜单、Token 复制、开机自启默认关闭、勾选/取消写入注册表、退出停止 Node 服务、卸载后清理。
-- 2026-12-23：未自带依赖的 Provider 包在 Windows 上改用目录 junction 链接宿主 `node_modules`（复制运行库会破坏 Provider 与宿主 runtime 的模块实例一致性，已验证不可行）；需用新构建包在 Windows 真机复测禅道包安装。
+- 未自带依赖的 Provider 包在 Windows 上使用目录 junction 链接宿主 `node_modules`（复制运行库会破坏 Provider 与宿主 runtime 的模块实例一致性）；Windows 真机禅道包安装验证通过（用户确认）。
 - Windows 安装入口为包内 `Install Any Connectors.cmd` + `install.ps1`；托盘脚本为 `tray.ps1`，启动脚本为 `Any Connectors.vbs` 与 `start.cmd`；如果执行策略或安全软件拦截，按 INSTALL.md 的排障说明处理。
-- 干净 `ubuntu:22.04` 容器验证：默认 `setup-env.sh` 在缺少 curl 时明确拒绝；`--full` 通过 apt 安装 curl、git、docker.io、docker-compose-v2 等系统依赖并准备项目 Node，随后 `npm ci`、`npm test`（59/59）与 `bash scripts/release.sh --platform linux` 构建成功。容器无 systemd，Docker 构建通过挂载宿主 Docker socket 验证；真实设备上 Docker daemon 由 `systemctl enable --now docker` 启动。
+- 干净 `ubuntu:22.04` 容器验证：默认 `setup-env.sh` 在缺少 curl 时明确拒绝；`--full` 通过 apt 安装 curl、git、docker.io、docker-compose-v2 等系统依赖并准备项目 Node，随后 `npm ci`、`npm test` 与 `bash scripts/release.sh --platform linux` 构建成功。容器无 systemd，Docker 构建通过挂载宿主 Docker socket 验证；真实设备上 Docker daemon 由 `systemctl enable --now docker` 启动。
 - 生产部署默认端口已与开发/人工验收/自动化验收分离：Linux 发布包默认 `4330`，与开发 `4310` 同时运行的健康检查通过；Windows 托盘默认 `4331`，与所有 Linux 默认端口区分。
-- Linux 已通过 `wecom_bot` 连接器包完成消息通知与文档相关接口测试；真实禅道 21.7.9 选定只读接口已验证（见 [验收记录](acceptance-record.md) §13）；Windows Provider 包安装修复需真机复测。
+- Linux 已通过 `wecom_bot` 连接器包完成消息通知与文档相关接口测试；真实禅道 21.7.9 选定只读接口已验证；Windows 与 Linux 部署验证均通过（见 [验收记录](acceptance-record.md) 第 6 节）。

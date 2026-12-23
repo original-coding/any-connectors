@@ -542,7 +542,7 @@
           "authType": "custom_credential",
           "default": true,
           "profile": {
-            "accountId": "zentao:baseUrl:<zentao-base-url>",
+            "accountId": "zentao:baseUrl:<zentao-base-url>:account:fake-zentao-account",
             "displayName": "禅道 Credential",
             "grantedScopes": []
           }
@@ -1240,7 +1240,7 @@
           "virtual": false,
           "default": true,
           "profile": {
-            "accountId": "zentao:baseUrl:<zentao-base-url>",
+            "accountId": "zentao:baseUrl:<zentao-base-url>:account:fake-zentao-account",
             "displayName": "禅道 Credential",
             "grantedScopes": []
           }
@@ -1924,7 +1924,7 @@
   "behaviorNotes": {
     "mcpTransport": "POST /mcp 为无状态 JSON-RPC，每次请求创建临时 MCP server；默认 compatible 输出（content[0].text 为完整 JSON，structuredContent 同 payload）。",
     "mcpAcceptHeader": "原始 JSON-RPC 请求需带 Accept: application/json, text/event-stream；否则 406 Not Acceptable。",
-    "mcpCapabilities": "initialize 返回 tools 与 resources 能力；resources 来自自定义 MCP 资源处理器，不属于目标组成，T03 需移除。",
+    "mcpCapabilities": "initialize 返回 tools 与 resources 能力；resources 来自自定义 MCP 资源处理器。",
     "mcpToolErrors": "业务错误以工具结果返回 isError:true 与 structuredContent {ok:false,error:{code,message}}；execute_action 执行失败保留 executionId/auditPersisted，unknown_action 不返回 executionId。",
     "mcpInputValidation": "动作输入 schema 校验失败返回 invalid_input，error.details[] 给出 JSON Schema 校验明细；MCP 工具参数（非对象 input）由 zod 拒绝，返回仅含 content 的 isError 结果（无 structuredContent）。",
     "setupAuth": "原生 1.12.1 中 /v1/providers/:service/setup 属连接管理/admin 范围，需要 admin token；/api/* 与 /openapi.json 同样需要 admin token。目标运行时管理面与 Agent 共用单一本地 Token。",
@@ -1934,7 +1934,7 @@
     "customMcp": "无认证远端 MCP 服务在创建时发现工具；工具无 annotations 时 operationType=destructive，annotations.readOnlyHint=true 时为 read；同步失败保留上次工具集合并返回 syncError。",
     "listConnections": "list_connections 只返回安全账户摘要（connectionName/accountLabel/default/available），不返回凭据；虚拟 no-auth 连接不出现在列表。",
     "connectionValidation": "PUT /api/connections/:service 先执行 Provider 凭据校验器；zentao 校验失败返回 400 credential_verification_failed，且旧连接保留可用。",
-    "audit": "原生动作执行响应含 executionId/auditPersisted；MCP execute_action 还含 connection 元数据，/v1 动作响应 meta 含 executionId/actionId/auditPersisted。目标为无审计执行面，T03 移除。",
+    "audit": "原生动作执行响应含 executionId/auditPersisted；MCP execute_action 还含 connection 元数据，/v1 动作响应 meta 含 executionId/actionId/auditPersisted。",
     "providerMetadata": "原生 /api/providers/:service 暴露 catalog 的 triggers/triggerPermissions/scenario/execution 字段；/api/providers 摘要含 setup 字段，/api/providers/:service 不含 setup 键。",
     "network": "假服务绑定非回环 LAN IPv4 并启用 allowPrivateNetwork:true；OpenConnector 网络策略始终阻止回环/链路本地/云元数据地址。",
     "zentaoCustomProvider": "packages/zentao 通过 customProviders 注册；凭据校验器请求假 REST /api.php/v2/projects；执行 projects_list 返回 {projects,pager}。"

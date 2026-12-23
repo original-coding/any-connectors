@@ -9,6 +9,8 @@
 - **调用**：Agent 只配置本地 MCP 地址与 Token，即可找到连接器与工具、获取调用说明并执行。
 - **本地**：单用户、回环访问、单 Token、单连接；凭据本地加密保存，不回显、不写日志。
 
+**当前阶段**：核心链路、Windows / Linux 部署、企业微信机器人与真实禅道主流程已验证；后续以按业务需求扩展连接器生态为主，并补齐剩余真实环境验证，见 [实施计划](docs/implementation-plan.md)。
+
 ## 功能清单
 
 - **连接器接入**：Provider 目录与详情、鉴权方式与字段、官网/帮助链接、凭据校验、OAuth、企业微信机器人本地扫码、自定义远端 MCP、单连接管理、动作浏览与调试。
@@ -41,11 +43,11 @@ bash scripts/setup-env.sh                  # 默认：仅项目 Node
 ```sh
 ./scripts/run.sh npm test                  # 自动化测试（93 项；离线部分，禅道/远端 MCP 使用假服务）
 ANY_CONNECTORS_NETWORK_TESTS=1 ./scripts/run.sh npm test   # 额外执行未修改 Hacker News Provider 的外网动作
-./scripts/run.sh node scripts/check-docs.mjs               # 文档与 ticket 相对链接检查
+./scripts/run.sh node scripts/check-docs.mjs               # 文档相对链接检查
 ./scripts/run.sh node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）
 ./scripts/run.sh node scripts/ui-check.mjs                 # 20 组无头浏览器 UI 检查（data/acceptance-ui、4516；需本机 Chrome + playwright-core）
 UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs   # 重新生成 10 张脱敏截图到 docs/acceptance/ui/
-./scripts/run.sh npm run verify            # 测试 + 文档/ticket 检查 + 独立验收 + UI 检查
+./scripts/run.sh npm run verify            # 测试 + 文档检查 + 独立验收 + UI 检查
 bash scripts/release.sh                   # 基于当前项目状态：发布前检查 + 构建 Linux Docker Compose 与 Windows 托盘安装包
 ./scripts/run.sh node scripts/measure-runtime.mjs          # 复测 vendor/依赖体积与启动数据
 ./scripts/run.sh node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网在临时目录安装原生依赖）

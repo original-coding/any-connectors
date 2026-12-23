@@ -100,12 +100,12 @@ export const provider = {
 ## 5. 依赖与体积
 
 - 运行时直接依赖固定为 3 个：`@oomol-lab/open-connector`（`file:vendor/open-connector`）、`fflate`（zip 安装/备份导入与资源包导出）、`qrcode-svg`（本地生成扫码二维码）；Provider 包与人工分发不新增运行时依赖；资源包 SHA-256 使用 Node 内置 `crypto`；构建期不强制生成 Provider zip 或 `.sha256`。
-- vendored runtime 的 `package.json` 声明 11 个直接依赖（目标运行时与 Provider 实际使用；PostgreSQL 可选后端与 `pg` 已移除）；运行时按选定 Provider 裁剪，不加载全量 Provider 目录；目标外路由/能力模块已清理（见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 的 T08/T09 清理结论）。
-- 实测记录（Node v24.22.1，2026-12-18，`node scripts/measure-runtime.mjs` 可复测；完整数据见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [OpenConnector 参考](reference/openconnector.md)）：
-  - `vendor/open-connector/`：1,664,148 bytes（1.59 MiB，含 `UPSTREAM.md`）、321 个文件（154 个 `.js`、155 个 `.d.ts`、6 个 JSON、`schema.sql` 与 5 个许可证/README/`UPSTREAM.md`）；KEEP Provider 源码 40 个、catalog 4 个、`schema.sql` 1 个；完整上游 1.12.1 解包 175M、9,949 个文件。
-  - `packages/`：18,223 bytes（0.02 MiB）、7 个文件（5 个包装清单 + 禅道入口/Provider）。
+- vendored runtime 的 `package.json` 声明 11 个直接依赖（目标运行时与 Provider 实际使用；PostgreSQL 可选后端与 `pg` 已移除）；运行时按选定 Provider 裁剪，不加载全量 Provider 目录；目标外路由/能力模块已清理（见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)）。
+- 实测记录（Node v24.22.1，`node scripts/measure-runtime.mjs` 可复测；完整数据见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [OpenConnector 参考](reference/openconnector.md)）：
+  - `vendor/open-connector/`：1,665,698 bytes（1.59 MiB，含 `UPSTREAM.md`）、321 个文件（154 个 `.js`、155 个 `.d.ts`、6 个 JSON、`schema.sql` 与 5 个许可证/README/`UPSTREAM.md`）；KEEP Provider 源码 40 个、catalog 4 个、`schema.sql` 1 个；完整上游 1.12.1 解包 175M、9,949 个文件。
+  - `packages/`：21,520 bytes（0.02 MiB）、7 个文件（5 个包装清单 + 禅道入口/Provider）。
   - 安装后 `node_modules`：92 个包、29,639,067 bytes（28.3 MiB，含传递依赖）、`du -sh` 40M。
-  - 默认 4 个内置 Provider 启动：约 17ms、RSS 约 78.3 → 84.4 → 91.0MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。
+  - 默认 4 个内置 Provider 启动：约 11ms、RSS 约 78.6 → 83.2 → 89.5MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。
 - 新增依赖须说明用途、替代方案与体积代价。
 
 ## 6. 信任与安全
