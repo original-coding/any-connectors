@@ -149,6 +149,10 @@ legend { font-size: 12px; font-weight: 600; padding: 0 5px; }
 .package-row { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
 .package-row strong { font-size: 12.5px; }
 .package-row .meta { color: var(--muted); font-size: 11px; margin-top: 3px; }
+.package-row-actions { flex-wrap: nowrap; gap: 6px; }
+.export-sha-row { align-items: stretch; }
+.export-sha256 { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+.export-result-filename { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; word-break: break-all; }
 .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px; }
 .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 13px 15px; }
 .stat .n { font-size: 21px; font-weight: 650; letter-spacing: -.03em; }

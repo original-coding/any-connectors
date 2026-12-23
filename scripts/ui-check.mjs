@@ -1,11 +1,12 @@
 import { spawn } from "node:child_process";
-import { mkdir, rm, stat } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { networkInterfaces } from "node:os";
 import { join, resolve } from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
+import { unzipSync } from "fflate";
 
 let chromium;
 try {
@@ -1447,7 +1448,267 @@ try {
   pass("三页导航/刷新、hash 深链（详情/页签/筛选）、返回与前进后退状态、畸形 hash/坏数据/500/日志页签错误重试与加载态");
 
   // -------------------------------------------------------------------------
-  // 12. 重置全部本地状态：确认文本 RESET、旧 Token 失效、新 Token 生效、页面状态恢复
+  // 12. Provider 资源包导出：内置包无导出、随包/已安装/禁用/加载失败导出、下载与 SHA-256 对话框
+  // -------------------------------------------------------------------------
+  const exportRequests = [];
+  const sha256Requests = [];
+  const exportDownloads = [];
+  const trackExportRequests = (request) => {
+    try {
+      const path = new URL(request.url()).pathname;
+      if (/^\/api\/packages\/(?:bundled\/)?[^/]+\/export$/.test(path)) exportRequests.push(path);
+      if (/\.sha256(?:\?|$)/i.test(path)) sha256Requests.push(path);
+    } catch { /* ignore */ }
+  };
+  const trackExportDownload = (download) => {
+    try { exportDownloads.push(download.suggestedFilename()); } catch { /* ignore */ }
+  };
+  page.on("request", trackExportRequests);
+  page.on("download", trackExportDownload);
+  const sha256File = async (path) => createHash("sha256").update(await readFile(path)).digest("hex");
+  const assertNoSha256Links = async (label) => {
+    const links = await page.evaluate(() => [...document.querySelectorAll("a[href]")].map((anchor) => anchor.getAttribute("href") || ""));
+    if (links.some((href) => /\.sha256(?:\?|#|$)/i.test(href))) throw new Error(`${label} 不应提供 .sha256 下载链接。`);
+  };
+  const closeExportResult = async () => {
+    await page.click("#close-export-result");
+    await page.waitForFunction(() => !document.querySelector("#modal-root .modal"), undefined, { timeout: 5_000 });
+  };
+  const assertExportResult = async ({ download, response, expectedPath, expectedFilename, label }) => {
+    if (response.status() !== 200) throw new Error(`${label} 导出响应应为 200（实际 ${response.status()}）。`);
+    const responsePath = new URL(response.url()).pathname;
+    if (responsePath !== expectedPath) throw new Error(`${label} 导出请求路径不正确：${responsePath}`);
+    const headers = response.headers();
+    const headerSha = (headers["x-package-sha256"] || "").trim();
+    if (!/^[0-9a-f]{64}$/.test(headerSha)) throw new Error(`${label} 响应头 X-Package-SHA256 应为 64 位小写 hex：${headerSha}`);
+    if (!(headers["content-type"] || "").includes("application/zip")) throw new Error(`${label} 导出响应 Content-Type 应为 application/zip。`);
+    if (!(headers["content-disposition"] || "").includes(`filename="${expectedFilename}"`)) throw new Error(`${label} Content-Disposition 文件名不正确：${headers["content-disposition"]}`);
+    if (download.suggestedFilename() !== expectedFilename) throw new Error(`${label} 下载文件名应为 ${expectedFilename}，实际 ${download.suggestedFilename()}。`);
+    const downloadPath = await download.path();
+    if (!downloadPath) throw new Error(`${label} 未获得下载文件。`);
+    const fileSha = await sha256File(downloadPath);
+    if (fileSha !== headerSha) throw new Error(`${label} 下载文件 SHA-256 与响应头不一致（${fileSha} ≠ ${headerSha}）。`);
+    await page.waitForSelector("#export-result-sha256", { timeout: 10_000 });
+    if (!(await page.$('#modal-root .modal[role="dialog"]'))) throw new Error(`${label} 导出结果应为 role=dialog 对话框。`);
+    const modalText = await page.textContent("#modal-root .modal");
+    if (!modalText.includes("资源包已导出") || !modalText.includes(expectedFilename) || !modalText.includes("SHA-256")) throw new Error(`${label} 导出结果对话框缺少标题、文件名或 SHA-256 说明。`);
+    if (!(await page.$("#copy-export-sha256")) || !(await page.$("#close-export-result"))) throw new Error(`${label} 导出结果对话框缺少复制/关闭按钮。`);
+    const dialogSha = await page.inputValue("#export-result-sha256");
+    if (dialogSha !== headerSha) throw new Error(`${label} 对话框 SHA-256 与响应头不一致（${dialogSha} ≠ ${headerSha}）。`);
+    if (!/^[0-9a-f]{64}$/.test(dialogSha)) throw new Error(`${label} 对话框未显示完整 64 位 SHA-256。`);
+    if ((await page.getAttribute("#export-result-sha256", "readonly")) === null) throw new Error(`${label} 对话框 SHA-256 应为只读。`);
+    const dialogHasShaLink = await page.evaluate(() => [...document.querySelectorAll("#modal-root a[href]")].some((anchor) => /\.sha256(?:\?|#|$)/i.test(anchor.getAttribute("href") || "")));
+    if (dialogHasShaLink) throw new Error(`${label} 导出结果对话框不应提供 .sha256 链接。`);
+    const files = unzipSync(new Uint8Array(await readFile(downloadPath)));
+    const names = Object.keys(files).sort();
+    if (names.some((name) => !name.startsWith("zentao/"))) throw new Error(`${label} 导出 zip 应只有 zentao/ 顶层目录：${names.join(",")}`);
+    if (!names.includes("zentao/connector.json") || !names.includes("zentao/index.js")) throw new Error(`${label} 导出 zip 缺少 connector.json 或入口文件：${names.join(",")}`);
+    if (names.some((name) => name.includes(".installed.json"))) throw new Error(`${label} 导出 zip 不应包含 .installed.json。`);
+    if (names.some((name) => name.endsWith(".sha256"))) throw new Error(`${label} 导出 zip 不应包含 .sha256 文件。`);
+    return { headerSha, fileSha, dialogSha, names, files };
+  };
+  const runExport = async ({ selector, expectedPath, expectedFilename = "zentao-1.0.0.zip", label, beforeClose }) => {
+    const downloadsBefore = exportDownloads.length;
+    const downloadPromise = page.waitForEvent("download");
+    const responsePromise = page.waitForResponse((response) => {
+      try { return new URL(response.url()).pathname === expectedPath; } catch { return false; }
+    }, { timeout: 20_000 });
+    await page.click(selector);
+    const [download, response] = await Promise.all([downloadPromise, responsePromise]);
+    const result = await assertExportResult({ download, response, expectedPath, expectedFilename, label });
+    if (beforeClose) await beforeClose(result);
+    await closeExportResult();
+    await page.waitForTimeout(250);
+    if (exportDownloads.length !== downloadsBefore + 1) throw new Error(`${label} 应恰好触发一次下载（实际 ${exportDownloads.length - downloadsBefore} 次）。`);
+    await assertNoSha256Links(label);
+    return result;
+  };
+  const packageModalRows = () => page.evaluate(() => [...document.querySelectorAll("#modal-root .package-row")].map((row) => {
+    const meta = row.querySelector(".meta")?.textContent || "";
+    return {
+      service: meta.split(" · ")[0].trim(),
+      text: row.textContent || "",
+      install: Boolean(row.querySelector("[data-bundled]")),
+      exportBundled: row.querySelector("[data-export-bundled]")?.getAttribute("data-export-bundled") || "",
+    };
+  }));
+  const assertRow = (rows, service, { install, exportBundled, includes = [], excludes = [] }, label) => {
+    const row = rows.find((entry) => entry.service === service);
+    if (!row) throw new Error(`${label} 缺少 ${service} 行。`);
+    if (row.install !== install) throw new Error(`${label} ${service} 行安装按钮状态不正确。`);
+    if (row.exportBundled !== exportBundled) throw new Error(`${label} ${service} 行导出按钮状态不正确（实际 ${row.exportBundled || "无"}）。`);
+    for (const needle of includes) if (!row.text.includes(needle)) throw new Error(`${label} ${service} 行缺少文案 ${needle}。`);
+    for (const needle of excludes) if (row.text.includes(needle)) throw new Error(`${label} ${service} 行不应出现文案 ${needle}。`);
+  };
+
+  // 12.1 内置 builtinService 不显示导出：已安装详情、弹窗已安装行/未安装内置行、禁用详情。
+  await page.waitForSelector('[data-service="github"]');
+  if (await page.$('[data-service="zentao"]')) throw new Error("导出检查开始前禅道应未安装。");
+  await page.click('[data-service="github"]');
+  await page.waitForFunction(() => document.querySelector(".detail-head h1")?.textContent === "GitHub", undefined, { timeout: 15_000 });
+  if (await page.$("#export-package")) throw new Error("已安装的 GitHub（builtinService）详情不应显示导出按钮。");
+  if (!(await page.$("#disable-package")) || !(await page.$("#uninstall"))) throw new Error("GitHub 详情应保留禁用包与卸载包入口。");
+  if ((await bodyText()).includes("导出资源包")) throw new Error("GitHub 详情不应出现导出资源包文案。");
+  await backToList();
+
+  await openInstall();
+  let rows = await packageModalRows();
+  for (const service of ["github", "hackernews", "wecom_bot", "wecom_mcp"]) {
+    assertRow(rows, service, { install: false, exportBundled: "", includes: ["已安装"], excludes: ["导出"] }, "已安装内置包弹窗行");
+  }
+  assertRow(rows, "zentao", { install: true, exportBundled: "zentao", includes: ["安装", "导出"] }, "未安装禅道弹窗行");
+  await page.click(".modal [data-close]");
+  await page.waitForFunction(() => !document.querySelector("#modal-root .modal"));
+
+  // 卸载内置包 wecom_mcp 后：其弹窗行仅显示安装、无导出；随后重新安装恢复。
+  await page.click('[data-service="wecom_mcp"]');
+  await page.waitForFunction(() => document.querySelector(".detail-head h1")?.textContent === "企业微信 MCP", undefined, { timeout: 15_000 });
+  await page.click("#uninstall");
+  await page.click(".modal [data-ok]");
+  await page.waitForSelector("#install-package", { timeout: 20_000 });
+  if (await page.$('[data-service="wecom_mcp"]')) throw new Error("卸载后企业微信 MCP 卡片应消失。");
+  await openInstall();
+  rows = await packageModalRows();
+  assertRow(rows, "wecom_mcp", { install: true, exportBundled: "", includes: ["安装"], excludes: ["导出"] }, "未安装内置包弹窗行");
+  assertRow(rows, "zentao", { install: true, exportBundled: "zentao", includes: ["导出"] }, "未安装禅道弹窗行");
+  await page.click('[data-bundled="wecom_mcp"]');
+  await page.waitForFunction(() => document.querySelector(".detail-head h1")?.textContent === "企业微信 MCP", undefined, { timeout: 20_000 });
+  await backToList();
+
+  // 禁用内置包 wecom_bot 后：禁用详情不显示导出；重新启用恢复。
+  await page.click('[data-service="wecom_bot"]');
+  await page.waitForFunction(() => document.querySelector(".detail-head h1")?.textContent === "企业微信机器人", undefined, { timeout: 15_000 });
+  await page.click("#disable-package");
+  await page.waitForSelector("#enable", { timeout: 20_000 });
+  await waitText("Provider 包已禁用");
+  if (await page.$("#export-package")) throw new Error("已禁用的企业微信机器人（builtinService）详情不应显示导出按钮。");
+  if ((await bodyText()).includes("导出资源包")) throw new Error("内置包禁用详情不应出现导出资源包文案。");
+  await page.click("#enable");
+  await page.waitForSelector("#disable-package", { timeout: 20_000 });
+  await backToList();
+
+  // 12.2 未安装随包 custom entry（zentao）从弹窗导出：下载、三方 SHA-256、对话框、复制、关闭、无 .sha256。
+  await openInstall();
+  let releaseBundledGate;
+  const bundledGate = new Promise((resolveGate) => { releaseBundledGate = resolveGate; });
+  const bundledPattern = "**/api/packages/bundled/zentao/export";
+  await page.route(bundledPattern, async (route) => {
+    await bundledGate;
+    return route.continue();
+  });
+  const bundledDownloadPromise = page.waitForEvent("download");
+  const bundledResponsePromise = page.waitForResponse((response) => {
+    try { return new URL(response.url()).pathname === "/api/packages/bundled/zentao/export"; } catch { return false; }
+  }, { timeout: 20_000 });
+  await page.click('[data-export-bundled="zentao"]');
+  await page.waitForFunction(() => {
+    const button = document.querySelector('[data-export-bundled="zentao"]');
+    return button?.disabled === true && button.textContent.includes("导出中");
+  }, undefined, { timeout: 5_000 });
+  releaseBundledGate();
+  const [bundledDownload, bundledResponse] = await Promise.all([bundledDownloadPromise, bundledResponsePromise]);
+  await page.unroute(bundledPattern);
+  const bundledResult = await assertExportResult({ download: bundledDownload, response: bundledResponse, expectedPath: "/api/packages/bundled/zentao/export", expectedFilename: "zentao-1.0.0.zip", label: "随包禅道导出" });
+  if (!bundledResult.names.includes("zentao/provider.js")) throw new Error("随包禅道导出 zip 应包含 provider.js。");
+  // 复制完整 SHA-256（真实剪贴板权限）并出现成功 toast；随后关闭对话框。
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+  await clearToasts();
+  await page.click("#copy-export-sha256");
+  await waitToast("SHA-256 已复制");
+  const copiedExportSha = await waitClipboard(bundledResult.headerSha);
+  if (copiedExportSha !== bundledResult.headerSha) throw new Error("复制按钮写入剪贴板的 SHA-256 不正确。");
+  await assertNoSha256Links("随包禅道导出对话框");
+  await closeExportResult();
+  await page.waitForTimeout(250);
+  if (exportDownloads.length !== 1) throw new Error(`随包禅道导出应恰好触发一次下载（实际 ${exportDownloads.length} 次）。`);
+
+  // 12.3 安装 zentao 后，正常详情页导出已安装版本。
+  await openInstall();
+  assertRow(await packageModalRows(), "zentao", { install: true, exportBundled: "zentao", includes: ["导出"] }, "安装前禅道弹窗行");
+  await page.click('[data-bundled="zentao"]');
+  await page.waitForFunction(() => document.querySelector(".detail-head h1")?.textContent === "禅道", undefined, { timeout: 20_000 });
+  await page.waitForSelector("#export-package", { timeout: 15_000 });
+  await waitText("导出资源包");
+  if (await page.$eval("#export-package", (button) => button.disabled)) throw new Error("正常详情页导出按钮不应禁用。");
+  if (!(await page.$("#disable-package")) || !(await page.$("#uninstall"))) throw new Error("禅道详情应保留禁用包与卸载包入口。");
+  const installedExport = await runExport({
+    selector: "#export-package",
+    expectedPath: "/api/packages/zentao/export",
+    label: "已安装禅道导出",
+    beforeClose: async () => { await captureScreenshot("09-package-export.png"); },
+  });
+  if (!installedExport.names.includes("zentao/provider.js")) throw new Error("已安装禅道导出 zip 应包含 provider.js。");
+  const zentaoDirEntries = await readdir(join(dataDir, "packages", "zentao"));
+  if (zentaoDirEntries.some((name) => name.endsWith(".sha256"))) throw new Error("导出不应在包目录生成 .sha256 文件。");
+  if (!(await page.$("#export-package"))) throw new Error("关闭导出结果后应仍在禅道详情页。");
+
+  // 已安装的 custom entry 行只显示「已安装」徽章，不在弹窗重复提供导出；返回详情继续禁用/失败流程。
+  await backToList();
+  await page.click("#install-package");
+  await page.waitForSelector("#modal-root .modal .package-row");
+  assertRow(await packageModalRows(), "zentao", { install: false, exportBundled: "", includes: ["已安装"], excludes: ["导出"] }, "已安装禅道弹窗行");
+  await page.click(".modal [data-close]");
+  await page.waitForFunction(() => !document.querySelector("#modal-root .modal"));
+  await page.click('[data-service="zentao"]');
+  await page.waitForFunction(() => document.querySelector(".detail-head h1")?.textContent === "禅道", undefined, { timeout: 15_000 });
+  await page.waitForSelector("#export-package");
+
+  // 12.4 禁用包详情分支导出（仍为已安装版本，按钮不因禁用而禁用）。
+  await clearToasts();
+  await page.click("#disable-package");
+  await page.waitForSelector("#enable", { timeout: 20_000 });
+  await waitText("Provider 包已禁用，连接与凭据仍保留");
+  await page.waitForSelector("#export-package");
+  if (await page.$eval("#export-package", (button) => button.disabled)) throw new Error("禁用包详情导出按钮不应禁用。");
+  if (!(await page.$("#uninstall"))) throw new Error("禁用包详情应保留卸载包入口。");
+  await runExport({ selector: "#export-package", expectedPath: "/api/packages/zentao/export", label: "禁用禅道导出" });
+  if (!(await page.$("#enable"))) throw new Error("禁用包导出后应仍处于禁用详情。");
+
+  // 12.5 加载失败包详情分支导出：破坏入口 → 启用 → 失败详情（错误脱敏/导出/禁用/卸载）→ 导出 → 恢复并卸载清理。
+  const originalZentaoEntry = await readFile(join(dataDir, "packages", "zentao", "index.js"), "utf8");
+  const brokenEntry = "export const provider = {\n";
+  await writeFile(join(dataDir, "packages", "zentao", "index.js"), brokenEntry);
+  await clearToasts();
+  await page.click("#enable");
+  await page.waitForSelector("#load-failure", { timeout: 20_000 });
+  await page.waitForSelector("#export-package");
+  if (await page.$eval("#export-package", (button) => button.disabled)) throw new Error("加载失败详情导出按钮不应禁用。");
+  if (!(await page.$("#disable-package")) || !(await page.$("#uninstall"))) throw new Error("加载失败详情应保留禁用包与卸载包入口。");
+  const failureText = await bodyText();
+  if (!failureText.includes("加载失败") || !failureText.includes("Provider 包加载失败")) throw new Error("加载失败详情应显示加载失败说明。");
+  const loadErrorText = await page.textContent("#load-error");
+  if (!loadErrorText.includes("package_load_failed") || !loadErrorText.includes("加载失败")) throw new Error(`加载失败详情错误提示不明确：${loadErrorText}`);
+  if (loadErrorText.includes(dataDir) || failureText.includes(dataDir) || failureText.includes("data/acceptance-ui")) throw new Error("加载失败详情不应泄露数据目录绝对路径。");
+  if ((await page.$("#save-connection")) || (await page.$("#onboarding-panel")) || (await page.$(".tabs"))) throw new Error("加载失败详情不应展示接入表单、动作页签或正常连接面板。");
+  await captureScreenshot("10-package-load-failed.png", { fullPage: true });
+  const failedExport = await runExport({ selector: "#export-package", expectedPath: "/api/packages/zentao/export", label: "加载失败禅道导出" });
+  if (Buffer.from(failedExport.files["zentao/index.js"]).toString("utf8") !== brokenEntry) throw new Error("加载失败包导出应包含当前（损坏的）入口文件。");
+  if (!(await page.$("#load-failure"))) throw new Error("导出不应改变加载失败详情状态。");
+  await writeFile(join(dataDir, "packages", "zentao", "index.js"), originalZentaoEntry);
+  await page.click("#uninstall");
+  await page.click(".modal [data-ok]");
+  await page.waitForSelector("#install-package", { timeout: 20_000 });
+  if (await page.$('[data-service="zentao"]')) throw new Error("清理后禅道卡片应消失。");
+  const packagesAfterExport = await authedJson("/api/packages");
+  const installedAfterExport = packagesAfterExport.data.installed.map((entry) => entry.service).sort().join(",");
+  if (installedAfterExport !== "github,hackernews,wecom_bot,wecom_mcp") throw new Error(`导出检查清理后已安装包应只剩四个内置包：${installedAfterExport}`);
+
+  // 12.6 汇总：导出请求路径/次数、无 .sha256 请求与下载、无额外下载，恢复请求监听。
+  await page.waitForTimeout(250);
+  if (exportRequests.join(",") !== [
+    "/api/packages/bundled/zentao/export",
+    "/api/packages/zentao/export",
+    "/api/packages/zentao/export",
+    "/api/packages/zentao/export",
+  ].join(",")) throw new Error(`导出请求序列不正确：${exportRequests.join(",")}`);
+  if (sha256Requests.length) throw new Error(`导出不应发起 .sha256 请求：${sha256Requests.join(",")}`);
+  if (exportDownloads.join(",") !== "zentao-1.0.0.zip,zentao-1.0.0.zip,zentao-1.0.0.zip,zentao-1.0.0.zip") throw new Error(`导出下载序列不正确：${exportDownloads.join(",")}`);
+  page.off("request", trackExportRequests);
+  page.off("download", trackExportDownload);
+  pass("Provider 资源包导出：内置包无导出（详情/弹窗/禁用）、随包禅道弹窗导出、已安装/禁用/加载失败详情导出、文件名与响应头/下载文件/对话框 SHA-256 三方一致、完整 64 位可复制与关闭、无 .sha256 请求/文件/链接与额外下载、加载失败详情脱敏与清理");
+
+  // -------------------------------------------------------------------------
+  // 13. 重置全部本地状态：确认文本 RESET、旧 Token 失效、新 Token 生效、页面状态恢复
   // -------------------------------------------------------------------------
   await page.click('.nav-item[data-page="settings"]');
   await page.waitForSelector("#reset");
