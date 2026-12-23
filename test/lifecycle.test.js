@@ -134,12 +134,12 @@ test("凭据不进入日志、错误或备份文件名", async () => {
   const ctx = await makeApp();
   try {
     await installPath(ctx.app, ctx.request, "packages/zentao");
-    await saveConnection(ctx.request, "zentao", { authType: "custom_credential", values: { baseUrl: "https://zentao.invalid", token: "very-secret-zentao-token" } }).catch(() => {});
+    await saveConnection(ctx.request, "zentao", { authType: "custom_credential", values: { baseUrl: "https://zentao.invalid", account: "zentao-account", password: "very-secret-zentao-password" } }).catch(() => {});
     const logs = await ctx.json("/api/logs");
-    assert.equal(JSON.stringify(logs.data).includes("very-secret-zentao-token"), false);
+    assert.equal(JSON.stringify(logs.data).includes("very-secret-zentao-password"), false);
     const backup = await ctx.request("/api/backup", { method: "POST" });
     assert.equal((backup.headers.get("content-disposition") || "").includes("very-secret"), false);
     const detail = await ctx.json("/api/connectors/zentao");
-    assert.equal(JSON.stringify(detail.data).includes("very-secret-zentao-token"), false);
+    assert.equal(JSON.stringify(detail.data).includes("very-secret-zentao-password"), false);
   } finally { await ctx.cleanup(); }
 });

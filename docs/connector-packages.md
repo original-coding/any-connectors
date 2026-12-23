@@ -31,7 +31,7 @@ Provider definition 中的认证方式、字段、action schema、读写提示�
 | `packages/hackernews` | `hackernews` | `builtinService` | `vendor/open-connector/src/providers/hackernews/**` + `assets/open-connector/catalog/apps/hackernews.json` | 否 | 复用公开 Hacker News Provider（no-auth） |
 | `packages/wecom_bot` | `wecom_bot` | `builtinService` | `vendor/open-connector/src/providers/wecom_bot/**` + `assets/open-connector/catalog/apps/wecom_bot.json` | 是 | 复用企业微信机器人（群 webhook + API 模式智能机器人）；包装提供 `help` 官方文档入口；本地扫码创建（`src/wecom-scan-service.js`）为控制面薄包装，保存走 runtime 连接流程 |
 | `packages/wecom_mcp` | `wecom_mcp` | `builtinService` | `vendor/open-connector/src/providers/wecom_mcp/**` + `assets/open-connector/catalog/apps/wecom_mcp.json` | 是 | 复用企业微信单 MCP URL Provider；包装提供 `help` 官方文档入口；扫码创建仅属于 `wecom_bot`，两者不混用 |
-| `packages/zentao` | `zentao` | `entry` | 本项目 OpenConnector 兼容自定义包（`packages/zentao/{index.js,provider.js}`），使用 vendored `@oomol-lab/open-connector/provider` | 是 | 无上游 zentao Provider；URL + 手动 Token、只读 10 个动作、v2 主路径 + v1 成员/工时、校验器调用 `projects_list`；详见第 4 节 |
+| `packages/zentao` | `zentao` | `entry` | 本项目 OpenConnector 兼容自定义包（`packages/zentao/{index.js,provider.js}`），使用 vendored `@oomol-lab/open-connector/provider` | 是 | 无上游 zentao Provider；URL + 账号密码自动登录、只读 10 个动作、v2 主路径 + v1 成员/工时、校验器先登录再调用 `projects_list`；详见第 4 节 |
 
 上游 Provider 文件保持逐字节一致，SHA-256 清单记录在 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)；每个包的 `providerReference` 记录具体来源与偏差。除 `vendor/open-connector/` 的许可证文件外，内置包装沿用其 NOTICE 与 Modified Apache-2.0 约定。
 
@@ -83,11 +83,12 @@ export const provider = {
 
 ## 4. 禅道 Provider 包
 
-- `service: zentao`；`entry: index.js`；`authTypes: ["custom_credential"]`；字段 `baseUrl`（非 secret）与 `token`（secret）；校验器调用 `projects_list`。
+- `service: zentao`；`entry: index.js`；`authTypes: ["custom_credential"]`；字段 `baseUrl`（非 secret）、`account`（非 secret）与 `password`（secret）；校验器先登录再调用 `projects_list`。
 - 只读动作（10 个）：`projects_list`、`project_get`、`project_executions_list`、`execution_tasks_list`、`task_get`、`users_list`、`project_team_workhour`、`execution_get`、`task_detail`、`task_effort_list`。
 - 直接调用禅道 21.7.9 REST（v2 主路径 + v1 成员/工时），不依赖外部 MCP 服务、本地进程或 `zentao-mcp`。
-- 偏差原因：OpenConnector 没有现成 zentao Provider；禅道接入采用官方 REST 与手动 Token（不保存账号密码、无登录动作），只暴露只读 10 个动作，成员/工时等字段落在 v1 接口；这些偏差记录在 `packages/zentao/connector.json` 的 `providerReference`。
-- 输出为原始字段/对象；不做汇总、指标或成本计算。真实环境字段/权限/Token TTL 为人工验证项，见 [禅道接口参考](reference/zentao/api/zentao-21.7.9-read-only.md)。
+- 认证：用账号密码调用 v1 `/api.php/v1/tokens` 换取 session Token，内存缓存并在 401 时自动重登；Token 不持久化、不回显，密码不写日志；不采用页面 Cookie/UID、HTTP Basic 或第三方应用凭据。
+- 偏差原因：OpenConnector 没有现成 zentao Provider；禅道接入采用官方 REST 与账号密码自动登录，只暴露只读 10 个动作，成员/工时等字段落在 v1 接口；这些偏差记录在 `packages/zentao/connector.json` 的 `providerReference`。
+- 输出为原始字段/对象；不做汇总、指标或成本计算。真实 21.7.9 选定只读接口已验证；Token 到期、字段类型/分页边界与独立只读账号权限仍为人工验证项，见 [禅道接口参考](reference/zentao/api/zentao-21.7.9-read-only.md)。
 
 ## 5. 依赖与体积
 

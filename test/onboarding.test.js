@@ -12,18 +12,31 @@ import {
 } from "./helpers.js";
 
 const FAKE_ZENTAO_TOKEN = "onboarding-zentao-token";
-const FAKE_ZENTAO_WRONG_TOKEN = "onboarding-wrong-token";
+const FAKE_ZENTAO_ACCOUNT = "onboarding-account";
+const FAKE_ZENTAO_PASSWORD = "onboarding-password";
+const FAKE_ZENTAO_WRONG_PASSWORD = "onboarding-wrong-password";
 const FAKE_UPSTREAM_BODY = "upstream-body-must-not-leak";
 
 async function fakeZentao() {
   const address = lanAddress();
   if (!address) return undefined;
-  const server = createServer((request, response) => {
+  const server = createServer(async (request, response) => {
     const url = new URL(request.url, "http://x");
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const text = Buffer.concat(chunks).toString("utf8");
+    let auth = {};
+    try { auth = text ? JSON.parse(text) : {}; } catch { auth = {}; }
     const send = (status, body) => {
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(body));
     };
+    if (url.pathname === "/api.php/v1/tokens" && request.method === "POST") {
+      if (auth.account !== FAKE_ZENTAO_ACCOUNT || auth.password !== FAKE_ZENTAO_PASSWORD) {
+        return send(400, { error: FAKE_UPSTREAM_BODY });
+      }
+      return send(201, { token: FAKE_ZENTAO_TOKEN });
+    }
     if (request.headers.token !== FAKE_ZENTAO_TOKEN) {
       return send(401, { status: "error", message: FAKE_UPSTREAM_BODY });
     }
@@ -41,6 +54,8 @@ async function fakeZentao() {
   await new Promise((resolve) => server.listen(0, address, resolve));
   return {
     baseUrl: `http://${address}:${server.address().port}`,
+    account: FAKE_ZENTAO_ACCOUNT,
+    password: FAKE_ZENTAO_PASSWORD,
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 }
@@ -190,14 +205,16 @@ test("接入引导：目标 Provider 的 setup 字段、官网/帮助、回调�
     assert.equal(mcpFields[0].secret, true);
     assert.equal(mcpFields[0].inputType, "password");
 
-    // 禅道：自定义 Provider 的 URL + Token 字段与说明，无 connector.json help。
+    // 禅道：自定义 Provider 的 URL + 账号密码字段与说明，无 connector.json help。
     const zentao = await ctx.json("/api/connectors/zentao");
     assert.equal(zentao.data.homepageUrl, "https://www.zentao.net");
     assert.equal(zentao.data.help, undefined);
-    assert.equal(zentao.data.authMethods[0].label, "禅道 URL + Token");
-    assert.match(zentao.data.authMethods[0].description, /Token 只保存在本地/);
-    assert.deepEqual(zentao.data.authMethods[0].fields.map((field) => field.key), ["baseUrl", "token"]);
-    assert.equal(zentao.data.authMethods[0].fields.find((field) => field.key === "token").secret, true);
+    assert.equal(zentao.data.authMethods[0].label, "禅道 URL + 账号密码");
+    assert.match(zentao.data.authMethods[0].description, /只读账号密码/);
+    assert.match(zentao.data.authMethods[0].description, /凭据只保存在本地/);
+    assert.deepEqual(zentao.data.authMethods[0].fields.map((field) => field.key), ["baseUrl", "account", "password"]);
+    assert.equal(zentao.data.authMethods[0].fields.find((field) => field.key === "account").secret, false);
+    assert.equal(zentao.data.authMethods[0].fields.find((field) => field.key === "password").secret, true);
     assert.equal(zentao.data.credentialValidation, true);
 
     // Hacker News：no-auth 虚拟连接与无需校验。
@@ -344,7 +361,7 @@ test("凭据校验：失败保留旧连接并返回脱敏可操作提示；禁�
   try {
     await installPath(ctx.app, ctx.request, "packages/zentao");
     const saved = await saveConnection(ctx.request, "zentao", {
-      authType: "custom_credential", values: { baseUrl: fake.baseUrl, token: FAKE_ZENTAO_TOKEN },
+      authType: "custom_credential", values: { baseUrl: fake.baseUrl, account: fake.account, password: fake.password },
     });
     assert.equal(saved.status, 200, await saved.text());
     const before = (await adminJson(ctx.app, "/api/connections")).find((entry) => entry.service === "zentao");
@@ -352,14 +369,14 @@ test("凭据校验：失败保留旧连接并返回脱敏可操作提示；禁�
 
     // 校验失败：返回 Provider 的脱敏可操作提示，而不是泛化占位；旧连接 ID 与可用性保持不变。
     const failed = await ctx.json("/api/connectors/zentao/connection", {
-      method: "PUT", body: { authType: "custom_credential", values: { baseUrl: fake.baseUrl, token: FAKE_ZENTAO_WRONG_TOKEN } },
+      method: "PUT", body: { authType: "custom_credential", values: { baseUrl: fake.baseUrl, account: fake.account, password: FAKE_ZENTAO_WRONG_PASSWORD } },
     });
     assert.equal(failed.response.status, 400);
     assert.equal(failed.data.error.code, "credential_verification_failed");
     assert.notEqual(failed.data.error.message, "连接保存失败", "应透出 Provider 的脱敏诊断信息");
-    assert.match(failed.data.error.message, /禅道|认证失败|检查|Token/);
+    assert.match(failed.data.error.message, /禅道|认证失败|检查|账号|密码/);
     const failedText = JSON.stringify(failed.data);
-    for (const secret of [FAKE_ZENTAO_TOKEN, FAKE_ZENTAO_WRONG_TOKEN, FAKE_UPSTREAM_BODY]) {
+    for (const secret of [FAKE_ZENTAO_TOKEN, FAKE_ZENTAO_PASSWORD, FAKE_ZENTAO_WRONG_PASSWORD, FAKE_UPSTREAM_BODY]) {
       assert.equal(failedText.includes(secret), false, "错误不得泄露凭据或上游正文");
     }
     const after = (await adminJson(ctx.app, "/api/connections")).find((entry) => entry.service === "zentao");
@@ -385,7 +402,8 @@ test("凭据校验：失败保留旧连接并返回脱敏可操作提示；禁�
     const logs = await ctx.json("/api/logs");
     const logsText = JSON.stringify(logs.data);
     assert.equal(logsText.includes(FAKE_ZENTAO_TOKEN), false);
-    assert.equal(logsText.includes(FAKE_ZENTAO_WRONG_TOKEN), false);
+    assert.equal(logsText.includes(FAKE_ZENTAO_PASSWORD), false);
+    assert.equal(logsText.includes(FAKE_ZENTAO_WRONG_PASSWORD), false);
 
     // 禁用 Provider 包保留连接；重新启用后连接仍为已连接；卸载包删除本地连接。
     const disabled = await ctx.json("/api/packages/zentao/disable", { method: "POST", body: {} });
@@ -673,7 +691,7 @@ test("动作：指南与 MCP 同源且含输入/输出 schema，调试执行与�
   try {
     await installPath(ctx.app, ctx.request, "packages/zentao");
     const saved = await saveConnection(ctx.request, "zentao", {
-      authType: "custom_credential", values: { baseUrl: fake.baseUrl, token: FAKE_ZENTAO_TOKEN },
+      authType: "custom_credential", values: { baseUrl: fake.baseUrl, account: fake.account, password: fake.password },
     });
     assert.equal(saved.status, 200);
 

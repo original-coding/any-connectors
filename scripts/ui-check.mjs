@@ -52,19 +52,33 @@ const screenshotDir = process.env.UI_SCREENSHOT_DIR ? resolve(process.env.UI_SCR
 const shotFiles = [];
 
 // ---------------------------------------------------------------------------
-// Fake ZenTao REST service (LAN only, fixed fake token).
+// Fake ZenTao REST service (LAN only, account/password login -> fixed token).
 // ---------------------------------------------------------------------------
 const fakeToken = `ui-fake-token-${randomBytes(8).toString("hex")}`;
-const wrongToken = `ui-wrong-token-${randomBytes(8).toString("hex")}`;
-addSensitive(fakeToken, wrongToken);
+const fakeAccount = "ui-zentao-account";
+const fakePassword = `ui-fake-password-${randomBytes(8).toString("hex")}`;
+const wrongPassword = `ui-wrong-password-${randomBytes(8).toString("hex")}`;
+addSensitive(fakeToken, fakePassword, wrongPassword);
 const zentaoCalls = [];
-const fakeServer = createServer((request, response) => {
+const zentaoAuthAttempts = [];
+const fakeServer = createServer(async (request, response) => {
   const url = new URL(request.url, "http://x");
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  const text = Buffer.concat(chunks).toString("utf8");
+  let auth = {};
+  try { auth = text ? JSON.parse(text) : {}; } catch { auth = {}; }
   zentaoCalls.push({ method: request.method, path: url.pathname, token: request.headers.token });
   const send = (status, body) => {
     response.writeHead(status, { "content-type": "application/json" });
     response.end(JSON.stringify(body));
   };
+  if (url.pathname === "/api.php/v1/tokens" && request.method === "POST") {
+    const ok = auth.account === fakeAccount && auth.password === fakePassword;
+    zentaoAuthAttempts.push({ account: auth.account, ok });
+    if (!ok) return send(400, { error: "login failed" });
+    return send(201, { token: fakeToken });
+  }
   if (request.headers.token !== fakeToken) return send(401, { status: "error", message: "Not allowed" });
   if (url.pathname === "/api.php/v2/projects") {
     return send(200, { status: "success", projects: [{ id: "101", name: "UI 假项目" }], pager: { pageID: 1, recTotal: 1, recPerPage: 1, pageTotal: 1 } });
@@ -438,27 +452,30 @@ try {
   await backToList();
   await installBundledViaUi("zentao", "禅道");
   await page.waitForSelector('a[href="https://www.zentao.net"]');
-  await waitText("禅道 URL + Token");
-  await waitText("填写禅道站点根地址与可访问 REST 的 Token");
+  await waitText("禅道 URL + 账号密码");
+  await waitText("填写禅道站点根地址与只读账号密码");
   const baseLabel = await page.textContent('label[for="cred-baseUrl"]');
   if (!baseLabel.includes("禅道 URL") || !baseLabel.includes("*")) throw new Error("必填字段标签缺少名称或必填标记。");
-  const tokenLabel = await page.textContent('label[for="cred-token"]');
-  if (!tokenLabel.includes("手动 Token") || !tokenLabel.includes("*")) throw new Error("Token 字段标签缺少名称或必填标记。");
-  if ((await page.getAttribute("#cred-token", "type")) !== "password") throw new Error("Token 字段应为 secret/password。");
+  const accountLabel = await page.textContent('label[for="cred-account"]');
+  if (!accountLabel.includes("禅道账号") || !accountLabel.includes("*")) throw new Error("账号字段标签缺少名称或必填标记。");
+  const passwordLabel = await page.textContent('label[for="cred-password"]');
+  if (!passwordLabel.includes("禅道密码") || !passwordLabel.includes("*")) throw new Error("密码字段标签缺少名称或必填标记。");
+  if ((await page.getAttribute("#cred-password", "type")) !== "password") throw new Error("密码字段应为 secret/password。");
   await waitText("站点根地址；安装在子目录时带子目录");
   await waitText("保存前会测试，失败不会覆盖旧连接");
   await page.waitForSelector(".detail-head .badge.not_configured");
   await waitText("待配置");
   await checkLinks("禅道详情");
   await page.fill("#cred-baseUrl", fakeBaseUrl);
-  await page.fill("#cred-token", fakeToken);
+  await page.fill("#cred-account", fakeAccount);
+  await page.fill("#cred-password", fakePassword);
   await page.click("#save-connection");
   await page.waitForSelector(".detail-head .badge.connected");
   await waitText("已校验");
   await waitText("当前已保存一份本机连接");
   await waitText("Provider 包");
   await waitText("OpenConnector 兼容 REST Provider 包；禅道 21.7.9 只读接口");
-  await assertNoText([fakeToken, wrongToken], "禅道已连接详情");
+  await assertNoText([fakeToken, fakePassword, wrongPassword], "禅道已连接详情");
   await captureScreenshot("03-connector-detail-zentao.png", { fullPage: true });
   pass("禅道字段引导、凭据校验成功与已校验标记、包版本与来源可见");
 
@@ -468,7 +485,8 @@ try {
     return route.continue();
   });
   await page.fill("#cred-baseUrl", fakeBaseUrl);
-  await page.fill("#cred-token", wrongToken);
+  await page.fill("#cred-account", fakeAccount);
+  await page.fill("#cred-password", wrongPassword);
   await page.click("#save-connection");
   await page.waitForFunction(() => {
     const button = document.querySelector("#save-connection");
@@ -477,13 +495,13 @@ try {
   await page.waitForSelector("#connection-error:not([hidden])");
   await page.unroute("**/api/connectors/zentao/connection");
   const connectionError = await page.textContent("#connection-error");
-  if (!/禅道|认证失败|检查|Token/.test(connectionError)) throw new Error(`校验失败提示不明确：${connectionError}`);
-  if (connectionError.includes(wrongToken) || connectionError.includes(fakeToken) || connectionError.includes("ui-upstream")) throw new Error("校验失败提示泄露了凭据或上游正文。");
+  if (!/禅道|认证失败|检查|账号|密码/.test(connectionError)) throw new Error(`校验失败提示不明确：${connectionError}`);
+  if (connectionError.includes(wrongPassword) || connectionError.includes(fakePassword) || connectionError.includes(fakeToken) || connectionError.includes("ui-upstream")) throw new Error("校验失败提示泄露了凭据或上游正文。");
   await page.waitForSelector(".detail-head .badge.connected");
   await waitText("已校验");
   await page.waitForSelector("#delete-connection");
-  await assertNoText([fakeToken, wrongToken], "禅道校验失败后");
-  if (zentaoCalls.filter((call) => call.token === wrongToken).length < 1) throw new Error("假禅道未收到失败校验请求。");
+  await assertNoText([fakeToken, fakePassword, wrongPassword], "禅道校验失败后");
+  if (!zentaoAuthAttempts.some((attempt) => attempt.account === fakeAccount && !attempt.ok)) throw new Error("假禅道未收到账号密码校验请求。");
   pass("凭据校验失败提示脱敏且保留旧连接");
 
   // 真实动作调试（成功），结果不展示审计 ID。
@@ -563,7 +581,8 @@ try {
   await page.waitForSelector(".detail-head .badge.not_configured");
   await page.waitForSelector("#save-connection");
   await page.fill("#cred-baseUrl", fakeBaseUrl);
-  await page.fill("#cred-token", fakeToken);
+  await page.fill("#cred-account", fakeAccount);
+  await page.fill("#cred-password", fakePassword);
   await page.click("#save-connection");
   await page.waitForSelector(".detail-head .badge.connected");
   await waitText("已校验");
@@ -1237,7 +1256,7 @@ try {
   if (agentTokenRequests.filter((method) => method === "GET").length !== 1) throw new Error("设置页轮换重渲染不应再次请求完整 Token。");
   await checkLinks("设置页");
   await page.waitForSelector(".log-shell");
-  await assertNoText([token, settingsTokenBefore, oldAgentToken, fakeToken, wrongToken, headerSecret, "ui-header-secret", "ui-oauth-secret", "ui-test-secret", "probe-secret", "ui-scan-secret", "ui-upstream"], "设置页与最小日志");
+  await assertNoText([token, settingsTokenBefore, oldAgentToken, fakeToken, fakePassword, wrongPassword, headerSecret, "ui-header-secret", "ui-oauth-secret", "ui-test-secret", "probe-secret", "ui-scan-secret", "ui-upstream"], "设置页与最小日志");
   // 备份/恢复：备份后删除测试包，恢复后包与连接状态回来（仅使用 data/acceptance-ui 隔离数据）。
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#backup")]);
   const backupPath = "data/acceptance-ui-backup.zip";
@@ -1485,7 +1504,7 @@ try {
   await waitText("还没有连接器");
   const resetLogs = await authedJson("/api/logs?limit=300");
   const resetLogJson = JSON.stringify(resetLogs.data);
-  for (const needle of [tokenBeforeReset, tokenAfterReset, fakeToken, wrongToken, headerSecret, "package_installed", "connection_saved", "runtime_token_rotated", "backup_restored"]) {
+  for (const needle of [tokenBeforeReset, tokenAfterReset, fakeToken, fakePassword, wrongPassword, headerSecret, "package_installed", "connection_saved", "runtime_token_rotated", "backup_restored"]) {
     if (resetLogJson.includes(needle)) throw new Error("重置后日志不应保留旧 Token、凭据或旧事件。");
   }
   await page.click('.nav-item[data-page="settings"]');

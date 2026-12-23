@@ -34,6 +34,16 @@
 10. **验证与复核**：真实 MCP 客户端、原生基线对照、人工分发回归、无头 UI 检查；实现与最终验证分开复核（可用 code-review 技能）。
 11. **vendored runtime 维护**：`vendor/open-connector/` 来源固定为 `@oomol-lab/open-connector@1.12.1`；KEEP Provider 文件与上游逐字节一致（`UPSTREAM.md` SHA-256 清单）；运行时模块修改、清理与依赖变更登记在 `UPSTREAM.md` 修改记录，并保持 `npm test` 与裁剪幂等通过。
 
+## MCP 实现标准
+
+任何自研或适配的 MCP 实现必须遵循 MCP 规范，不能只以某个客户端能跑通为准：
+
+- `tools/call` 只使用规范结果字段（`content`、`structuredContent`、`isError`、`_meta`）；`content` 是 content block 数组。
+- `structuredContent` 如提供必须是 JSON 对象（record），不得是数组或原始值；数组结果放入对象字段（如 `data`），`content` 文本与之一致。
+- 严格遵守 initialize/协议版本、工具 schema、错误码与传输语义；不添加非标准顶层字段、客户端专用绕过或针对单一客户端的特殊分支。
+- 严格客户端（如 WorkBuddy Private Executor）按规范拒绝数组型 `structuredContent` 并报 `-32603`；这视为实现缺陷，不能归为客户端兼容问题。
+- 自动化测试必须覆盖工具结果的 `structuredContent` 类型；工具面变更同步 `docs/technical-design.md`、`docs/core-chain-checklist.md` 与 `test/mcp-client.test.js`/`test/agent.test.js`。
+
 ## 改动流程
 
 1. 判断改动属于：核心链路、运行时/依赖、Provider 包与人工分发、接入体验、控制台、文档。

@@ -21,7 +21,7 @@
 | 测试 | `test/onboarding.test.js`（新增 6 项）、`test/oauth-callback.test.js`（OAuth 回调集成）、`test/mcp-client.test.js`、`test/agent.test.js`、`test/mcp.test.js`、`test/wecom-scan.test.js`、`test/zentao.test.js`、`test/package.test.js`、`test/provider-list.test.js`、`test/lifecycle.test.js`、`test/runtime-composition.test.js` |
 | UI 检查 | [scripts/ui-check.mjs](../scripts/ui-check.mjs)：**19 组**无头检查（T05 17 组 + T07 导航/hash/错误重试组与重置组，并在原组内补充断言）；T09 在原组内补充含 `&` 链接、OAuth 预填/合并、自定义 MCP `get-item`/`sum.v1` 调试、设置页 Token 按需复制断言；Chrome/Playwright 缺失时明确跳过；失败请求的浏览器资源日志单独计数，页面脚本错误与控制台 JS 错误必须为 0；T09 复跑通过 |
 | 脱敏截图存档 | [docs/acceptance/ui/](acceptance/ui/README.md)：8 张 PNG + 说明；由 `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` 显式生成，普通 `verify` 不覆盖；最终由主工作区集成环境复拍并逐张检查（91–221KB） |
-| 真实环境 | 真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9 见第 4 节；本次自动化未执行 |
+| 真实环境 | 真实 GitHub OAuth、真实企业微信（扫码、MCP URL）见第 4 节；真实禅道 21.7.9 选定只读接口已验证，剩余边界见第 4 节与 [验收记录](acceptance-record.md) §13 |
 
 门禁结果（T05 收尾时执行，详见 [ticket Resolution](../.scratch/minimal-runtime/issues/05-onboarding-usability.md)）：
 
@@ -68,7 +68,7 @@
 | --- | --- |
 | 目标行为 | setup 展示全部鉴权方式与字段：标签、必填/可选、占位、说明、secret 提示、inputType；`help`/`clientSetup`/`registration` 帮助文案与链接；OAuth 回调地址、`missingFields` 缺失配置提示；`auth.description` 与字段说明中的 URL 自动链接化（新窗口）；`connector.json` 的 `help.description`/`help.docsUrl` 作为补充引导；OAuth 表单同样展示 Provider 描述/帮助/字段说明/注册步骤/授权选项。 |
 | 实现位置 | `src/connector-service.js`：`detail()` 使用 `/v1/providers/:service/setup?locale=zh-CN`，合并 raw `auth.description`，并对 OAuth Provider 合并 runtime `GET /api/oauth/configs` 的安全摘要（`clientId`、非 secret `extra`、`requestedScopes`、`redirectUri`、`customClientAvailable`、`missingFields`）；`public/app.js`：`renderDetail()`（Provider 描述/帮助/官网）、`credentialFormHtml()`、`oauthFormHtml()`（预填 `clientId` 与非 secret extra，secret 不回显）、`bindOAuthForm()`（合并已有 extra、只提交非空 secret）、`linkify()`/`safeHttpUrl()`/`externalLink()`（先匹配原文 URL 再分别转义文本与 href，含 `&` 链接不双重转义）。 |
-| 验证证据 | 测试：`test/onboarding.test.js` 首项逐字段断言 github 3 种鉴权（oauth2 clientFields/scopes/requiredScopes/authorizationOptions、api_key 标签/必填/secret/placeholder/description、custom_credential 字段与 textarea/secret）、wecom_bot 字段中文标签与官方链接、wecom_mcp 单 URL、zentao URL+Token、`oauthClient` 缺失字段/回调、OAuth 配置回显（`clientId`、workspace、`missingFields`、`customClientAvailable`）与 secret 不回显；`test/runtime-composition.test.js`「Provider 目录与 setup…」；`test/mcp-client.test.js`（guide schema）。UI 检查：禅道字段标签/必填/secret/说明；GitHub 三种鉴权切换与字段；OAuth Probe fixture 的 Provider 描述/帮助/`auth.description`/`clientSetup` 步骤/注册页链接/客户端字段说明链接（`clientConfigFields.workspace`，含 `&` 查询参数）/回调/缺失配置/授权选项；含 `&` 的字段说明与帮助链接 `href` 精确、无 `&amp;amp;`、可点；企业微信字段说明链接。T07/T09 截图：[03-connector-detail-zentao.png](acceptance/ui/03-connector-detail-zentao.png)、[04-github-oauth-onboarding.png](acceptance/ui/04-github-oauth-onboarding.png)。 |
+| 验证证据 | 测试：`test/onboarding.test.js` 首项逐字段断言 github 3 种鉴权（oauth2 clientFields/scopes/requiredScopes/authorizationOptions、api_key 标签/必填/secret/placeholder/description、custom_credential 字段与 textarea/secret）、wecom_bot 字段中文标签与官方链接、wecom_mcp 单 URL、zentao URL+账号/密码、`oauthClient` 缺失字段/回调、OAuth 配置回显（`clientId`、workspace、`missingFields`、`customClientAvailable`）与 secret 不回显；`test/runtime-composition.test.js`「Provider 目录与 setup…」；`test/mcp-client.test.js`（guide schema）。UI 检查：禅道字段标签/必填/secret/说明；GitHub 三种鉴权切换与字段；OAuth Probe fixture 的 Provider 描述/帮助/`auth.description`/`clientSetup` 步骤/注册页链接/客户端字段说明链接（`clientConfigFields.workspace`，含 `&` 查询参数）/回调/缺失配置/授权选项；含 `&` 的字段说明与帮助链接 `href` 精确、无 `&amp;amp;`、可点；企业微信字段说明链接。T07/T09 截图：[03-connector-detail-zentao.png](acceptance/ui/03-connector-detail-zentao.png)、[04-github-oauth-onboarding.png](acceptance/ui/04-github-oauth-onboarding.png)。 |
 | 状态 | **通过**（自动化）。OAuth 表单的 `clientSetup` 在目标 Provider 中未提供，使用测试 fixture `test/fixtures/oauth_probe` 验证模板渲染；真实 Provider 的注册步骤以 Provider 元数据为准。 |
 
 ### 环节 3：完成接入
@@ -188,7 +188,7 @@
 | 真实 GitHub OAuth | 在 GitHub 创建 OAuth App，登记 `${publicOrigin}/oauth/callback`；控制台保存 clientId/clientSecret（可勾选授权选项）→ 开始 OAuth → 在 GitHub 完成授权 → 回到控制台刷新状态 → 执行 `github.get_current_user` | 授权页可打开、回调完成、连接状态显示“OAuth 已授权”，动作执行成功；clientSecret 不回显 | 未验证（需外网与真实 GitHub OAuth App） |
 | 真实企业微信机器人扫码 | 在 `wecom_bot` 详情点击“生成二维码”，用企业微信扫码并创建/绑定 API 模式智能机器人；再验证过期/失败时手动填写 Bot ID+Secret | 二维码为本地生成、5 分钟内有效；扫码成功后自动保存连接；浏览器/日志不出现 Secret；过期/失败可切手动填写 | 未验证（需真实企业微信与企业） |
 | 真实企业微信 MCP URL | 在 `wecom_mcp` 详情粘贴真实 `qyapi.weixin.qq.com` 私密 MCP URL 并保存；调试 `list_tools` / `call_tool` | 校验器通过、工具发现与调用成功；URL 不回显；与 `wecom_bot` 扫码不混用 | 未验证（需真实企业微信权限与 MCP URL） |
-| 真实禅道 21.7.9 | 在 `zentao` 详情填写真实 URL 与手动 Token，保存并逐个调试 10 个只读动作；验证错误 Token/过期 Token 的提示与旧连接保留 | 校验通过、只读动作返回真实数据、错误脱敏且不覆盖旧连接 | 未验证（仅假 REST 验证 `projects_list`/`project_get` 与校验器） |
+| 真实禅道 21.7.9 | 在 `zentao` 详情填写真实 URL、账号与密码，保存并逐个调试 10 个只读动作；验证错误账号密码/401 自动重登与旧连接保留 | 校验通过、只读动作返回真实数据、密码/Token 不泄露、校验失败不覆盖旧连接 | 已验证（选定只读接口与 v1 `/tokens` 登录；Token TTL、字段完整类型/分页边界、独立只读账号 ACL 等待补充；证据见 [验收记录](acceptance-record.md) §13） |
 | 真实远端 MCP（Streamable HTTP/SSE/Headers/OAuth 自动发现） | 添加真实外部 MCP 服务，验证 headers 连接、SSE 传输与 OAuth 自动发现/授权 | 工具同步、调用与错误提示符合预期 | 未验证（自动化仅 LAN 假服务 + 手动 OAuth 端点） |
 
 ## 5. T07 控制台收尾与最终 UI 证据
@@ -243,7 +243,7 @@
 | --- | --- | --- |
 | [01-connectors-list.png](acceptance/ui/01-connectors-list.png) | 连接器列表（4 个内置 Provider、状态/筛选、添加 MCP/安装包） | 无凭据；截图前清理 OAuth fixture |
 | [02-packages-modal.png](acceptance/ui/02-packages-modal.png) | 安装 Provider 包弹窗（内置可选包/版本/状态、目录/zip） | 无凭据 |
-| [03-connector-detail-zentao.png](acceptance/ui/03-connector-detail-zentao.png) | 禅道详情（已连接/已校验、字段引导、包版本/来源、鉴权） | 假禅道 LAN 地址替换为 `http://zentao.example.test`；Token 为空/密码字段 |
+| [03-connector-detail-zentao.png](acceptance/ui/03-connector-detail-zentao.png) | 禅道详情（已连接/已校验、字段引导、包版本/来源、鉴权） | 假禅道 LAN 地址替换为 `http://zentao.example.test`；账号为假值、密码字段为空 |
 | [04-github-oauth-onboarding.png](acceptance/ui/04-github-oauth-onboarding.png) | GitHub OAuth 引导（缺失配置、回调、字段、scopes、授权选项） | 填写/保存配置前截图，无 clientId/clientSecret |
 | [05-action-debug.png](acceptance/ui/05-action-debug.png) | 动作调试弹窗（输入示例、schema 入口） | 执行前截图，不含响应正文 |
 | [06-action-guide.png](acceptance/ui/06-action-guide.png) | 动作指南（`agent.md`，与 MCP 同源） | 不含响应正文/凭据 |
@@ -266,7 +266,7 @@
 - **验收记录**：新增 [acceptance-record.md](acceptance-record.md)，汇总环境（Linux x86_64、Node v24.22.1、集成分支/提交）、全部命令与真实结果、原生基线 5→4 工具/23 路径/无审计/guide schema 对照、7 环节/Provider 包/控制台/安全范围核对、体积与依赖、证据链接、人工验证项（未验证及步骤/通过标准）与独立复核状态（lead 已执行 code-review，结果见 T09）。
 - **基线脚本**：`scripts/baseline.mjs` 在 `tmp/baseline/native/package/` 内按上游 `package.json` 安装/复用隔离依赖（首次需网络，可写 cache 默认 `tmp/npm-cache`，失败清晰报错）；Node 24 下复跑 exit 0、fixture 未变（SHA-256 `ac20e99e…`），说明已写入 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
 - **vendor 清理**：T03 清理清单已执行——删除 96 个未引用目标外模块（192 个 `.js`/`.d.ts`）与 15 个 PostgreSQL 迁移，移除 `action-contracts.generated`（552KB）与 PostgreSQL 后端/`pg`；保留 KEEP Provider、`triggers/common` 依赖、SQLite 迁移/store 类与 17 个类型声明模块（T09 再清理后为 13 个，见下）；KEEP Provider 校验和不变，结论见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)。
-- **未验证项**：真实 GitHub OAuth、真实企业微信扫码/MCP URL、真实禅道 21.7.9、真实外部 MCP 仍为人工验证项（第 4 节，未验证）；自动化使用假服务，不冒充真实环境。
+- **未验证项**：真实 GitHub OAuth、真实企业微信扫码/MCP URL、真实外部 MCP 仍为人工验证项（第 4 节）；真实禅道 21.7.9 选定只读接口已验证（[验收记录](acceptance-record.md) §13）；自动化使用假服务，不冒充真实环境。
 - **独立复核**：由 lead 在集成分支执行 `code-review`（Standards/Spec 两轴，固定点 `main`=`2adb56e`，审查 HEAD `e9e99a7`）；发现的问题由 T09 fresh implementer 修复，结果见 [验收记录](acceptance-record.md) §8 与 [T09 ticket](../.scratch/minimal-runtime/issues/09-code-review-fixes.md)。
 - **T07 已完成**：三页最终收口、入口白名单、hash/刷新/重置回归、Agent 页核对、设置页 Token 补齐与脱敏截图存档（`docs/acceptance/ui/`，8 张 + README）；本清单第 5 节记录证据。
 
@@ -275,7 +275,7 @@
 - **复核发现与修复**：按 [T09 ticket](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) 修复 1–15 项——Action ID 边缘语法对齐（`get-item`/`sum.v1` 等）、OAuth 配置安全回显与表单合并、自定义 MCP 同步非法 `connectionId` 错误映射（404；T10 已改为忽略选择器）、`linkify` 不双重转义、设置页 Token 最小披露、使用说明与基线脚本可移植性、`auth.js`/`cache-policy`/`connect-server` 清理、SQLite 无调用方 store 与类型模块清理、vendor README 收敛、OAuth 控制面方法白名单、连接 ID 拒绝断言与文档（T10 已改为忽略选择器）、自定义 MCP 更新范围澄清、共享常量与低风险去重；逐项原因、提交号与保留判断项见 [验收记录](acceptance-record.md) §8 与 ticket Resolution。
 - **vendor 清理与数字**：删除 5 个无调用方 store/类型模块（10 个 `.js`/`.d.ts`）并替换目标 README；vendor 1,769,505 bytes / 351 文件（158 `.js` + 158 `.d.ts` + 29 资产 + 6 JSON）、`du -sh` 约 2.8M；保留且不加载的兼容/类型模块 13 个；KEEP Provider 校验和不变。
 - **复跑结果**：`npm test` 58/58、`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 58/58、check-docs 27、acceptance、UI 19 组、verify、baseline（fixture 未变）、measure（vendor 1,769,505 bytes / 351 文件、启动 17ms / RSS 78.3→84.4→91.0MB）、prune 幂等均通过；截图 8 张重新生成并逐张检查。
-- **未验证项**：真实 GitHub OAuth、真实企业微信扫码/MCP URL、真实禅道 21.7.9、真实外部 MCP 仍为人工验证项（第 4 节，未验证）。
+- **未验证项**：真实 GitHub OAuth、真实企业微信扫码/MCP URL、真实外部 MCP 仍为人工验证项（第 4 节）；真实禅道 21.7.9 选定只读接口已验证（[验收记录](acceptance-record.md) §13）。
 
 ### T10 单连接化收尾
 
@@ -305,10 +305,11 @@
 | 连接器接入实施标准（自动化可覆盖部分） | 全部通过 |
 | 目标 Provider：GitHub / Hacker News / 企业微信机器人 / 企业微信 MCP / 禅道（假服务） | 通过 |
 | 自定义远端 MCP（LAN 假服务；no-auth / headers / 手动 OAuth） | 通过 |
-| 真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9、真实外部 MCP | 人工验证项（未验证，第 4 节） |
+| 真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实外部 MCP | 人工验证项（未验证，第 4 节） |
+| 真实禅道 21.7.9 选定只读接口与账号密码登录 | 已验证（剩余边界见第 4 节与 [验收记录](acceptance-record.md) §13） |
 | Windows 10/11 x64 部署验收（安装/卸载入口、托盘、默认端口 4331、开机自启、退出与卸载） | 已完成（2026-12-22，用户确认） |
 | Linux 企业微信机器人消息通知与文档接口 | 已通过（2026-12-22，用户确认） |
-| 真实禅道连接器包 | 未完成 |
+| 真实禅道连接器包 | 已完成（选定只读接口与账号密码自动登录；剩余边界见上） |
 | 无头 UI 检查（19 组） | 通过（T08 复跑：19 组通过，无未提交截图差异） |
 | T07 控制台收尾（导航/hash、设置 Token、Agent 页、备份恢复、重置） | 通过（自动化） |
 | T07 脱敏截图存档（8 张 + README） | 已入库，人工查看通过 |

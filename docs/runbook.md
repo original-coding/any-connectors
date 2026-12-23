@@ -160,13 +160,13 @@ UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs 
 
 `./scripts/run.sh node scripts/baseline.mjs` 从完整 1.12.1 tarball 解出原生包到 `tmp/baseline/native/package`，首次或依赖缺失时在解出目录内执行 `npm install --omit=dev --ignore-scripts --no-audit --no-fund`（使用可写 `npm_config_cache`，默认仓库 `tmp/npm-cache`；需网络）；之后复用已装依赖。输出 `test/fixtures/native-baseline-1.12.1.json` 与 `tmp/baseline/samples.json`，自检失败或依赖安装失败以非 0 退出。复现与基线事实见 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
 
-测试/验收不打印 Token；不要把真实凭据放入测试数据。真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9、真实外部 MCP 属于人工验证项，自动化使用假服务。验收记录、逐项清单与人工验证步骤见 [acceptance-record.md](acceptance-record.md) 与 [core-chain-checklist.md](core-chain-checklist.md)。
+测试/验收不打印 Token/密码；不要把真实凭据放入测试数据。真实 GitHub OAuth、真实企业微信（扫码、MCP URL）与真实外部 MCP 属于人工验证项；真实禅道 21.7.9 选定只读接口已验证，剩余边界见验收记录。自动化使用假服务。验收记录、逐项清单与人工验证步骤见 [acceptance-record.md](acceptance-record.md) 与 [core-chain-checklist.md](core-chain-checklist.md)。
 
 ## 7. 排障
 
 - 启动失败：确认 Node 版本、端口是否被占用、数据目录是否可写；查看 `<dataDir>/logs/app.log`（脱敏）。
 - 401：运行 `./scripts/run.sh npm run token` 重新获取 Token；Token 轮换后旧值立即失效。
-- 连接保存失败：检查 Provider 的 URL/Token/权限；错误只显示脱敏状态；禅道可先确认 `projects_list` 所需 REST 权限。
+- 连接保存失败：检查 Provider 的 URL/账号/密码/权限；错误只显示脱敏状态；禅道可先确认账号密码能通过 `/api.php/v1/tokens` 登录且具备 `projects_list` 所需 REST 权限。
 - 禅道/内网 MCP 连接失败：确认服务监听在内网地址/主机名而非回环（默认可访问内网；若显式设置了 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 请移除），且 DNS 解析为局域网地址；OpenConnector 始终阻止 `127.0.0.1` 与解析到回环的域名。企业微信内置 `wecom_mcp` 校验器不接受私有/回环地址，内网测试使用自定义 MCP 服务。
 - 内置 Provider 不可安装：默认构建只保留 GitHub、Hacker News、企业微信机器人、企业微信 MCP 四个内置可选 Provider；自定义 Provider 通过目录/zip 人工导入。
 - 数据：重置时停止服务并删除数据目录；备份/恢复按第 3 节复制/还原数据目录。

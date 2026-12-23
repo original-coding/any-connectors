@@ -27,7 +27,7 @@
     "mcpClient": "@modelcontextprotocol/client@2.5.0",
     "notes": [
       "基线脚本注册本地假自定义 Provider baseline_echo（no-auth echo，带对象输入/输出 schema），仅用于捕获成功/无效输入语义；它不属于目标 Provider 集。",
-      "zentao 来自仓库 packages/zentao，通过 customProviders 注册；假 REST 服务使用非回环 LAN 地址与假 Token，不使用真实凭据或外网。",
+      "zentao 来自仓库 packages/zentao，通过 customProviders 注册；假 REST 服务使用非回环 LAN 地址、假账号密码与自动登录 Token，不使用真实凭据或外网。",
       "自定义远端 MCP 与禅道假 REST 绑定 LAN 地址并启用 allowPrivateNetwork；回环/链路本地地址被 OpenConnector 网络策略始终阻止。"
     ]
   },
@@ -1251,7 +1251,7 @@
         "body": {
           "error": {
             "code": "credential_verification_failed",
-            "message": "禅道认证失败，请检查 URL 与 Token。"
+            "message": "禅道认证失败，请检查 URL、账号或密码。"
           }
         }
       },

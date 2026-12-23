@@ -4,7 +4,7 @@
 
 > 目标版本：**禅道开源版 21.7.9**（发布 2026-03-03，源码 tag `zentaopms_21.7.9_20260303`）。
 > 用途：**本项目 ZenTao REST Provider 包的实现依据**（21.7.9 只读、原始数据接口子集）；由网关的 Provider 直接调用禅道 REST，Agent 不直接访问禅道。不做数据处理/指标/成本金额/EVM。
-> 核对状态：本文路径、字段、参数基于 **21.7.9 源码 + 官方文档**核对；**尚无真实 21.7.9 实例运行结果**，涉及实际响应/权限/类型的项标记为 `[待验证]`（即“待真实环境验证”），验证后按实际结果回改本文。
+> 核对状态：本文路径、字段、参数基于 **21.7.9 源码 + 官方文档**核对；**2026-12-22 已在本项目可访问的真实禅道开源版 21.7.9 实例完成选定只读接口连通验证**，涉及字段类型、分页边界等未覆盖项仍标记为 `[待验证]`，详见 §8。
 > 不使用 `zentao-cli` 或现成禅道 MCP（原因见 §1）；本项目不实现 `zentao-mcp` 服务、外部 MCP 服务或本地进程。
 
 ## 1. 范围、版本与实现选择
@@ -13,13 +13,17 @@
 
 - 官方 `zentao-cli` 0.5.x 最低要求开源版 **22.0**；对 21.7.9 会因版本检查失败返回 `E2010`，数据操作不可用。
 - 官方新版禅道 MCP 随 `zentao-cli` 提供，同样受 22.0/22.5+ 门槛限制。
-- 不升级禅道、不使用现成 CLI/MCP，因此本项目 ZenTao REST Provider 直接调用 21.7.9 的 REST：**v2 为主 + v1 补成员/逐人 team/工时日志**。
+- 不升级禅道、不使用现成 CLI/MCP，因此本项目 ZenTao REST Provider 直接调用 21.7.9 的 REST：**读接口 v2 为主 + v1 补成员/逐人 team/工时日志；认证用 v1 `/tokens` 换 session Token**。
 
 ### 1.2 选定接口
 
+**认证**
+
+- `POST /api.php/v1/tokens` — 账号密码换 Token（Provider 登录入口；真实 21.7.9 实例实测）
+- `POST /api.php/v2/users/login` — 也可换 Token；本项目真实实例上会触发改密 302，不作为 Provider 登录入口（见 §2.2、§8）
+
 **v2（主路径）**
 
-- `POST /api.php/v2/users/login` — 登录换 Token
 - `GET /api.php/v2/projects` — 项目列表
 - `GET /api.php/v2/projects/{id}` — 项目详情
 - `GET /api.php/v2/projects/{id}/executions` — 项目下执行列表
@@ -51,39 +55,39 @@
   - `https://zentao.example.com` → API：`https://zentao.example.com/api.php/v2/...`
   - `https://zentao.example.com/zentao` → API：`https://zentao.example.com/zentao/api.php/v2/...`
 - 直接 REST **不需要** `GET /?mode=getconfig`（该参数只供 CLI/SDK 探测版本）。
-- 只读接入不需要 cookie/CSRF；认证用 `Token` 请求头。客户端需要跟随 HTTP 重定向（部分端点内部重定向，见各接口说明）。
+- 只读接入不需要 cookie/CSRF；认证用 `Token` 请求头。**Provider 不跟随 HTTP 重定向**：真实实例上使用 v1 `/tokens` 的 Token 时选定接口均返回 200；如出现 3xx，按账号状态（如强制修改密码）或 URL 错误处理，避免把改密页面 HTML 当成 JSON。
+- 不使用页面 Cookie、个人 UID、CSV 编码或手工粘贴 Token；这些不是 REST 只读接入条件。
 
 ### 2.2 认证：登录换 Token
 
-`POST {ZENTAO_URL}/api.php/v2/users/login`，`Content-Type: application/json`：
+主路径：`POST {ZENTAO_URL}/api.php/v1/tokens`，`Content-Type: application/json`：
 
 ```json
 { "account": "<ZENTAO_ACCOUNT>", "password": "<ZENTAO_PASSWORD>" }
 ```
 
-成功（HTTP 200，合成示例）：
+成功（HTTP 201，合成示例）：
 
 ```json
-{
-  "status": "success",
-  "token": "<ZENTAO_TOKEN>",
-  "user": { "id": "1", "account": "readonly_bot", "realname": "示例只读账号" }
-}
+{ "token": "<ZENTAO_TOKEN>" }
 ```
 
-失败（HTTP 可能仍为 200）：
+失败（HTTP 400；`error` 文本可能因语言/权限不同，不要记录或回显）：
 
 ```json
-{ "status": "failed", "reason": "登录失败，请检查账号或密码" }
+{ "error": "<登录失败原因>" }
 ```
 
 要点：
 
+- 21.7.9 没有后台生成的长期 API Token；v1/v2 的 token 都是登录后的 **PHP session id**（源码 `return ['token' => session_id()]`，v2 登录同样返回 `session_id()`）。因此 token 每次登录变化、没有 refresh token、不能长期复用。
 - 请求头：`Token: <token>`（HTTP 头名大小写不敏感；源码读取 `HTTP_TOKEN`）。**v1 与 v2 共用同一个 Token**。
-- Token 是 **PHP 会话**，会过期；**没有 refresh token**，过期后重新调用登录接口换取。具体 TTL 以目标站点为准 `[待验证]`。
-- 登录失败用 `status: "failed"` + `reason`；不是 `"fail"`。
+- Token 会过期；具体 TTL 由站点 PHP session 配置决定，官方社区默认约 1440s。Provider 缓存 Token，遇到 401 自动重登，不依赖固定 TTL。
+- 真实本实例上，`POST /api.php/v2/users/login` 也能换 Token，但该账号后续 v2 请求会 302 到改密页（站点开启了密码强度检查，v2 登录 JSON 路径固定传 `passwordStrength=1`）；v1 `/tokens` 不触发。故 Provider 用 v1 `/tokens` 登录。若改用 v2 登录，必须显式处理 302，不能跟随到 HTML。
+- 登录失败返回 HTTP 400 + `error`；不要用 v2 登录的 `status:"failed"`/`reason` 形式判断 v1 登录失败。
 - 密码只在登录时使用；不要写入 `.env`、文档、日志或仓库。只读约束靠只读账号权限 + 只调只读接口，直接 REST 没有独立的只读 Token/Scope。
-- `ZENTAO_ACCOUNT` 只用于换取/刷新 Token，不用于业务请求。
+- `ZENTAO_ACCOUNT`/`ZENTAO_PASSWORD` 只用于换取/刷新 Token，不用于业务请求。
+- 实测补充：v2 接口也接受 HTTP Basic，v1 不接受，且官方文档未描述；Provider 不采用。后台“二次开发/应用/接入禅道”是签名/SSO 机制，不是长期 API Token。
 
 ### 2.3 响应包络与错误
 
@@ -91,11 +95,11 @@
 | --- | --- | --- |
 | 成功 | `{ "status": "success", ... }`，业务字段在顶层（如 `projects`、`project`、`executions`、`tasks`、`users`） | 无外层 status；直接返回数据对象；列表返回 `{ page, total, limit, <items> }` |
 | 业务/请求失败 | `{ "status": "fail", "message": "..." }`（HTTP 4xx/5xx 或 200，按实际） | `{ "error": "..." }`，HTTP 4xx |
-| 无权限/Token 无效 | HTTP 403 `{ "status": "error", "message": "Not allowed" }` | HTTP 401 `{ "error": "Unauthorized" }` |
-| 登录失败 | HTTP 可能 200，`{ "status": "failed", "reason": "..." }` | 登录用 v2；v1 另有 `/api.php/v1/tokens`（不在本轮依赖） |
+| Token 无效/无权限 | HTTP 401（实测 `{ "status": "fail", "message": "Not allowed" }`）；权限不足可能 403 | HTTP 401 `{ "error": "Unauthorized" }` |
+| 登录失败 | v2 登录：HTTP 可能 200，`{ "status": "failed", "reason": "..." }` | v1 `/tokens`：HTTP 400，`{ "error": "..." }` |
 | 内容类型 | JSON | JSON |
 
-> 以上错误形态来自源码/文档；实际 HTTP 状态码与 message 可能因版本配置略有差异 `[待验证]`。
+> 以上错误形态来自源码/文档；401、201、302 等关键行为已在本项目真实 21.7.9 实例验证，其余状态码/message 可能因版本配置略有差异 `[待验证]`。
 
 ### 2.4 分页
 
@@ -179,20 +183,21 @@
 
 ## 4. 选定接口详解
 
-> 以下示例均为**合成占位数据**（项目 `101`、执行 `201`、任务 `3001/3002`、账号 `readonly_bot/acct_a/acct_b`）；实际字段值/类型以目标 21.7.9 站点响应为准。所有接口标注 `[待验证]` 的真实行为见 §8。
+> 以下示例均为**合成占位数据**（项目 `101`、执行 `201`、任务 `3001/3002`、账号 `readonly_bot/acct_a/acct_b`）；选定接口已在真实 21.7.9 实例验证可读，字段类型/边界等仍以实际响应与 §8 为准。
 
 ### 4.1 登录换取 Token
 
-- 路径：`POST /api.php/v2/users/login`
-- 核对：官方文档 + 21.7.9 源码已核对；真实环境 `[待验证]`
+- 路径：`POST /api.php/v1/tokens`（Provider 主路径）
+- 核对：官方 v1 文档 + 21.7.9 源码已核对；真实环境已验证（HTTP 201，返回 token）
 - 请求：见 §2.2。
-- 响应字段：`status`、`token`、`user`（可能还有更多用户字段）；失败为 `status:"failed"` + `reason`。
-- 说明：Token 用于后续所有请求头 `Token`；v1/v2 共用；过期重登。
+- 响应字段：`token`；失败为 HTTP 400 + `error`。
+- 说明：Token 用于后续所有请求头 `Token`；v1/v2 共用；是 PHP session，过期后重新调用登录接口。
+- 备选：`POST /api.php/v2/users/login` 返回 `status`、`token`、`user`，失败为 `status:"failed"` + `reason`；本项目真实实例上会触发改密 302，因此不作为 Provider 登录入口。
 
 ### 4.2 项目列表（v2）
 
 - 路径：`GET /api.php/v2/projects`
-- 核对：官方文档 + 源码已核对；真实环境 `[待验证]`
+- 核对：官方文档 + 源码已核对；真实环境已验证（2026-12-22，接口可读）
 - 参数：`browseType`（建议 `all`）、`orderBy`（可选，取值以文档/实际为准）、`recPerPage`、`pageID`、`programID`（可选）。
 - 响应：`{ status, projects: [...], pager }`。
 - 常见字段（`projects[]`，以实际响应为准）：`id`、`name`、`code`、`model`（`scrum|waterfall|kanban|agileplus|waterfallplus|ipd`）、`type`、`status`（`wait|doing|suspended|closed`）、`subStatus`、`begin`、`end`、`realBegan`、`realEnd`、`progress`、`estimate`（格式化）、`consumed`、`left`、`teamCount`、`teamMembers`（账号数组，源码行为）、`PM`/`PO`/`QD`/`RD`、`parent`、`budget`（格式化）、`budgetUnit`、`acl`、`storyCount`、`executionCount`、`leftTasks`、`delay` 等。
@@ -230,7 +235,7 @@
 ### 4.3 项目详情（v2）
 
 - 路径：`GET /api.php/v2/projects/{id}`
-- 核对：21.7.9 源码存在该路由并返回 `project`；**公开 v2 API 手册未列出项目详情字段**，真实环境字段/类型 `[待验证]`
+- 核对：21.7.9 源码存在该路由并返回 `project`；**公开 v2 API 手册未列出项目详情字段**；真实环境已验证接口可读，字段/类型仍以实际响应为准
 - 参数：路径参数 `id`；无必填查询参数。
 - 响应：`{ status, project: { ... } }`。
 - 常见字段（合成/源码核对；以实际响应为准）：`id`、`name`、`code`、`status`、`multiple`、`begin`、`end`、`progress`、`estimate`、`consumed`、`left`、`budget`、`budgetUnit`、`teamCount` 等。
@@ -266,9 +271,9 @@
 ### 4.4 项目下执行列表（v2）
 
 - 路径：`GET /api.php/v2/projects/{id}/executions`
-- 核对：官方文档/源码已核对；真实环境 `[待验证]`
+- 核对：官方文档/源码已核对；真实环境已验证（2026-12-22，接口可读）
 - 参数：`status`（建议 `all`；不要用 22.x 的 `browseType`）、`recPerPage`、`pageID`。
-- 重定向：内部重定向到 `/projects/execution?projectID=...`；正常 HTTP 客户端跟随重定向即可。
+- 路由：禅道内部按 `/projects/execution?projectID=...` 处理；真实实例该路径返回 200，Provider 不跟随 HTTP 3xx。
 - 响应：`{ status, executions: [...], pager }`。
 - 常见字段：`id`、`project`、`name`、`type`、`status`、`begin`、`end`、`progress`、`estimate`、`left`、`consumed`、`totalEstimate`、`totalConsumed`、`totalLeft`、`totalHours`、`delay`、`burns`、`projectName`、`projectModel`、`productName`、`teamCount` 等。
 - 注意：`totalHours` 是团队容量，不是已消耗；列表数值类型可能为字符串/数字，以实际为准；`status` 缺失时 API 倾向 `all`，仍建议显式传；没有执行的项目可能返回空列表，经典项目见 §3。
@@ -303,8 +308,8 @@
 
 - 路径（二选一）：
   - `GET /api.php/v2/executions/task?executionID={id}`
-  - `GET /api.php/v2/executions/{id}/tasks`（内部重定向到 `/executions/task`）
-- 核对：官方文档/源码已核对；真实环境 `[待验证]`
+  - `GET /api.php/v2/executions/{id}/tasks`（内部路由到 `/executions/task`）
+- 核对：官方文档/源码已核对；真实环境已验证（2026-12-22，接口可读）
 - 参数：`executionID`（第一种路径）或路径 `id`；`status`（建议 `all`；可选 `all|unclosed|assignedtome|myinvolved|assignedbyme` 等，以实际为准）、`recPerPage`、`pageID`。
 - 响应：`{ status, tasks: [...], pager }`。
 - 常见字段：`id`、`project`、`execution`、`parent`、`name`、`type`、`pri`、`estimate`、`consumed`、`left`、`deadline`、`status`（`wait|doing|done|pause|cancel|closed` 等）、`subStatus`、`assignedTo`、`assignedToRealName`、`assignedDate`、`estStarted`、`realStarted`、`finishedBy`、`finishedDate`、`progress`、`delay`、`story`、`product`、`module`、`desc`、`mode`、`team` 等。
@@ -363,7 +368,7 @@
 ### 4.6 任务详情（v2）
 
 - 路径：`GET /api.php/v2/tasks/{id}`
-- 核对：21.7.9 源码存在；**公开 v2 手册的任务详情字段表为空**，字段/类型 `[待验证]`
+- 核对：21.7.9 源码存在；**公开 v2 手册的任务详情字段表为空**；真实环境已验证接口可读，字段/类型仍以实际响应为准
 - 参数：路径参数 `id`。
 - 响应：`{ status, task: { ... }, actions: [...] }`。
 - 字段：同 §4.5 的任务字段（`id`、`project`、`execution`、`name`、`assignedTo`、`estimate`、`consumed`、`left`、`deadline`、`status`、`progress`、`mode`、`team` 等），加 `actions`（操作历史，可能很大，本方案不需要）。
@@ -399,9 +404,9 @@
 ### 4.7 用户列表（v2）
 
 - 路径：`GET /api.php/v2/users`
-- 核对：官方文档/源码已核对；真实环境 `[待验证]`
+- 核对：官方文档/源码已核对；真实环境已验证（2026-12-22，接口可读）
 - 参数：`browseType`（建议 `all`）、`recPerPage`、`pageID`。
-- 重定向：内部转到公司浏览；客户端跟随重定向。
+- 路由：内部转到公司浏览；真实实例该路径返回 200，Provider 不跟随 HTTP 3xx。
 - 响应：`{ status, users: [...], pager }`。
 - 常见字段：`id`（字符串）、`account`、`realname`、`dept`、`role`、`type`（`inside|outside`）、`email`、`mobile`、`phone`、`join`、`last`、`deleted` 等（不含密码；以实际为准）。
 - 注意：
@@ -425,7 +430,7 @@
 ### 4.8 项目成员 + 项目工时汇总（v1）
 
 - 路径：`GET /api.php/v1/projects/{id}?fields=team,workhour`
-- 核对：21.7.9 源码/官方 v1 文档已核对；真实环境 `[待验证]`
+- 核对：21.7.9 源码/官方 v1 文档已核对；真实环境已验证（2026-12-22，接口可读）
 - 参数：路径 `id`；`fields` 指定附加字段，至少传 `team,workhour`。
 - 响应：顶层为平铺项目对象（**无外层 status**），附加：
   - `teams`：以账号为 key 的对象，每项含 `account`、`role`、`join`、`realname`、`avatar`（**不含工时**）。
@@ -461,7 +466,7 @@
 ### 4.9 执行详情与执行成员（v1）
 
 - 路径：`GET /api.php/v1/executions/{id}`（可选 `?fields=members`）
-- 核对：21.7.9 源码/官方 v1 文档已核对；真实环境 `[待验证]`
+- 核对：21.7.9 源码/官方 v1 文档已核对；真实环境已验证（2026-12-22，接口可读）
 - 参数：路径 `id`；`fields=members` 时额外返回 `members: { account: realname }`。
 - 响应：平铺执行对象（无外层 status），包含：
   - `teamMembers`：原始 `zt_team` 行数组；常见字段 `account`、`role`、`position`、`limited`、`join`、`days`、`hours`、`estimate`、`consumed`、`left`、`order`、`totalHours`、`userID`、`realname`、`root`、`type`、`id` 等。
@@ -495,7 +500,7 @@
 ### 4.10 任务详情（v1，逐人 `team[]`）
 
 - 路径：`GET /api.php/v1/tasks/{id}`
-- 核对：官方 v1 文档 + 21.7.9 源码已核对；真实环境 `[待验证]`
+- 核对：官方 v1 文档 + 21.7.9 源码已核对；真实环境已验证（2026-12-22，接口可读）
 - 参数：路径 `id`。
 - 响应：平铺任务对象（无外层 status）。关键差异：
   - `assignedTo`：用户对象（含 `id`、`account`、`avatar`、`realname` 等）或空。
@@ -531,7 +536,7 @@
 ### 4.11 任务工时日志（v1）
 
 - 路径：`GET /api.php/v1/tasks/{id}/estimate`
-- 核对：官方 v1 文档“获取任务日志” + 21.7.9 源码已核对；真实环境 `[待验证]`
+- 核对：官方 v1 文档“获取任务日志” + 21.7.9 源码已核对；真实环境已验证（2026-12-22，接口可读）
 - 参数：路径 `id`。
 - 响应：`{ "effort": { "<日志ID>": { ... }, ... } }` —— **按日志 ID 为 key 的对象**，不是数组；无日志时为 `{}`。
 - 日志字段（以实际为准）：`id`、`objectType`（`"task"`）、`objectID`、`product`、`project`、`execution`、`account`、`work`、`vision`、`date`、`left`、`consumed`、`begin`、`end`、`extra`、`order`、`deleted` 等。
@@ -578,7 +583,7 @@
 | 项目基本信息 | v2 `/projects` + `/projects/{id}` | 列表用于发现/过滤；详情取原始预算/汇总 |
 | 项目预算 | v2 `/projects/{id}` 的 `budget`/`budgetUnit` | 人工填写字段；**不是实际成本**；列表里的 `budget` 是格式化值 |
 | 项目成员/角色 | v1 `/projects/{id}?fields=team` 的 `teams` | 无工时；不含项目/执行成员端点 |
-| 执行列表/进度 | v2 `/projects/{id}/executions` | `status=all`；`totalHours` 是容量；重定向需跟随 |
+| 执行列表/进度 | v2 `/projects/{id}/executions` | `status=all`；`totalHours` 是容量；真实实例返回 200，Provider 不跟随 3xx |
 | 执行成员/角色 | v1 `/executions/{id}` 的 `teamMembers` / `members` | 原始团队行；其中工时字段可能为 0/未使用 |
 | 执行汇总工时 | v1 `/executions/{id}` 的 `totalEstimate/totalConsumed/totalLeft`；v2 `/projects/{id}/executions` 列表的同名字段 | 源字段原样返回；与逐任务汇总可能不一致 |
 | 任务基础信息 | v2 `/executions/task` + `/tasks/{id}` | 任务只在执行下；多人任务列表 `assignedTo` 不可靠 |
@@ -595,8 +600,8 @@
 - 项目/执行成员独立端点（`/projects/{id}/members`、`/executions/{id}/members`）：22.5+ 才有；21.7.9 用 v1 `teams`/`teamMembers`。v1 `/executions/{id}/members` 路由存在但实现缺失，不可用。
 - v2 工时日志、全局工时列表、按日期范围工时：不存在；只有 v1 按任务 `/tasks/{id}/estimate`。
 - 项目级任务列表：不存在；任务只在执行下。经典项目可能使用隐藏执行，用 v1 项目详情 `executionID`。
-- v2 项目详情公开文档：缺失；源码存在，字段待真实环境确认。
-- v2 任务详情字段表：公开文档为空；字段/`actions` 行为待真实环境确认。
+- v2 项目详情公开文档：缺失；源码存在；接口已真实环境验证可读，字段级细节仍以实际响应为准。
+- v2 任务详情字段表：公开文档为空；接口已真实环境验证可读，字段/`actions` 细节仍以实际响应为准。
 - 风险/问题、项目报告、周报、EVM、单价人工成本、实际成本：开源版 21.7.9 没有；风险/问题 22.5+ 且为旗舰版/IPD，周报 22.7+ 且为旗舰版/IPD，EVM/单价人工成本为旗舰版/IPD；`zt_workestimation` 为 max/IPD 表且无 OSS API。
 - 没有 `GET /projects/{id}` 的 v2 公开文档；没有项目详情里的成员列表；没有按人跨项目的工时汇总 API。
 
@@ -611,8 +616,9 @@
 - **持久化 vs 计算汇总**：项目/执行表里的汇总是持久化值；v1 `workhour` 是源码按顶层任务重算值；二者可能不一致，固定来源，不二次汇总。
 - **项目汇总不含子任务**：v1 `workhour` 按顶层任务（`parent < 1`）计算；子任务可能不计入。需要逐任务/逐人时走任务 + 日志。
 - **日期/类型**：v2 raw 日期、v1 部分 ISO；`deadline` 可能为空；`progress`/`estimate/consumed/left` 类型在不同端点可能不一致，保留原值，不要假设固定类型。
-- **重定向**：`/projects/{id}/executions`、`/executions/{id}/tasks`、`/users` 内部重定向；客户端需跟随。
-- **Token**：PHP 会话；过期需重新登录；没有 refresh token；无独立只读 Token scope。
+- **重定向**：真实 21.7.9 实例上，使用 v1 `/tokens` 的 Token 时选定接口均返回 200；v2 登录 Token 在账号被标记改密时会 302 到 `my/changePassword`。Provider 不跟随重定向、按异常报错，避免把改密页面 HTML 当 JSON。
+- **Token**：PHP session（`session_id()`）；过期需重新登录；没有 refresh token；无独立只读 Token scope。v1 `/tokens` 与 v2 `/users/login` 产出的都是 session Token。
+- **v2 登录的密码强度检查**：v2 `/users/login` 在 JSON 模式下固定传 `passwordStrength=1`，站点开启密码强度策略时可能触发 302；v1 `/tokens` 不传强度，实测更稳。
 - **没有 `getconfig` 也可用**：直接 REST 不需要 `/?mode=getconfig`；不要用 CLI 的版本探测来影响 REST。
 - **PII**：`users` 含邮箱/手机；只取必要字段，不进日志/交付记录。
 
@@ -624,24 +630,30 @@
 - 不写入；不调用创建/修改/删除/流转/DB 查询接口。
 - 不固化业务口径；不声称验证了全部 API；本项目只验证选定接口子集。
 
-## 8. 核对状态与待真实环境验证项
+## 8. 核对状态与真实环境验证
 
-当前状态：**21.7.9 源码/官方文档核对，未在真实 21.7.9 实例上运行**。以下项需在真实环境验证并回改：
+当前状态：**21.7.9 源码/官方文档核对 + 2026-12-22 真实 21.7.9 开源版实例只读验证**。验证未修改测试账号密码、未调用写接口；不记录实例地址、账号、项目/用户业务数据或响应正文。
 
-1. v2 `/projects/{id}` 实际响应字段、原始预算/工时类型、`multiple` 字段。
-2. v2 `/tasks/{id}` 响应字段、`actions` 大小、`team` 形态。
-3. v2 `/users` 权限（company-browse）与字段、是否重定向、PII 字段实际范围。
-4. v1 `/projects/{id}?fields=team,workhour` 的 `teams`/`workhour` 实际字段、`executionID`（经典项目）、与持久化汇总差异。
-5. v1 `/executions/{id}` 的 `teamMembers` 字段与 `estimate/consumed/left` 语义（是否 0/未使用）、`?fields=members`。
-6. v1 `/tasks/{id}` 的 `team[]` 字段、单/多人任务、`assignedTo` 对象、日期 ISO/零日期。
-7. v1 `/tasks/{id}/estimate` 的 `effort` 对象、空 `{}`、字段/日期/`work` 实际值。
-8. 任务/执行/项目 `estimate/consumed/left/progress` 的实际 JSON 类型。
-9. 重定向行为与 HTTP 状态码；Token 过期 TTL/401/403 行为。
-10. 筛选参数（`browseType`/`status`/`browse`）在 21.7.9 实际是否按预期生效；默认值。
-11. 只读账号权限：项目视图/ACL、公司浏览、是否可读目标项目/执行/任务。
-12. 写入隔离：仅调用只读接口；不测试写接口（不通过写入验证权限）。
+已验证：
 
-验证后按实际结果更新本文档，且不将真实数据写入仓库、日志或验证记录。
+- 认证主路径 `POST /api.php/v1/tokens`：HTTP 201 返回 token；token 可同时访问 v2 与 v1；无效 token 返回 401。
+- token 与 `zentaosid` 相同、每次登录变化；无 refresh token。TTL 未直接测量，官方社区默认约 1440s。
+- v2 `/users/login` 也可换 token；但在本次测试账号上，后续 v2 请求返回 302 到 `my/changePassword`，响应体仍为 JSON。源码推断与站点密码强度策略有关；v1 `/tokens` 路径不触发。
+- 选定 10 个只读接口全部返回可读数据：v2 项目列表/详情、项目执行、执行任务、任务详情、用户列表；v1 项目成员/工时、执行详情/成员、任务详情、任务工时日志。
+- 观察到的结构：v2 列表带 `pager`，v1 列表带 `page/total/limit`；v1 任务详情 `team` 在单人任务上为 `false`；v1 工时日志返回 `effort` 对象；v1 项目详情返回 `teams`/`workhour`。
+- v2 接口另实测接受 HTTP Basic；v1 不接受。未采用：v1 不支持、非官方文档化路径，且源码上每次请求都会走一次登录逻辑。
+- 使用 v1 `/tokens` 的 token 后，v2 选定接口返回 200；Provider 因此不跟随 3xx。
+
+仍需补充：
+
+1. Token TTL 到期行为（仅验证无效 token 的 401）。
+2. 项目/执行/任务/工时字段的完整类型、空值、分页边界与筛选参数取值（本次主要使用 `all`）。
+3. 真实 404/500/403 业务错误形态（自动化用假服务覆盖）。
+4. 独立只读账号权限、项目/执行 ACL、公司浏览范围（本次为 Developer 测试账号）。
+5. 多人任务 `team[]` 与 `assignedTo` 的完整形态、经典项目 `executionID` 路径。
+6. 站点安全策略差异（首次登录改密/弱口令/密码强度）对登录入口的影响。
+
+不测试写入接口（按只读设计）。
 
 ## 9. 官方来源与版本
 
@@ -649,6 +661,7 @@
 - 21.7.9 源码 tag：<https://github.com/easysoft/zentaopms/tree/zentaopms_21.7.9_20260303>
 - API v2 教程：<https://www.zentao.net/book/api/2309.html>
 - v2 登录：<https://www.zentao.net/book/api/post-users-login-2142.html>
+- v1 获取 Token：<https://www.zentao.net/book/api/664.html>
 - v2 项目列表：<https://www.zentao.net/book/api/get-projects-2158.html>
 - v2 项目执行：<https://www.zentao.net/book/api/get-projects-projectid-executions-2163.html>
 - v2 执行列表/详情：<https://www.zentao.net/book/api/get-executions-2162.html>、<https://www.zentao.net/book/api/get-executions-executionid-2164.html>

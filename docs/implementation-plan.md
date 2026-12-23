@@ -96,7 +96,7 @@
 
 - 内置可选 Provider：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`；构建裁剪与 Provider 清单保持一致。
 - 人工分发导入：仓库内置可选包、本机目录、zip；启用/禁用/卸载；重复安装即更新；包自带 `node_modules` 处理；安装/启停/卸载后重建 runtime；保留 `src/package-manager.js`、`/api/packages*`、安装 UI 与相关测试。
-- `zentao` 包：OpenConnector 兼容 custom provider；只读 10 动作；URL + 手动 Token；凭据校验器；假 REST 测试；`providerReference` 记录。
+- `zentao` 包：OpenConnector 兼容 custom provider；只读 10 动作；URL + 账号密码，v1 `/tokens` 自动换 session Token 并 401 重登；凭据校验器先登录再调用 `projects_list`；假 REST 测试；`providerReference` 记录。
 - 企业微信扫码：控制面薄包装，保存走 runtime 连接流程；失败/过期/回退；不启动 CLI/子进程。
 - 引导元数据：官网/`help`/字段链接保留；Provider 来源与偏差记录。
 - 同步 `scripts/prune-runtime.mjs`、Provider 清单一致性测试、包管理测试与文档。

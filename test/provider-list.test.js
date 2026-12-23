@@ -183,8 +183,9 @@ test("Provider 包清单记录 vendored 来源与偏差，credentialValidation �
       assert.match(manifest.providerReference, /OpenConnector-compatible custom Provider/);
       assert.match(manifest.providerReference, /1\.12\.1/);
       assert.match(manifest.providerReference, /read-only 10 actions/);
-      assert.match(manifest.providerReference, /URL \+ manual Token/);
-      assert.match(manifest.providerReference, /credential validator calls projects_list/);
+      assert.match(manifest.providerReference, /URL \+ account\/password/);
+      assert.match(manifest.providerReference, /v1 \/api\.php\/v1\/tokens auto-login/);
+      assert.match(manifest.providerReference, /credential validator logs in then calls projects_list/);
 
       const entry = await import(pathToFileURL(resolve("packages", "zentao", "index.js")).href);
       assert.equal(typeof entry.provider?.load, "function");

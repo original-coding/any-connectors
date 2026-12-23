@@ -3,7 +3,7 @@
 > T08 验收收口与 T09 独立复核修复复跑：环境、命令与真实结果、原生基线对照、接入 7 环节/Provider 包/控制台/安全范围核对、体积与依赖、证据链接、人工验证项、独立复核与修复结果。
 > 本记录只写环境、端口、数据目录、命令与脱敏结果；**不包含 Token、凭据或请求/响应正文**。逐项实现证据见 [core-chain-checklist.md](core-chain-checklist.md)；原生基线与清理事实见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
 
-> 当前发布验收进展（2026-12-22）：Windows 版本已完成验收；Linux 已通过 `wecom_bot` 连接器包完成消息通知与文档相关接口测试；当前待完成项为 `zentao` 连接器包。详见 §12。
+> 当前发布验收进展（2026-12-23）：Windows 版本已完成验收；Linux 已通过 `wecom_bot` 连接器包完成消息通知与文档相关接口测试；真实禅道 21.7.9 选定只读接口已验证，剩余边界见 §12。详见 §13。
 
 ## 1. 环境
 
@@ -85,7 +85,7 @@
 
 - 内置可选包 `github`、`hackernews`、`wecom_bot`、`wecom_mcp` 与 `zentao` 包；内置/本机目录/zip 安装、重复安装更新、启停、卸载、包自带 `node_modules`、安装/启停/卸载后重建 runtime、未在 KEEP 的 Provider 不可安装、入口加载失败不替换现有包 — `test/package.test.js` 9 项与 `test/provider-list.test.js` 6 项通过。
 - 裁剪/清单/校验和一致：`KEEP`、`packages/*`、vendor 目录/catalog/registry、`UPSTREAM.md` SHA-256 双向一致；`scripts/prune-runtime.mjs` 幂等；KEEP Provider 文件与上游逐字节一致；共享契约常量 `scripts/runtime-contract.mjs` 统一 KEEP、OpenAPI 路径/方法、4 工具与禁用词。
-- 禅道：只读 10 动作、URL + 手动 Token、校验器、假 REST 执行与错误脱敏、校验失败保留旧连接 — `test/zentao.test.js` 3 项通过。
+- 禅道：只读 10 动作、URL + 账号密码（v1 `/api.php/v1/tokens` 自动换 session Token、401 重登）、校验器先登录再执行 `projects_list`、假 REST 凭据/重登/302 脱敏、校验失败保留旧连接 — `test/zentao.test.js` 3 项通过。
 - 企业微信扫码：本地二维码、5 分钟有效、一次性读取、服务端保存走 runtime 校验器、Secret 不出服务端/日志、失败/过期手动回退、`wecom_bot` 与 `wecom_mcp` 不混用 — `test/wecom-scan.test.js` 7 项通过；UI 组 10/11 通过。
 - 自定义远端 MCP：no-auth/headers/手动 OAuth、新增/改名/同步失败保留工具/启停/删除、更新仅显示名/启停、自动发现失败脱敏、同步忽略 `connectionId` 并始终使用默认连接 — `test/mcp.test.js`、`test/onboarding.test.js`、UI 组 12–14 通过（假 MCP；SSE/真实公网为人工项）。
 - 错误映射：自定义 MCP 同步的 `ConnectionError` 映射为 404 `connection_not_found` 或 400 `invalid_input`，不返回 500 `internal_error`，响应不回显内部连接标识。
@@ -141,16 +141,16 @@ T08–T12 清理要点：删除未引用目标外路由/能力模块（路由、
 - 任务记录：[T01](../.scratch/minimal-runtime/issues/01-baseline-comparison.md) … [T08](../.scratch/minimal-runtime/issues/08-acceptance-docs.md)、[T09](../.scratch/minimal-runtime/issues/09-code-review-fixes.md)
 - 验收脚本：[acceptance.mjs](../scripts/acceptance.mjs)、[ui-check.mjs](../scripts/ui-check.mjs)、[verify.mjs](../scripts/verify.mjs)、[measure-runtime.mjs](../scripts/measure-runtime.mjs)、[check-docs.mjs](../scripts/check-docs.mjs)
 
-## 7. 人工验证项（真实环境，未验证）
+## 7. 人工验证项（真实环境）
 
-以下项需真实外部环境与凭据，T08/T09 **未执行**，状态均为**未验证**；自动化仅用假服务/假配置，不冒充真实结果。步骤与通过标准同 [core-chain-checklist.md](core-chain-checklist.md) 第 4 节。
+以下项需真实外部环境与凭据；自动化仅用假服务/假配置，不冒充真实结果。状态如实记录，步骤与通过标准同 [core-chain-checklist.md](core-chain-checklist.md) 第 4 节。
 
 | 项 | 验证步骤 | 通过标准 | 状态 |
 | --- | --- | --- | --- |
 | 真实 GitHub OAuth | 创建 GitHub OAuth App 并登记 `${publicOrigin}/oauth/callback`；控制台保存 clientId/clientSecret（可勾选授权选项）→ 发起授权 → 在 GitHub 完成授权 → 回到控制台刷新状态 → 执行 `github.get_current_user` | 授权页可打开、回调完成、连接显示“OAuth 已授权”、动作执行成功；clientSecret 不回显 | 未验证（需外网与真实 GitHub OAuth App） |
 | 真实企业微信机器人扫码 | `wecom_bot` 详情“生成二维码”→ 企业微信扫码创建/绑定 API 模式智能机器人 → 验证过期/失败时手动填写 Bot ID+Secret | 本地二维码 5 分钟内有效；扫码成功自动保存连接；浏览器/日志无 Secret；失败/过期可切手动填写 | 未验证（需真实企业微信与企业） |
 | 真实企业微信 MCP URL | `wecom_mcp` 详情粘贴真实 `qyapi.weixin.qq.com` 私密 MCP URL 保存 → 调试 `list_tools`/`call_tool` | 校验器通过、工具发现与调用成功；URL 不回显；与 `wecom_bot` 扫码不混用 | 未验证（需真实企业微信权限与 MCP URL） |
-| 真实禅道 21.7.9 | `zentao` 详情填写真实 URL 与手动 Token，保存并逐个调试 10 个只读动作；验证错误/过期 Token 提示与旧连接保留 | 校验通过、只读动作返回真实数据、错误脱敏且不覆盖旧连接 | 未验证（自动化仅假 REST 验证 `projects_list`/`project_get` 与校验器） |
+| 真实禅道 21.7.9 | `zentao` 详情填写真实 URL、账号与密码，保存并逐个调试 10 个只读动作；验证错误账号密码/401 自动重登与旧连接保留 | 校验通过、只读动作返回真实数据、密码/Token 不泄露、校验失败不覆盖旧连接 | 已验证（选定只读接口与 v1 `/tokens` 登录；Token TTL、字段完整类型/分页边界、独立只读账号 ACL 等待补充，证据见 §13） |
 | 真实外部 MCP（Streamable HTTP/SSE/Headers/OAuth 自动发现） | 添加真实外部 MCP 服务，验证 headers 连接、SSE 传输与 OAuth 自动发现/授权 | 工具同步、调用与错误提示符合预期 | 未验证（自动化仅 LAN 假服务 + 手动 OAuth 端点） |
 
 ## 8. 独立复核与 T09 修复结果
@@ -207,7 +207,7 @@ T08–T12 清理要点：删除未引用目标外路由/能力模块（路由、
 
 ### 9.3 边界
 
-- 真实 GitHub OAuth、真实企业微信（扫码/MCP URL）、真实禅道 21.7.9、真实外部 MCP 仍为人工验证项（第 7 节）。
+- 真实 GitHub OAuth、真实企业微信（扫码/MCP URL）、真实外部 MCP 仍为人工验证项（第 7 节）；真实禅道 21.7.9 选定只读接口已验证（§13）。
 - SQLite 使用 T11 的当前最小 schema（5 张表，无迁移框架/历史表）；旧数据目录不支持，重置数据目录即可重建（服务端口 4320，数据目录 `tmp/acceptance/data`）。
 - 自定义 MCP 仍保持与 OpenConnector 上游一致：更新仅显示名/启停，端点/传输/鉴权创建后固定。
 
@@ -243,7 +243,7 @@ T08–T12 清理要点：删除未引用目标外路由/能力模块（路由、
 
 ### 10.3 边界
 
-- 真实 GitHub OAuth、真实企业微信（扫码/MCP URL）、真实禅道 21.7.9、真实外部 MCP 仍为人工验证项（第 7 节）。
+- 真实 GitHub OAuth、真实企业微信（扫码/MCP URL）、真实外部 MCP 仍为人工验证项（第 7 节）；真实禅道 21.7.9 选定只读接口已验证（§13）。
 - 旧版本数据目录/备份不兼容当前 schema；升级需重置数据目录并重新接入（凭据不迁移）。
 
 ## 11. T12 深度复核清理
@@ -264,7 +264,7 @@ T08–T12 清理要点：删除未引用目标外路由/能力模块（路由、
 
 ### 11.3 边界
 
-- 真实 GitHub OAuth、真实企业微信（扫码/MCP URL）、真实禅道 21.7.9、真实外部 MCP 仍为人工验证项（第 7 节）；OAuth 回调自动化使用假 provider 的 `exchangeCode` 钩子，不访问真实授权服务器。
+- 真实 GitHub OAuth、真实企业微信（扫码/MCP URL）、真实外部 MCP 仍为人工验证项（第 7 节）；真实禅道 21.7.9 选定只读接口已验证（§13）；OAuth 回调自动化使用假 provider 的 `exchangeCode` 钩子，不访问真实授权服务器。
 - 旧版本数据目录/备份不兼容当前 schema（升级需重置数据目录并重新接入；凭据不迁移）。
 
 ### 11.4 真实 MCP 客户端现场验证（人工验收环境）
@@ -283,11 +283,19 @@ T08–T12 清理要点：删除未引用目标外路由/能力模块（路由、
   6. 错误语义：未知动作 → `isError:true` + `unknown_action`；缺少必填输入 → `isError:true` + `invalid_input` + schema details。
   7. `/v1` 等价：`/v1/providers` provider 集合一致；`/v1/actions/search` 命中相同动作（HTTP 含 schema）；`/api/actions/hackernews.get_item/agent.md` 同源含 schema、无选择器/策略措辞；`POST /v1/actions/hackernews.get_item` 返回同一 item，`meta:{}`；`/api/runs` 404。
   8. 清理：`DELETE /api/packages/hackernews` 成功，`/api/connectors` 恢复 0，`/health` 正常。
-- **结论**：真实 MCP 客户端经部署后的边缘/运行时链路完成 发现 → 搜索 → 指南 → 真实执行 全流程，结果与 `/v1`、原生对照一致；该验证只覆盖真实 Hacker News 外网动作，真实 GitHub OAuth、真实企业微信、真实禅道 21.7.9 仍为人工验证项。
+- **结论**：真实 MCP 客户端经部署后的边缘/运行时链路完成 发现 → 搜索 → 指南 → 真实执行 全流程，结果与 `/v1`、原生对照一致；该验证只覆盖真实 Hacker News 外网动作，真实 GitHub OAuth、真实企业微信仍为人工验证项；真实禅道 21.7.9 选定只读接口已验证（见 §12），剩余边界待补充。
 
 ## 12. 发布验收进展（2026-12-22）
 
 - **Windows 10/11 x64**：Windows 版本已完成发布包安装与运行验收（用户确认）。
 - **Linux 企业微信机器人**：已通过 `wecom_bot` 连接器包完成消息通知与文档相关接口测试（用户确认）。
-- **待完成**：`zentao` 连接器包真实环境验收。自动化假 REST 验证已通过；真实禅道 21.7.9 的 URL、手动 Token 与只读动作验收尚未完成。
+- **真实禅道 21.7.9**：选定只读接口与账号密码自动登录已验证；Token TTL、字段完整类型/分页边界、独立只读账号 ACL、多人任务 `team[]`、经典项目 `executionID` 等待补充。证据见 §13。
 - 说明：本节记录当前发布验收进展；§7 保留历史真实环境人工验证项记录。
+
+## 13. 真实禅道 21.7.9 只读与 MCP 验证（2026-12-23）
+
+- **环境**：真实禅道开源版 21.7.9（Nginx/PHP 8.1，内网），使用测试账号（Developer 角色）；未修改密码、未调用写接口、未记录实例地址/账号/项目数据/Token/响应正文。
+- **认证核对**：v1 `/api.php/v1/tokens` 返回 HTTP 201；token 为 PHP session（`session_id()`，与 `zentaosid` 一致），v1/v2 共用、每次登录变化、无 refresh；过期后由 Provider 自动重登。v2 `/users/login` 也可换 token，但该测试账号后续 v2 请求会 302 到改密页（站点密码强度策略）；Provider 采用 v1 `/tokens`。
+- **验证方式**：在临时数据目录/端口安装 `packages/zentao`，填写真实 URL、账号、密码保存；完成凭据校验、10 个只读动作、MCP `list_apps`/`search_actions`/`execute_action`；结束后清理，不触碰 `data/default` 与 `tmp/acceptance`。
+- **结果**：凭据校验通过；10 个动作均成功（项目/执行/任务/用户、v1 成员与工时日志）；MCP `list_apps` 返回 `zentao`，`search_actions(project, zentao)` 返回动作，`execute_action(zentao.projects_list)` 成功；密码未出现在响应/日志，Token 未暴露；错误状态与旧连接保留由 `test/zentao.test.js` 假服务覆盖。
+- **未覆盖**：Token TTL 到期、字段完整类型/分页边界/筛选参数、真实 404/500/403、独立只读账号 ACL、多人任务 `team[]`、经典项目 `executionID`、站点安全策略差异。

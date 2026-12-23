@@ -41,7 +41,9 @@ const SAMPLES_PATH = join(BASELINE_DIR, "samples.json");
 const PUBLIC_ORIGIN = "http://127.0.0.1:4599";
 const MCP_CLIENT_INFO = { name: "baseline-client", version: "1.0.0" };
 const FAKE_ZENTAO_TOKEN = "fake-zentao-token";
-const WRONG_ZENTAO_TOKEN = "wrong-zentao-token";
+const FAKE_ZENTAO_ACCOUNT = "fake-zentao-account";
+const FAKE_ZENTAO_PASSWORD = "fake-zentao-password";
+const WRONG_ZENTAO_PASSWORD = "wrong-zentao-password";
 const OAUTH_CLIENT_ID = "fake-github-client-id";
 const OAUTH_CLIENT_SECRET = "fake-github-client-secret";
 const EXPECTED_TOOLS = ["list_apps", "list_connections", "search_actions", "get_action_guide", "execute_action"];
@@ -418,11 +420,26 @@ async function main() {
   const adminToken = `baseline-admin-${randomBytes(16).toString("hex")}`;
   const encryptionKey = randomBytes(32).toString("hex");
 
-  // 本地假禅道 REST：只实现凭据校验与 projects_list 用到的 /api.php/v2/projects。
+  // 本地假禅道 REST：实现账号密码登录、projects_list 用到的 /api.php/v2/projects。
   const zentaoHits = [];
   const zentaoServer = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://fake-zentao");
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const text = Buffer.concat(chunks).toString("utf8");
+    let auth = {};
+    try { auth = text ? JSON.parse(text) : {}; } catch { auth = {}; }
     zentaoHits.push({ method: request.method, path: url.pathname, authorized: request.headers.token === FAKE_ZENTAO_TOKEN });
+    if (request.method === "POST" && url.pathname === "/api.php/v1/tokens") {
+      if (auth.account !== FAKE_ZENTAO_ACCOUNT || auth.password !== FAKE_ZENTAO_PASSWORD) {
+        response.writeHead(400, { "content-type": "application/json" });
+        response.end(JSON.stringify({ error: "login failed" }));
+        return;
+      }
+      response.writeHead(201, { "content-type": "application/json" });
+      response.end(JSON.stringify({ token: FAKE_ZENTAO_TOKEN }));
+      return;
+    }
     if (request.method === "GET" && url.pathname === "/api.php/v2/projects") {
       if (request.headers.token !== FAKE_ZENTAO_TOKEN) {
         response.writeHead(401, { "content-type": "application/json" });
@@ -816,7 +833,7 @@ async function main() {
     const zentaoSave = await httpCall("http.connections.zentao.save", {
       method: "PUT",
       path: "/api/connections/zentao",
-      body: { authType: "custom_credential", values: { baseUrl: zentaoBase, token: FAKE_ZENTAO_TOKEN } },
+      body: { authType: "custom_credential", values: { baseUrl: zentaoBase, account: FAKE_ZENTAO_ACCOUNT, password: FAKE_ZENTAO_PASSWORD } },
     });
     const listConnectionsZentao = await mcpCall("mcp.list_connections.zentao", "list_connections", { service: "zentao" });
     const searchZentao = await mcpCall("mcp.search_actions.zentao", "search_actions", { query: "project", service: "zentao", limit: 5 });
@@ -826,7 +843,7 @@ async function main() {
     const zentaoSaveInvalid = await httpCall("http.connections.zentao.validationFailure", {
       method: "PUT",
       path: "/api/connections/zentao",
-      body: { authType: "custom_credential", values: { baseUrl: zentaoBase, token: WRONG_ZENTAO_TOKEN } },
+      body: { authType: "custom_credential", values: { baseUrl: zentaoBase, account: FAKE_ZENTAO_ACCOUNT, password: WRONG_ZENTAO_PASSWORD } },
     });
     const connectionsAfterFailure = await httpCall("http.connections.list.afterFailure", { path: "/api/connections" });
     const zentaoConnectionIdAfterFailure = (connectionsAfterFailure.json ?? []).find((entry) => entry.service === "zentao")?.id;
@@ -932,7 +949,7 @@ async function main() {
         mcpClient: `${MCP_CLIENT_PACKAGE}@${MCP_CLIENT_VERSION}`,
         notes: [
           "基线脚本注册本地假自定义 Provider baseline_echo（no-auth echo，带对象输入/输出 schema），仅用于捕获成功/无效输入语义；它不属于目标 Provider 集。",
-          "zentao 来自仓库 packages/zentao，通过 customProviders 注册；假 REST 服务使用非回环 LAN 地址与假 Token，不使用真实凭据或外网。",
+          "zentao 来自仓库 packages/zentao，通过 customProviders 注册；假 REST 服务使用非回环 LAN 地址、假账号密码与自动登录 Token，不使用真实凭据或外网。",
           "自定义远端 MCP 与禅道假 REST 绑定 LAN 地址并启用 allowPrivateNetwork；回环/链路本地地址被 OpenConnector 网络策略始终阻止。",
         ],
       },
@@ -1236,7 +1253,8 @@ async function main() {
       [adminToken, "<admin-token>"],
       [encryptionKey, "<encryption-key>"],
       [FAKE_ZENTAO_TOKEN, "<zentao-token>"],
-      [WRONG_ZENTAO_TOKEN, "<wrong-token>"],
+      [FAKE_ZENTAO_PASSWORD, "<zentao-password>"],
+      [WRONG_ZENTAO_PASSWORD, "<wrong-password>"],
       [OAUTH_CLIENT_ID, "<oauth-client-id>"],
       [OAUTH_CLIENT_SECRET, "<oauth-client-secret>"],
     ];

@@ -125,52 +125,119 @@ function normalizeBaseUrl(value) {
   return value.trim().replace(/\/+$/u, "");
 }
 
-function addPaging(query, input, v1 = false) {
-  if (v1) {
-    query.set("page", String(input.page ?? 1));
-    query.set("limit", String(input.limit ?? 100));
-    return;
-  }
-  query.set("pageID", String(input.pageID ?? 1));
-  query.set("recPerPage", String(input.recPerPage ?? 100));
+function normalizeAccount(value) {
+  return typeof value === "string" ? value.trim() : "";
 }
 
-async function zentaoGet(context, path, query) {
+function cacheKey(context) {
+  return `${normalizeBaseUrl(context.baseUrl)}\n${normalizeAccount(context.account)}`;
+}
+
+function normalizeFetchError(error, message) {
+  if (error?.name === "AbortError") return error;
+  if (error instanceof ProviderRequestError && error.status < 500) return error;
+  return new ProviderRequestError(502, message, { cause: "network" });
+}
+
+async function readJson(response) {
+  const text = await response.text();
+  if (!text) return {};
+  try { return JSON.parse(text); } catch { return undefined; }
+}
+
+const tokenCache = new Map();
+
+async function zentaoLogin(context) {
+  const baseUrl = normalizeBaseUrl(context.baseUrl);
+  const account = normalizeAccount(context.account);
+  const password = context.password;
+  if (!account || typeof password !== "string" || !password) {
+    throw new ProviderRequestError(401, "禅道连接缺少 URL、账号或密码。");
+  }
+
+  let response;
+  try {
+    response = await context.fetcher(new URL(`${baseUrl}/api.php/v1/tokens`), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ account, password }),
+      redirect: "manual",
+      signal: context.signal,
+    });
+  } catch (error) {
+    throw normalizeFetchError(error, "禅道登录请求失败。");
+  }
+  if (response.status >= 300 && response.status < 400) {
+    await response.text().catch(() => "");
+    throw new ProviderRequestError(401, "禅道登录返回了重定向，请检查 URL 与账号状态。");
+  }
+
+  const body = await readJson(response);
+  if (!response.ok) throw new ProviderRequestError(401, "禅道认证失败，请检查 URL、账号或密码。");
+  if (!body || typeof body.token !== "string" || !body.token) {
+    throw new ProviderRequestError(502, "禅道登录返回了无法解析的结果。");
+  }
+  tokenCache.set(cacheKey(context), body.token);
+  return body.token;
+}
+
+async function zentaoRequest(context, path, query, token) {
   const url = new URL(`${normalizeBaseUrl(context.baseUrl)}/api.php/${path}`);
   for (const [key, value] of Object.entries(query || {})) {
     if (value !== undefined && value !== null && value !== "") url.searchParams.set(key, String(value));
   }
-  let response;
   try {
-    response = await context.fetcher(url, {
+    return await context.fetcher(url, {
       method: "GET",
-      headers: { Token: context.token, Accept: "application/json" },
+      headers: { Token: token, Accept: "application/json" },
+      redirect: "manual",
       signal: context.signal,
     });
   } catch (error) {
-    if (error?.name === "AbortError") throw error;
-    throw new ProviderRequestError(502, "禅道请求失败。", { cause: "network" });
+    throw normalizeFetchError(error, "禅道请求失败。");
   }
-  const text = await response.text();
-  let body;
-  try { body = text ? JSON.parse(text) : {}; } catch { body = undefined; }
+}
+
+async function handleResponse(response) {
+  if (response.status >= 300 && response.status < 400) {
+    await response.text().catch(() => "");
+    throw new ProviderRequestError(502, "禅道返回了重定向，请检查账号状态（如强制修改密码）与 URL。");
+  }
+
+  const body = await readJson(response);
   if (!response.ok) {
-    const message = response.status === 401 || response.status === 403
-      ? "禅道认证失败，请检查 URL 与 Token。"
-      : response.status === 404
-        ? "禅道资源不存在。"
-        : response.status >= 500
-          ? `禅道服务错误 (${response.status})。`
-          : `禅道请求失败 (${response.status})。`;
+    const message = response.status === 401
+      ? "禅道认证失败，请检查 URL、账号或密码。"
+      : response.status === 403
+        ? "禅道认证失败或账号无权限。"
+        : response.status === 404
+          ? "禅道资源不存在。"
+          : response.status >= 500
+            ? `禅道服务错误 (${response.status})。`
+            : `禅道请求失败 (${response.status})。`;
     throw new ProviderRequestError(response.status, message);
   }
   if (body === undefined) throw new ProviderRequestError(502, "禅道返回了无法解析的 JSON。");
-  if (body?.status === "failed" || body?.status === "fail" || body?.status === "error") {
-    if (body.status === "failed") throw new ProviderRequestError(401, "禅道认证失败，请检查 URL 与 Token。");
+  if (body?.status === "failed") throw new ProviderRequestError(401, "禅道认证失败，请检查 URL、账号或密码。");
+  if (body?.status === "fail" || body?.status === "error" || body?.error) {
     throw new ProviderRequestError(502, "禅道返回业务错误。");
   }
-  if (body?.error) throw new ProviderRequestError(502, "禅道返回业务错误。");
   return body;
+}
+
+async function zentaoGet(context, path, query) {
+  const key = cacheKey(context);
+  let token = tokenCache.get(key);
+  if (!token) token = await zentaoLogin(context);
+
+  let response = await zentaoRequest(context, path, query, token);
+  if (response.status === 401) {
+    await response.text().catch(() => "");
+    tokenCache.delete(key);
+    token = await zentaoLogin(context);
+    response = await zentaoRequest(context, path, query, token);
+  }
+  return handleResponse(response);
 }
 
 function objectInput(input) {
@@ -257,24 +324,39 @@ export function createExecutors() {
       if (!credential || credential.authType !== "custom_credential") {
         throw new ProviderRequestError(401, "禅道连接尚未配置。");
       }
-      const baseUrl = credential.values.baseUrl;
-      const token = credential.values.token;
-      if (!baseUrl || !token) throw new ProviderRequestError(401, "禅道连接缺少 URL 或 Token。");
-      return { baseUrl, token, fetcher, signal: executionContext.signal };
+      const rawBaseUrl = credential.values.baseUrl;
+      const account = normalizeAccount(credential.values.account);
+      const password = credential.values.password;
+      if (!rawBaseUrl || !account || typeof password !== "string" || !password) {
+        throw new ProviderRequestError(401, "禅道连接缺少 URL、账号或密码。");
+      }
+      return {
+        baseUrl: normalizeBaseUrl(rawBaseUrl),
+        account,
+        password,
+        fetcher,
+        signal: executionContext.signal,
+      };
     },
   });
 }
 
 async function validateCredential(input, { fetcher, signal }) {
   const values = input && typeof input === "object" ? input.values || {} : {};
-  const baseUrl = values.baseUrl;
-  const token = values.token;
-  if (!baseUrl || !token) throw new ProviderRequestError(401, "禅道连接缺少 URL 或 Token。");
+  const rawBaseUrl = values.baseUrl;
+  const account = normalizeAccount(values.account);
+  const password = values.password;
+  if (!rawBaseUrl || !account || typeof password !== "string" || !password) {
+    throw new ProviderRequestError(401, "禅道连接缺少 URL、账号或密码。");
+  }
+  const baseUrl = normalizeBaseUrl(rawBaseUrl);
   const guarded = createProviderFetch({
     fetch: fetcher,
     allowPrivateNetwork: isPrivateNetworkAccessAllowed,
   });
-  await zentaoGet({ baseUrl, token, fetcher: guarded, signal }, "v2/projects", {
+  const context = { baseUrl, account, password, fetcher: guarded, signal };
+  await zentaoLogin(context);
+  await zentaoGet(context, "v2/projects", {
     browseType: "all", pageID: 1, recPerPage: 1,
   });
   return {};
@@ -284,14 +366,14 @@ export const provider = {
   definition: {
     service,
     displayName: "禅道",
-    description: "禅道 21.7.9 只读 REST Provider（URL + 手动 Token）。",
+    description: "禅道 21.7.9 只读 REST Provider（URL + 账号密码，自动登录）。",
     homepageUrl: "https://www.zentao.net",
     categories: ["项目管理"],
     authTypes: ["custom_credential"],
     auth: [{
       type: "custom_credential",
-      label: "禅道 URL + Token",
-      description: "填写禅道站点根地址与可访问 REST 的 Token。Token 只保存在本地加密存储中。",
+      label: "禅道 URL + 账号密码",
+      description: "填写禅道站点根地址与只读账号密码。Provider 通过 /api.php/v1/tokens 换取 session Token 并在过期时自动重登；凭据只保存在本地加密存储中。",
       fields: [
         {
           key: "baseUrl", label: "禅道 URL", inputType: "text", required: true, secret: false,
@@ -299,9 +381,14 @@ export const provider = {
           description: "站点根地址；安装在子目录时带子目录，末尾不要带 /api.php。",
         },
         {
-          key: "token", label: "手动 Token", inputType: "password", required: true, secret: true,
-          placeholder: "禅道 REST Token",
-          description: "用于请求头 Token。不要使用账号密码；Token 过期后请更新。",
+          key: "account", label: "禅道账号", inputType: "text", required: true, secret: false,
+          placeholder: "readonly_bot",
+          description: "用于登录换 Token 的禅道账号；建议使用只读权限账号。",
+        },
+        {
+          key: "password", label: "禅道密码", inputType: "password", required: true, secret: true,
+          placeholder: "禅道账号密码",
+          description: "仅用于登录换 Token；不会回显或写入日志。",
         },
       ],
       testAction: { actionName: "projects_list", input: {} },

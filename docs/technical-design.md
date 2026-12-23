@@ -75,6 +75,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 
 - 单连接：guide/execute 不需要账号参数，始终使用默认连接；工具说明、instructions 与 `/mcp/tools` 同 4 工具一致；移除 `list_connections`、连接名/`redactInputPaths` 与策略/审计/多账号说明；`capability.connection` 不含 `connectionName`/`default` 等命名连接字段。
 - 结果：`list_apps` 返回 `{ok,data:[{service,displayName}],nextCursor}`；`search_actions` 返回紧凑摘要 `{id,description,available}`；guide 的 `capability` 含 `inputSchema`/`outputSchema` 且无 `policy`，markdown 含 `## Input Schema` 与 `## Output Schema`；`execute_action` 成功仅 `{ok:true,data}`、失败 `{ok:false,error}`，无 `executionId`/`auditPersisted`/`connection` 等元数据；错误码沿用 `unknown_action`、`invalid_input`、`authorization_failed` 等，提示脱敏可诊断。
+- MCP 协议约束：工具结果只使用规范字段；`structuredContent` 如提供必须是 JSON 对象（数组放在 `data` 等对象字段中），`content` 文本与之一致；严格客户端（如 WorkBuddy Private Executor）按规范校验；不添加非标准顶层字段或客户端专用绕过。
 - 实现：直接使用裁剪后的 runtime MCP 实现（`vendor/open-connector/src/mcp.js`）；边缘只做鉴权与转发，不缓冲、不改写响应。
 
 ### 4.2 HTTP 与 OpenAPI
@@ -100,7 +101,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 - 包格式与加载见 [connector-packages.md](connector-packages.md)。
 - 内置可选 Provider 集：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`；由 `vendor/open-connector/` 的裁剪与 `scripts/prune-runtime.mjs` 限定，随 runtime 提供。
 - 人工分发：仓库内置可选包、本机目录、zip；安装到 `dataDir/packages/<service>/`，写入 `.installed.json`（启用状态、校验和、时间）；启用/禁用/卸载后重建 runtime 并加载。
-- 自定义 Provider（禅道）：`packages/zentao` 以 OpenConnector 兼容入口导出 `CustomProvider`，通过 `customProviders` 注册；只读 10 个动作，URL + 手动 Token，带凭据校验器。
+- 自定义 Provider（禅道）：`packages/zentao` 以 OpenConnector 兼容入口导出 `CustomProvider`，通过 `customProviders` 注册；只读 10 个动作，URL + 账号密码，Provider 用 v1 `/api.php/v1/tokens` 自动换 session Token 并在 401 重登；凭据校验器先登录再调用 `projects_list`；不采用页面 Cookie/UID、HTTP Basic 或第三方应用凭据。
 - 包自带依赖保留；未自带时使用宿主运行时解析 `@oomol-lab/open-connector/provider`。
 
 ### 4.5 控制台

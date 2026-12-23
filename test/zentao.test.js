@@ -8,20 +8,40 @@ async function fakeZentao() {
   const address = lanAddress();
   if (!address) return undefined;
   const calls = [];
+  let activeToken = null;
+  const account = "acct_a";
+  const password = "secret-zentao-password";
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://x");
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const text = Buffer.concat(chunks).toString("utf8");
+    let requestBody;
+    try { requestBody = text ? JSON.parse(text) : {}; } catch { requestBody = {}; }
     calls.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), token: req.headers.token });
     const send = (status, body) => {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(body));
     };
-    if (req.headers.token !== "valid-zentao-token") return send(401, { status: "error", message: "Not allowed" });
+    if (url.pathname === "/api.php/v1/tokens" && req.method === "POST") {
+      if (requestBody.account !== account || requestBody.password !== password) {
+        return send(400, { error: "login failed" });
+      }
+      activeToken = `valid-zentao-token-${calls.length}`;
+      return send(201, { token: activeToken });
+    }
+    if (req.headers.token !== activeToken) return send(401, { status: "error", message: "Not allowed" });
     if (url.pathname === "/api.php/v2/projects") {
       return send(200, { status: "success", projects: [{ id: "101", name: "示例项目 A", status: "doing" }], pager: { pageID: 1, recTotal: 1, recPerPage: 100, pageTotal: 1 } });
     }
     if (url.pathname === "/api.php/v2/projects/101") return send(200, { status: "success", project: { id: "101", name: "示例项目 A", budget: "100000" } });
     if (url.pathname === "/api.php/v2/projects/404") return send(404, { status: "fail", message: "not found" });
     if (url.pathname === "/api.php/v2/projects/500") return send(500, { status: "fail", message: "boom" });
+    if (url.pathname === "/api.php/v2/projects/302") {
+      res.writeHead(302, { location: "/index.php?m=my&f=changePassword&t=json", "content-type": "application/json" });
+      res.end(JSON.stringify({ status: "success" }));
+      return;
+    }
     if (url.pathname === "/api.php/v2/projects/101/executions") {
       return send(200, { status: "success", executions: [{ id: "201", project: "101", name: "示例迭代 1" }], pager: { pageID: 1, recTotal: 1, recPerPage: 100, pageTotal: 1 } });
     }
@@ -48,7 +68,11 @@ async function fakeZentao() {
   const port = server.address().port;
   return {
     baseUrl: `http://${address}:${port}`,
+    account,
+    password,
     calls,
+    get token() { return activeToken; },
+    invalidateToken() { activeToken = "invalidated"; },
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 }
@@ -69,20 +93,25 @@ test("禅道 Provider 包：只读动作集合、假 REST、凭据不回显", as
     assert.equal(detail.data.service, "zentao");
     assert.deepEqual(detail.data.actions.map((action) => action.name).sort(), expectedActions.sort());
     assert.equal(detail.data.actions.every((action) => action.operationType === "read"), true);
-    assert.equal(detail.data.authMethods[0].fields.find((field) => field.key === "token").secret, true);
+    assert.equal(detail.data.authMethods[0].fields.find((field) => field.key === "password").secret, true);
+    assert.equal(detail.data.authMethods[0].fields.some((field) => field.key === "token"), false);
     assert.equal(detail.data.credentialValidation, true);
     assert.equal(detail.data.homepageUrl, "https://www.zentao.net");
     assert.match(detail.data.package.providerReference, /OpenConnector-compatible custom Provider/);
     assert.match(detail.data.package.providerReference, /read-only 10 actions/);
-    assert.match(detail.data.package.providerReference, /URL \+ manual Token/);
+    assert.match(detail.data.package.providerReference, /URL \+ account\/password/);
+    assert.match(detail.data.package.providerReference, /auto-login/);
 
     const saved = await saveConnection(ctx.request, "zentao", {
       authType: "custom_credential",
-      values: { baseUrl: fake.baseUrl, token: "valid-zentao-token" },
+      values: { baseUrl: fake.baseUrl, account: fake.account, password: fake.password },
     });
     assert.equal(saved.status, 200);
     const savedText = await saved.text();
-    assert.equal(savedText.includes("valid-zentao-token"), false);
+    const firstToken = fake.token;
+    assert.ok(firstToken);
+    assert.equal(savedText.includes(fake.password), false);
+    assert.equal(savedText.includes(firstToken), false);
     const storedConnection = (await adminJson(ctx.app, "/api/connections")).find((entry) => entry.service === "zentao");
     assert.equal(storedConnection?.configured, true);
 
@@ -102,22 +131,35 @@ test("禅道 Provider 包：只读动作集合、假 REST、凭据不回显", as
       const result = await ctx.json("/v1/actions/zentao." + name, { method: "POST", body: { input } });
       assert.equal(result.response.status, 200, `${name} should execute`);
       assert.equal(result.data.success, true);
-      assert.equal(JSON.stringify(result.data).includes("valid-zentao-token"), false);
+      assert.equal(JSON.stringify(result.data).includes(firstToken), false);
+      assert.equal(JSON.stringify(result.data).includes(fake.password), false);
     }
     const effort = await ctx.json("/v1/actions/zentao.task_effort_list", { method: "POST", body: { input: { id: "3001" } } });
     assert.equal(effort.data.data.effort["501"].consumed, 4);
     assert.equal(fake.calls.some((call) => call.path === "/api.php/v2/executions/task" && call.query.executionID === "201"), true);
+    assert.equal(fake.calls.filter((call) => call.path === "/api.php/v1/tokens").length, 1);
 
+    fake.invalidateToken();
+    const refreshed = await ctx.json("/v1/actions/zentao.projects_list", { method: "POST", body: { input: {} } });
+    assert.equal(refreshed.response.status, 200);
+    assert.equal(refreshed.data.success, true);
+    assert.equal(fake.calls.filter((call) => call.path === "/api.php/v1/tokens").length, 2);
+    const refreshedToken = fake.token;
+    assert.notEqual(refreshedToken, firstToken);
+
+    const badPassword = "wrong-secret-password";
     const badToken = await saveConnection(ctx.request, "zentao", {
       authType: "custom_credential",
-      values: { baseUrl: fake.baseUrl, token: "wrong-secret-token" },
+      values: { baseUrl: fake.baseUrl, account: fake.account, password: badPassword },
     });
     assert.equal(badToken.status, 400);
     const badData = JSON.parse(await badToken.text());
     assert.equal(badData.error.code, "credential_verification_failed");
     const badText = JSON.stringify(badData);
-    assert.equal(badText.includes("wrong-secret-token"), false);
-    assert.equal(badText.includes("valid-zentao-token"), false);
+    assert.equal(badText.includes(badPassword), false);
+    assert.equal(badText.includes(fake.password), false);
+    assert.equal(badText.includes(firstToken), false);
+    assert.equal(badText.includes(refreshedToken), false);
 
     const stillStored = (await adminJson(ctx.app, "/api/connections")).find((entry) => entry.service === "zentao");
     assert.equal(stillStored?.id, storedConnection.id, "校验失败不应替换已有连接");
@@ -127,8 +169,10 @@ test("禅道 Provider 包：只读动作集合、假 REST、凭据不回显", as
     assert.equal(preserved.response.status, 200);
     const logs = await ctx.json("/api/logs");
     const logsText = JSON.stringify(logs.data);
-    assert.equal(logsText.includes("valid-zentao-token"), false);
-    assert.equal(logsText.includes("wrong-secret-token"), false);
+    assert.equal(logsText.includes(fake.password), false);
+    assert.equal(logsText.includes(badPassword), false);
+    assert.equal(logsText.includes(firstToken), false);
+    assert.equal(logsText.includes(refreshedToken), false);
   } finally { await ctx.cleanup(); await fake.close(); }
 });
 
@@ -145,21 +189,21 @@ test("Provider 网络默认允许内网；OpenConnector 环境变量显式关闭
     await installPath(ctx.app, ctx.request, "packages/zentao");
     const rejected = await saveConnection(ctx.request, "zentao", {
       authType: "custom_credential",
-      values: { baseUrl: fake.baseUrl, token: "valid-zentao-token" },
+      values: { baseUrl: fake.baseUrl, account: fake.account, password: fake.password },
     });
     assert.equal(rejected.status, 400);
     const text = await rejected.text();
-    assert.equal(text.includes("valid-zentao-token"), false);
+    assert.equal(text.includes(fake.password), false);
   } finally { await ctx.cleanup(); await fake.close(); }
 });
 
-test("禅道 Provider 错误：404/500 为脱敏失败", async (t) => {
+test("禅道 Provider 错误：404/500/302 为脱敏失败", async (t) => {
   const fake = await fakeZentao();
   if (!fake) { t.skip("没有可用于假 REST 服务的非回环 IPv4 地址。"); return; }
   const ctx = await makeApp();
   try {
     await installPath(ctx.app, ctx.request, "packages/zentao");
-    await saveConnection(ctx.request, "zentao", { authType: "custom_credential", values: { baseUrl: fake.baseUrl, token: "valid-zentao-token" } });
+    await saveConnection(ctx.request, "zentao", { authType: "custom_credential", values: { baseUrl: fake.baseUrl, account: fake.account, password: fake.password } });
     const missing = await ctx.json("/v1/actions/zentao.project_get", { method: "POST", body: { input: { id: "404" } } });
     assert.equal(missing.response.status, 404);
     assert.equal(missing.data.success, false);
@@ -167,5 +211,9 @@ test("禅道 Provider 错误：404/500 为脱敏失败", async (t) => {
     assert.equal(server.response.status, 500);
     assert.equal(server.data.success, false);
     assert.equal(JSON.stringify(server.data).includes("boom"), false);
+    const redirected = await ctx.json("/v1/actions/zentao.project_get", { method: "POST", body: { input: { id: "302" } } });
+    assert.equal(redirected.response.status, 500);
+    assert.equal(redirected.data.success, false);
+    assert.equal(JSON.stringify(redirected.data).includes("changePassword"), false);
   } finally { await ctx.cleanup(); await fake.close(); }
 });
