@@ -24,7 +24,7 @@
 
 1. **核心链路对标 OpenConnector**：MCP、`/v1`、连接/凭据/OAuth/自定义 MCP、动作发现与执行沿用其已验证的实现与契约；最小运行时只做本地壳、接入体验、控制台与产品边界（鉴权、回环、越界路径、转发）。
 2. **连接器包复用优先**：Provider 代码不改写；只在包入口、元数据、引导、扫码、裁剪等边界做最小适配；偏差记录在 `connector.json` 的 `providerReference` 与验收记录。
-3. **人工分发导入**：仓库内置可选包、本机目录、zip 安装、启用/禁用/卸载、包自带依赖与安装后重建 runtime 贯穿实现与验收。
+3. **人工分发导入**：仓库内置可选包、本机目录、zip 安装、资源包导出（已安装/随包 custom entry）、启用/禁用/卸载、包自带依赖与安装后重建 runtime 贯穿实现与验收；单个启用包加载失败不阻断启动，失败包保持可查看、可导出、可禁用/卸载与可恢复。
 4. **MCP 工具面**：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；工具名、描述、schema、结果与错误语义沿用 OpenConnector；单连接使用默认连接。
 5. **可用性向 OpenConnector 学习**：字段引导、官网/帮助链接、OAuth/扫码/手动回退、校验/未验证、状态与错误提示、动作调试对齐其已验证流程；并执行 [连接器接入实施标准](docs/connector-onboarding-standard.md)。
 6. **运行时组成最小**：只包含 [技术设计](docs/technical-design.md) 第 3 节的目标能力；新增能力需属于核心链路与接入体验。
@@ -82,7 +82,7 @@
 
 开发启动、Token、测试、自动化验收、人工验收环境部署/管理、UI 检查与 Provider 包处理见 [docs/runbook.md](docs/runbook.md) 与 [docs/acceptance-env.md](docs/acceptance-env.md)。
 
-项目 Node 固定为 24.22.1，由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`；`./scripts/run.sh <命令>` 使用项目 Node/npm（项目脚本与 npm 脚本自动使用）。默认安装列表只准备项目 Node，系统运行依赖（curl/git/Docker 等）需已就绪；干净 Ubuntu 22.04 可用 `bash scripts/setup-env.sh --full` 将这些可选系统依赖安装到系统。常用门禁：`./scripts/run.sh npm test`（59 项）、`ANY_CONNECTORS_NETWORK_TESTS=1 ./scripts/run.sh npm test`、`./scripts/run.sh node scripts/check-docs.mjs`、`./scripts/run.sh node scripts/acceptance.mjs`、`./scripts/run.sh node scripts/ui-check.mjs`（19 组）、`./scripts/run.sh npm run verify`、`./scripts/run.sh node scripts/measure-runtime.mjs`、`./scripts/run.sh node scripts/baseline.mjs`（首次需联网安装原生依赖）。UI 截图入档：`UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs`；自动化结果与人工项登记到 [docs/acceptance-record.md](docs/acceptance-record.md) 与 [docs/core-chain-checklist.md](docs/core-chain-checklist.md)。
+项目 Node 固定为 24.22.1，由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`；`./scripts/run.sh <命令>` 使用项目 Node/npm（项目脚本与 npm 脚本自动使用）。默认安装列表只准备项目 Node，系统运行依赖（curl/git/Docker 等）需已就绪；干净 Ubuntu 22.04 可用 `bash scripts/setup-env.sh --full` 将这些可选系统依赖安装到系统。常用门禁：`./scripts/run.sh npm test`（89 项）、`ANY_CONNECTORS_NETWORK_TESTS=1 ./scripts/run.sh npm test`、`./scripts/run.sh node scripts/check-docs.mjs`、`./scripts/run.sh node scripts/acceptance.mjs`、`./scripts/run.sh node scripts/ui-check.mjs`（20 组）、`./scripts/run.sh npm run verify`、`./scripts/run.sh node scripts/measure-runtime.mjs`、`./scripts/run.sh node scripts/baseline.mjs`（首次需联网安装原生依赖）。UI 截图入档：`UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs`（当前 10 张）；自动化结果与人工项登记到 [docs/acceptance-record.md](docs/acceptance-record.md) 与 [docs/core-chain-checklist.md](docs/core-chain-checklist.md)。
 
 ## 约定
 

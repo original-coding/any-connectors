@@ -36,7 +36,7 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 - **内置可选包**：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`；禅道为 `zentao` 自定义 Provider 包。
 - **人工分发导入**：从仓库内置可选包、本机目录或 zip 安装；启用、禁用、卸载；重复安装即更新；包可以自带 `node_modules`；安装/启停/卸载后加载到运行时；安装第三方 Provider 即表示信任其代码。
 - **导出资源包**：已安装的 custom entry Provider 包可从连接器详情页导出当前安装版本（含已禁用、加载失败状态）；未安装且随包附带的 custom entry Provider 包可从「安装 Provider 包」弹窗对应行导出随包版本；已安装的包不在弹窗重复提供导出；`builtinService` 包（GitHub、Hacker News、企业微信机器人、企业微信 MCP）不提供导出。导出 zip 可通过控制台或 API 再次安装到另一 any-connectors。
-- **导出内容与结果**：导出只含包自身文件（`connector.json`、入口/Provider 代码、资源文件、包自带真实 `node_modules`），排除 `.installed.json`、安装临时目录、宿主 `node_modules` 链接/junction、凭据与数据；zip 唯一顶层目录为 `<service>/`，文件名 `<service>-<version>.zip`；不生成 `.sha256` 文件，界面显示 zip 的完整 SHA-256 供复制核对；导出不依赖 Provider 是否启用或成功加载（清单损坏时按错误提示失败）。
+- **导出内容与结果**：导出只含包自身文件（`connector.json`、入口/Provider 代码、资源文件、包自带真实 `node_modules`），排除 `.installed.json`、安装临时目录、宿主 `node_modules` 链接/junction、凭据与数据；zip 唯一顶层目录为 `<service>/`，文件名 `<service>-<version>.zip`；不生成 `.sha256` 文件，界面显示 zip 的完整 SHA-256 供复制核对；导出不依赖 Provider 是否启用或成功加载；导出失败按错误码提示：已安装目录或清单不存在、或随包目录不存在返回 `package_not_found`，清单损坏/非法（含 `service` 不一致）或随包目录存在但清单缺失返回 `invalid_package`。
 - **构建与分发**：构建期不强制生成 Provider zip 或 `.sha256`，界面导出是必需的产出通道；分发仍为 zip/本机目录人工安装，不建 registry 或自动更新。
 - **加载失败降级**：启用包加载失败不再阻断应用启动；失败按包记录，失败 Provider 不注册动作、不进入目录/MCP/`/v1`，其他 Provider 正常工作；失败包在连接器列表显示「加载失败」，详情可查看脱敏错误并导出、禁用、卸载；修复入口后重新启用或重装可恢复；禁用包仍保留连接与导出能力。
 - **来源与偏差记录**：每个包记录参考的 OpenConnector 版本/来源与任何偏差（`connector.json` 的 `providerReference`）。

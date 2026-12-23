@@ -306,6 +306,8 @@ try {
     const masks = [];
     if (fakeBaseUrl) masks.push([fakeBaseUrl, "http://zentao.example.test"]);
     if (fakeMcpEndpoint) masks.push([fakeMcpEndpoint, "http://mcp.example.test/mcp"]);
+    // 设置页展示的数据目录含本机绝对路径（含工作区/用户名），入档截图统一替换为验收环境相对路径。
+    masks.push([dataDir, "data/acceptance-ui"]);
     await page.evaluate((entries) => {
       for (const selector of ["#action-output", "#action-result pre"]) {
         const node = document.querySelector(selector);
