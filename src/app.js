@@ -37,6 +37,20 @@ function notFound() {
   return adminError(404, "not_found", "Not found.");
 }
 
+/** Binary zip attachment for Provider package exports (edge-local, never forwarded). */
+function packageExportResponse({ buffer, filename, sha256 }) {
+  return new Response(buffer, {
+    status: 200,
+    headers: {
+      "content-type": "application/zip",
+      "content-disposition": `attachment; filename="${filename}"`,
+      "content-length": String(buffer.length),
+      "x-package-sha256": sha256,
+      "cache-control": "no-store",
+    },
+  });
+}
+
 function unauthorized(pathname) {
   const headers = { "www-authenticate": "Bearer" };
   if (pathname.startsWith("/v1/")) return envelopeError("unauthorized", UNAUTHORIZED_MESSAGE, 401, null, headers);
@@ -286,6 +300,22 @@ export class App {
         return json(await this.connectors.installPackageFromPath(join(bundledPackagesDir, entry.service)));
       }
       return adminError(400, "invalid_input", "请提供本地包路径或上传 zip。");
+    }
+    // Provider package export: edge-local binary zip, independent of runtime load state.
+    // The bundled route is matched first so /api/packages/bundled/:service/export always
+    // targets the bundled source; /api/packages/bundled/export still exports the installed
+    // package whose service id happens to be "bundled".
+    const bundledExport = /^\/api\/packages\/bundled\/([^/]+)\/export$/.exec(pathname);
+    if (method === "GET" && bundledExport) {
+      const service = decodePathSegment(bundledExport[1]);
+      if (!isServiceId(service)) return notFound();
+      return packageExportResponse(await this.connectors.exportPackage(service, "bundled"));
+    }
+    const installedExport = /^\/api\/packages\/([^/]+)\/export$/.exec(pathname);
+    if (method === "GET" && installedExport) {
+      const service = decodePathSegment(installedExport[1]);
+      if (!isServiceId(service)) return notFound();
+      return packageExportResponse(await this.connectors.exportPackage(service, "installed"));
     }
     const pkg = /^\/api\/packages\/([^/]+)(?:\/(enable|disable))?$/.exec(pathname);
     if (pkg) {
