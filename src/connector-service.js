@@ -471,6 +471,21 @@ export class ConnectorService {
     };
   }
 
+  /**
+   * Export an installed or bundled Provider package as a zip. Reads the package
+   * directory only: it never touches the runtime, imports the Provider entry, or
+   * changes connections/package state.
+   */
+  async exportPackage(service, source) {
+    if (!isServiceId(service)) throw this.httpError(400, "invalid_input", "Provider 服务标识无效。");
+    if (source !== "installed" && source !== "bundled") {
+      throw this.httpError(400, "invalid_input", "导出来源无效，只支持 installed 或 bundled。");
+    }
+    const exported = await this.packages.exportPackage(service, source);
+    this.logger?.info("package_exported", { service: exported.service, source, version: exported.version });
+    return exported;
+  }
+
   upstreamError(error, fallback) {
     const status = error.status && error.status >= 400 && error.status < 600 ? error.status : 502;
     // Runtime error envelopes are provider-safe and actionable (e.g. credential
