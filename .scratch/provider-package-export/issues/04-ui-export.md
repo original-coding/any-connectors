@@ -1,6 +1,6 @@
 # T04 UI 导出（详情页/禁用/失败/安装弹窗 + 下载与 SHA-256 对话框 + UI 检查）
 
-> Status: ready-for-agent
+> Status: resolved
 > Slice: 控制台导出
 > Blocked by: T03, T05
 > Write scope: `public/app.js`、`public/styles.css`、`scripts/ui-check.mjs`。不改 `src/**`、`test/**`、`vendor/**`、`packages/**`、`docs/**`（文档/验收/截图入档由 T06 负责；如 `scripts/ui-check.mjs` 之外需要改动请报告 blocker）。不触碰 `tmp/acceptance`、`data/default`。
@@ -85,3 +85,24 @@
 - `./scripts/run.sh npm test` 通过（不回归后端/已有测试）；`./scripts/run.sh node scripts/check-docs.mjs` 通过。
 - 无新增依赖；不改 `vendor/**`、`packages/**`、`src/**`、`test/**`、`docs/**`。
 - 提交信息中文；完成时不要自行改 `Status` 或追加 `## Resolution`（由 merger 关闭）。
+
+## Resolution
+
+- 合并：`e5e7a48`（`--no-ff`，无冲突）；实现提交 `22ffda5`（实现控制台资源包导出与界面检查），基于集成分支 tip `874558a`。分支仅 1 个实现提交、无额外文档/测试改动。
+- 修改文件：`public/app.js`、`public/styles.css`、`scripts/ui-check.mjs`（仅此 3 个；未改 `src/**`、`test/**`、`docs/**`、`vendor/**`、`packages/**`、`package.json`；未提交 `docs/acceptance/ui/` 变更）。
+- 复核要点：
+  - 导出逻辑：`exportProviderPackage(service, source, triggerButton)` 经 `exportPackagePath()` 按来源选路由（`bundled` → `/api/packages/bundled/<service>/export`，否则 `/api/packages/<service>/export`），使用 `api(path, { raw: true })`；`exportedZipFilename()` 解析 `Content-Disposition` 的 `filename="..."`（去除路径/换行，回退 `${service}.zip`）；读取 `X-Package-SHA256`，缺失/非法时在对话框提示并禁用复制、不伪造；以 anchor + `URL.createObjectURL`/延时 `revokeObjectURL` 触发 zip 下载，不发起额外下载、不下载 `.sha256`；成功后打开 `openExportResultModal()`（`openModal` 提供 `role="dialog"`），显示标题「资源包已导出」、文件名与再安装说明、完整 64 位只读 SHA-256、`复制`（`copyText(sha256, "SHA-256 已复制。")`）与 `关闭`（`closeModal()`），无 `.sha256` 链接；失败仅 `toast(error.message, "error")`，不改页面状态；请求期间 `setBusy` 防重复并在 `finally` 恢复，不因禁用/加载失败状态禁用导出按钮。
+  - 可见性：正常详情（`packageInfo && !packageInfo.builtinService`）、禁用分支（`!detail.package?.builtinService`）、失败分支（`!detail.package?.builtinService`）均在包操作区显示 `#export-package`（导出已安装版本，`installed`）；「安装 Provider 包」弹窗仅对未安装且 `!item.builtinService && item.entry` 的行显示 `data-export-bundled`（导出随包版本，`bundled`），已安装行只显示「已安装」徽章，`builtinService` 行（无论是否安装）不显示导出；现有安装/启用/禁用/卸载行为与正常详情渲染未改，`builtinService` 未被改成可导出。
+  - 样式：仅新增 `.package-row-actions`、`.export-sha-row`、`.export-sha256`、`.export-result-filename`，无外部资源/CSP 变更。
+  - `scripts/ui-check.mjs`：新增第 12 组（导出检查），原重置组顺延为第 13 组，仅注释改号、断言未删减，导入新增 `readFile`/`readdir`/`writeFile`/`createHash`/`fflate.unzipSync`（`fflate` 为既有依赖，无新增依赖）。新组覆盖 ticket 第 4 节 1–6 项：① 内置 `github` 详情无导出且保留禁用/卸载；弹窗已安装四内置行仅「已安装」、`zentao` 行有导出；卸载 `wecom_mcp` 后其行仅安装无导出并重新安装恢复；禁用 `wecom_bot` 后禁用详情无导出并重新启用恢复；② 未安装随包 `zentao` 从弹窗导出：`zentao-1.0.0.zip`、响应头/下载文件实算/对话框三方 SHA-256 一致、64 位只读、真实剪贴板复制与 toast、关闭、无 `.sha256` 请求/文件/链接、无额外下载、zip 顶层仅 `zentao/` 且不含 `.installed.json`/`.sha256` 并含 `provider.js`；③ 安装后正常详情导出、弹窗已安装行不重复导出；④ 禁用详情导出且按钮未禁用；⑤ 写坏 `dataDir/packages/zentao/index.js` 后启用触发失败详情（「加载失败」与脱敏 `package_load_failed` 错误、不泄露数据目录、无接入表单/动作页签、保留导出/禁用/卸载、导出包含当前损坏入口且不改变失败详情状态），随后恢复入口并卸载清理；⑥ 仅在 `UI_SCREENSHOT_DIR` 模式通过 `captureScreenshot` 生成 `09-package-export.png`（结果对话框）与 `10-package-load-failed.png`（失败详情）。组内断言导出请求与下载各 4 次且来源/顺序正确（bundled×1 + installed×3）；结束时 `zentao` 已卸载、四个内置包已安装，重置组输入状态不受影响。
+  - 脱敏：两张新截图仅含导出文件名、导出 zip 的 SHA-256 与脱敏失败消息，沿用 `assertScreenshotClean`；未写 `docs/acceptance/ui/`。
+- 验证结果（合并后主工作区，Node v24.22.1，经 `./scripts/run.sh`）：
+  - `npm test`：89/89 通过（fail 0、cancelled 0、skipped 0）。
+  - `node scripts/check-docs.mjs`：通过（扫描 38 个 Markdown 文件）。
+  - `node scripts/ui-check.mjs`：20 组全部通过；普通模式未写 `docs/acceptance/ui/`，仅生成被忽略的 `data/acceptance-ui-result.png`，`data/acceptance-ui` 已清理。
+  - `git status --short` 干净；`docs/acceptance/ui/` 无改动；未触碰 `tmp/acceptance`、`data/default`；未删除 worktree。
+- 给 T06 的注意：
+  - 计数与文档同步：`AGENTS.md`、`docs/runbook.md` 等处仍写 `ui-check` 19 组、`npm test` 59 项等旧计数，需按现状同步（当前 20 组、89 项）；`docs/acceptance/ui/README.md` 仍列 8 张截图并写 19 组，需补充 `09-package-export.png`（导出结果对话框，含完整 SHA-256，不是凭据）与 `10-package-load-failed.png`（加载失败详情）并改计数；本次未提交截图，需以 `UI_SCREENSHOT_DIR=docs/acceptance/ui` 重跑生成并核对脱敏，同时确认既有 `03-connector-detail-zentao.png` 等是否受详情页新增导出按钮影响。
+  - 文档正文核对：T01 已写入的导出一致性（功能 §2.2/§2.4、技术 §4.4/§4.5、runbook §4.1）与本次实现一致，T06 核对并补验收证据即可；「导出入口可见性、下载文件名、完整 SHA-256 对话框、已安装行不重复导出、`builtinService` 无导出」已由第 12 组自动化覆盖。
+  - 运行环境：新组新增下载事件、剪贴板权限、路由门控、失败包重建与卸载清理，需 Chrome + `playwright-core` 且 `data/acceptance-ui`、端口 4516 可用；在慢环境可适当放宽超时。
+  - 无阻塞遗留。
