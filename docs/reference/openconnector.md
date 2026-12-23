@@ -70,7 +70,7 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 - `customProviders` 可由宿主注册非内置 Provider：每个条目包含 catalog definition 与 `load` 函数，返回 executors 以及可选的 credential validators / proxy / OAuth 等；自定义 Provider 复用内置 Provider 使用的执行器定义与错误处理。
 - 自定义 Provider 的 `definition.service` 必须与注册/包 `service` 一致，action id 以 `<service>.` 开头；`registerCustomProviders` 拒绝与内置 Provider 重复的 service。
 - 自定义凭据保存在保存前调用 `credentialValidators.customCredential`（`api_key` / `oauth2` 对应 `apiKey` / `oauth2`）；没有校验器时 runtime 仍保存连接，控制面显示“未验证”。控制台“已校验/未验证”以 `connector.json` 的 `credentialValidation` 显式声明为准；setup 不暴露 `testAction`。
-- 包入口加载契约、清单校验、目录/zip 安装、启停/卸载与依赖解析见 [Provider 包规范](../connector-packages.md)。安装后的自定义包在未自带 `node_modules` 时获得指向宿主 `node_modules` 的符号链接，因此 `@oomol-lab/open-connector/provider` 解析到 vendored runtime（`vendor/open-connector/src/provider.js`）；包自带的 `node_modules` 保留。
+- 包入口加载契约、清单校验、目录/zip 安装、启停/卸载与依赖解析见 [Provider 包规范](../connector-packages.md)。安装后的自定义包在未自带 `node_modules` 时获得指向宿主 `node_modules` 的链接（Windows 目录 junction，其他平台符号链接），因此 `@oomol-lab/open-connector/provider` 解析到 vendored runtime（`vendor/open-connector/src/provider.js`）；包自带的 `node_modules` 保留。不能复制运行库，否则会破坏与宿主的模块实例一致性。
 - 安装器使用 `getConnectorAssetDirectory()` 检查内置 Provider 是否存在于当前裁剪后的 catalog；不在 KEEP 中的内置 Provider 与不一致的 `builtinService` 会被拒绝。
 - 内置可选 Provider（GitHub、Hacker News、企业微信 `wecom_bot`、`wecom_mcp`）由 `vendor/open-connector/` 的裁剪与 `scripts/prune-runtime.mjs` 限定，随 runtime 提供；Provider 文件与上游逐字节一致，包装偏差记录在 `connector.json` 的 `providerReference`。
 - 选择 Provider 的构建可减少随包带入的 Provider 与依赖；Provider 代码使用 Node/Bun API 与 npm 依赖，按需选择和审计。

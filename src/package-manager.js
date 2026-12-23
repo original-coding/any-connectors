@@ -198,7 +198,8 @@ export class PackageManager {
         throw packageError(500, "package_dependency_unavailable", "宿主 node_modules 不可用，无法为 Provider 包解析依赖。");
       }
       try {
-        await symlink(this.runtimeNodeModules, nodeModules, "dir");
+        // Windows 普通用户不能创建目录符号链接；目录 junction 不要求管理员权限。
+        await symlink(this.runtimeNodeModules, nodeModules, process.platform === "win32" ? "junction" : "dir");
       } catch (error) {
         if (error.code !== "EEXIST") {
           throw packageError(500, "package_dependency_unavailable", "无法为 Provider 包链接宿主 node_modules。");

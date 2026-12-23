@@ -3,7 +3,7 @@
 > T08 验收收口与 T09 独立复核修复复跑：环境、命令与真实结果、原生基线对照、接入 7 环节/Provider 包/控制台/安全范围核对、体积与依赖、证据链接、人工验证项、独立复核与修复结果。
 > 本记录只写环境、端口、数据目录、命令与脱敏结果；**不包含 Token、凭据或请求/响应正文**。逐项实现证据见 [core-chain-checklist.md](core-chain-checklist.md)；原生基线与清理事实见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
 
-> 当前发布验收进展（2026-12-23）：Windows 版本已完成验收；Linux 已通过 `wecom_bot` 连接器包完成消息通知与文档相关接口测试；真实禅道 21.7.9 选定只读接口已验证，剩余边界见 §12。详见 §13。
+> 当前发布验收进展（2026-12-23）：Windows 版本已完成验收；Linux 已通过 `wecom_bot` 连接器包完成消息通知与文档相关接口测试；真实禅道 21.7.9 选定只读接口已验证，剩余边界见 §12。Windows Provider 包安装修复见 §14（真机复测待完成）。
 
 ## 1. 环境
 
@@ -299,3 +299,10 @@ T08–T12 清理要点：删除未引用目标外路由/能力模块（路由、
 - **验证方式**：在临时数据目录/端口安装 `packages/zentao`，填写真实 URL、账号、密码保存；完成凭据校验、10 个只读动作、MCP `list_apps`/`search_actions`/`execute_action`；结束后清理，不触碰 `data/default` 与 `tmp/acceptance`。
 - **结果**：凭据校验通过；10 个动作均成功（项目/执行/任务/用户、v1 成员与工时日志）；MCP `list_apps` 返回 `zentao`，`search_actions(project, zentao)` 返回动作，`execute_action(zentao.projects_list)` 成功；密码未出现在响应/日志，Token 未暴露；错误状态与旧连接保留由 `test/zentao.test.js` 假服务覆盖。
 - **未覆盖**：Token TTL 到期、字段完整类型/分页边界/筛选参数、真实 404/500/403、独立只读账号 ACL、多人任务 `team[]`、经典项目 `executionID`、站点安全策略差异。
+
+## 14. Windows Provider 包安装修复（2026-12-23）
+
+- **现象**：Windows 发布包在控制台安装未自带 `node_modules` 的自定义 Provider（禅道）时，提示“无法为 Provider 包连接宿主 node_modules”。安装器尝试在包目录创建指向宿主 `node_modules` 的目录符号链接，而 Windows 普通用户没有该权限。
+- **不能改为复制运行库**：从安装包复制 `@oomol-lab/open-connector` 后，ZenTao 凭据校验与错误映射出现 400/403（Provider 与宿主不再是同一模块实例，`ProviderRequestError` 等类身份不一致）；该方案已回退。
+- **修复**：Windows 使用目录 junction（普通用户可创建、无需管理员权限），Linux/macOS 保持符号链接；未自带依赖的包仍与宿主共用同一 OpenConnector runtime 模块实例；包自带的 `node_modules` 不变。
+- **验证**：`test/package.test.js` 的未自带依赖用例验证包内 `node_modules` 解析到宿主 runtime；Linux `npm test` 59/59、文档检查通过。Windows 真机需用重新构建的安装包复测禅道包安装。

@@ -78,7 +78,7 @@ curl -sS -X POST http://127.0.0.1:4310/api/packages/install \
 
 - 安装后在连接器详情配置单连接；Provider 提供凭据校验器时保存前运行校验，失败不覆盖已有连接且提示脱敏；控制台“已校验/未验证”按 `connector.json` 的 `credentialValidation` 显式声明（未声明即“未验证”，不按 `testAction` 推断；实际校验由 Provider 的 `credentialValidators` 执行）。setup 不暴露 `testAction`。
 - 禁用/启用/卸载：控制台连接器详情，或 `/api/connectors/:service/{enable,disable}`、`DELETE /api/packages/:service`。禁用保留连接；卸载删除包与对应本地连接；远端账号授权不自动撤销。
-- 包可以自带 `node_modules`；未自带时解析宿主 `node_modules`（`@oomol-lab/open-connector/provider` → `vendor/open-connector/src/provider.js`）。安装/更新/启停/卸载均重建 runtime。
+- 包可以自带 `node_modules`；未自带时解析宿主 `node_modules`（Windows 目录 junction，其他平台符号链接；`@oomol-lab/open-connector/provider` → `vendor/open-connector/src/provider.js`）。安装/更新/启停/卸载均重建 runtime。
 - 安装相关错误码：`invalid_package`、`unsafe_zip`、`invalid_zip`、`unknown_bundled_provider`、`package_load_failed`（400，不触碰现有包）；校验和、来源、版本可见。目录/zip 布局与入口契约详见 [Provider 包规范](connector-packages.md)。
 
 ### 4.1 连接器接入
