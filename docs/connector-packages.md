@@ -37,10 +37,15 @@ Provider definition 中的认证方式、字段、action schema、读写提示�
 
 ## 2. 人工分发、安装与存储
 
-- **分发方式**：人工分发——仓库内置可选包、本机目录（相对或绝对路径）、上传 zip；由用户在本机安装与更新。安装第三方 Provider 代码即表示信任其来源。
+- **分发方式**：人工分发——仓库内置可选包、本机目录（相对或绝对路径）、上传 zip；由用户在本机安装与更新；已安装或随包的 custom entry 包还可从控制台导出为 zip 再分发。安装第三方 Provider 代码即表示信任其来源。
 - **存储**：包安装到 `dataDir/packages/<service>/`；`.installed.json` 记录 `enabled`、包文件校验和、安装时间与来源。校验和覆盖包内文件（不含 `.installed.json`、不含宿主 `node_modules` 符号链接），并在 `/api/packages` 与连接器详情的包信息中可见（含 `source`、`version`、`providerReference`、`installedAt`）。
+- **界面导出**：已安装的 custom entry Provider 包（正常、已禁用、加载失败）从连接器详情页导出当前安装版本；未安装且随包附带的 custom entry Provider 包从「安装 Provider 包」弹窗对应行导出随包版本；已安装的包不在弹窗重复提供导出；`builtinService` 包（GitHub、Hacker News、企业微信机器人、企业微信 MCP）不提供导出。导出由 `GET /api/packages/:service/export`（已安装）与 `GET /api/packages/bundled/:service/export`（随包）提供，响应头 `X-Package-SHA256` 给出整份 zip 的 SHA-256；导出不加载 Provider 入口、不访问 runtime、不读取凭据或数据，不依赖启用状态或加载是否成功；禁用包、加载失败包以及清单合法但入口不可加载或缺失的包都可导出（清单缺失或损坏返回 `invalid_package`）。
+- **导出 zip 布局**：唯一顶层目录 `<service>/`，包含 `<service>/connector.json` 与包内全部常规文件：入口/Provider 代码、资源文件与包自带真实 `node_modules`；不含 `.installed.json`、安装临时目录、宿主 `node_modules` 链接/junction（不跟随符号链接）、凭据与数据；路径以 `/` 分隔，稳定排序、固定时间戳与压缩参数，同一内容重复导出逐字节一致且 SHA-256 稳定；zip 在内存生成。文件名为 `<service>-<version>.zip`（`version` 经安全字符处理，不含路径分隔符/控制字符）；不生成 `.sha256` 文件，控制台展示 zip 的完整 SHA-256 供核对。
+- **导出与安装往返**：导出 zip 可直接作为上传 zip 再安装（兼容根目录/唯一顶层目录规则，导出包为唯一顶层 `<service>/`）；安装、启用、加载流程与普通 zip 相同。分发仍以人工 zip/本机目录为主，不建 registry 或自动更新；构建期不强制生成 Provider zip 或 `.sha256`，手工 `dist/packages/` 不作为实现依赖，界面导出是必需的产出通道。
+- **加载失败降级**：启用包加载失败按包记录（`service`、错误码与脱敏消息）并继续加载其他包，不阻断应用启动；失败 Provider 不注册动作、不进入目录/MCP/`/v1`；包文件与 `.installed.json` 不变；失败包可导出、禁用、卸载；修复入口后重新启用/重启、重装有效包或禁用后重新启用可恢复；安装期入口校验失败仍不替换现有包，也不改变现有包状态。
 - **zip 布局**：zip 必须在根目录、或在唯一顶层目录下直接包含 `connector.json`；拒绝绝对路径、`..` 路径、盘符路径、反斜杠路径与非法 zip；多个顶层目录、嵌套过深或缺少 `connector.json` 的归档会被拒绝。
 - **清单与入口校验**：安装前验证必填字段、`service` 格式、`entry`/`builtinService` 互斥、`help` 与 `credentialValidation` 类型；内置选择须存在于当前裁剪后的 OpenConnector catalog（`getConnectorAssetDirectory()` 指向 `vendor/open-connector/assets/open-connector/`）；自定义入口必须位于包内（路径与真实路径均不得逃出包目录）且为文件；入口模块须成功加载并导出有效 `CustomProvider`，其 `definition.service` 必须与 `service` 一致。失败返回 400 并带错误码（`invalid_package`、`unsafe_zip`、`invalid_zip`、`unknown_bundled_provider`、`package_load_failed`），不触碰现有包。
+- **导出错误**：`package_not_exportable`（400，`builtinService` 包不可导出）、`package_not_found`（404，已安装来源未安装或随包不存在）、`invalid_package`（400，清单缺失/损坏/非法或 `service` 与导出目标不一致）；非法 `service` 路径返回 404；错误沿用管理面 `{error:{code,message}}` JSON 信封，不返回包内容、包外路径或凭据；不提供 `.sha256` 下载路由。
 - **重复安装即更新**：安装先在 `dataDir/packages/.install-*` 中暂存、校验并在需要时预加载入口，成功后原子替换目标目录；更新后旧文件不再保留，版本、校验和、来源与动作立即生效；入口加载失败时现有包保持不变。
 - **启停**：禁用包修改 `.installed.json` 的 `enabled` 并重建 runtime，包文件与本地连接保留；启用后重建 runtime，动作立即可用。`/api/packages/:service/{enable,disable}` 与 `/api/connectors/:service/{enable,disable}` 等效。
 - **卸载**：删除 `dataDir/packages/<service>/`，删除对应本地连接，并重建 runtime；卸载后动作不可用。卸载不触碰远端账号。
@@ -78,6 +83,7 @@ export const provider = {
 - 执行器通过传入的 `fetcher` / `signal` 发起请求，使用 `ProviderRequestError` 表达上游错误；私有网络访问使用 `isPrivateNetworkAccessAllowed`。
 - 凭据校验器（`credentialValidators.customCredential` 等）用于保存前测试；没有校验器时 OpenConnector 仍保存连接，控制面显示“未验证”。`connector.json` 的 `credentialValidation` 是控制台“已校验/未验证”的唯一依据（显式 `true` 才显示已校验；未声明即未验证），且应与 Provider 实际提供的校验器一致；setup 不暴露 `testAction`。
 - 安装器在替换现有包之前验证入口可加载、导出形状与 `definition.service`；`load()` 返回的执行器与校验器由 runtime 在注册后按需加载。
+- 加载失败的判定（入口模块不可加载、导出形状不符、`definition.service` 不一致等）在安装期直接拒绝安装且不替换现有包；在启动/重建期则降级为按包记录失败并继续加载其他包，失败包保持可导出、可禁用、可卸载，修复入口后重新启用/重启或重装可恢复。
 - 自定义 Provider 包保持 OpenConnector provider-facing API 不变；该 API 由 vendored runtime 的 `@oomol-lab/open-connector/provider` 导出提供；接入适配放在入口（薄包装）与控制面。
 - 构建/目录资产 API：`getConnectorAssetDirectory()` 返回 `vendor/open-connector/assets/open-connector/`；`getConnectorBuildOptions({ providers })` 按选定 Provider 生成 `catalog/apps`、`apps-index.json` 与 `schema.sql`，供 runtime 启动使用。
 
@@ -92,7 +98,7 @@ export const provider = {
 
 ## 5. 依赖与体积
 
-- 运行时直接依赖固定为 3 个：`@oomol-lab/open-connector`（`file:vendor/open-connector`）、`fflate`（zip 安装/备份导入）、`qrcode-svg`（本地生成扫码二维码）；Provider 包与人工分发不新增运行时依赖。
+- 运行时直接依赖固定为 3 个：`@oomol-lab/open-connector`（`file:vendor/open-connector`）、`fflate`（zip 安装/备份导入与资源包导出）、`qrcode-svg`（本地生成扫码二维码）；Provider 包与人工分发不新增运行时依赖；资源包 SHA-256 使用 Node 内置 `crypto`；构建期不强制生成 Provider zip 或 `.sha256`。
 - vendored runtime 的 `package.json` 声明 11 个直接依赖（目标运行时与 Provider 实际使用；PostgreSQL 可选后端与 `pg` 已移除）；运行时按选定 Provider 裁剪，不加载全量 Provider 目录；目标外路由/能力模块已清理（见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 的 T08/T09 清理结论）。
 - 实测记录（Node v24.22.1，2026-12-18，`node scripts/measure-runtime.mjs` 可复测；完整数据见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [OpenConnector 参考](reference/openconnector.md)）：
   - `vendor/open-connector/`：1,664,148 bytes（1.59 MiB，含 `UPSTREAM.md`）、321 个文件（154 个 `.js`、155 个 `.d.ts`、6 个 JSON、`schema.sql` 与 5 个许可证/README/`UPSTREAM.md`）；KEEP Provider 源码 40 个、catalog 4 个、`schema.sql` 1 个；完整上游 1.12.1 解包 175M、9,949 个文件。
@@ -105,6 +111,7 @@ export const provider = {
 
 - 人工安装的 Provider 包可执行代码，安装即表示信任其来源；包来源、版本与校验和可见。
 - 安装、启停、卸载与加载失败的响应只包含错误码与可操作提示；不得包含凭据值或完整敏感请求/响应。
+- 资源包导出只含包自身文件与整份 zip 的 SHA-256：不含 `.installed.json`、宿主链接、凭据、数据目录或 runtime；不读取包目录之外路径；导出响应只返回 zip 与文件名/SHA-256 响应头，错误信息脱敏。
 - Provider 必需的 OAuth scope 属于 Provider 协议；访问权限由本地单 Token 与网络策略约束。
 - 包输出保持最小披露：不输出凭据或完整敏感请求/响应；日志与错误脱敏。
 - 复用 OpenConnector 代码与 Provider 时在 `vendor/open-connector/` 保留其 `LICENSE.txt`、`LICENSE-APACHE-2.0.txt`、`NOTICE.md`；本地自用，不提供托管服务。
