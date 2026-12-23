@@ -423,6 +423,17 @@ test("失败错误信息脱敏：不泄露绝对路径、堆栈与包外路径",
     assert.match(failed.loadError.message, /<path>/);
     assert.equal(failed.loadError.message.length <= 300, true);
 
+    // 3) 入口导出 CustomProvider 但 definition.service 与清单不一致：保留失败错误自身的 code。
+    await writeFile(
+      entry,
+      'export const provider = { definition: { service: "other_service", actions: [] }, load: async () => ({ executors: {} }) };\n',
+    );
+    await ctx.app.runtime.restart();
+    failed = (await ctx.json("/api/connectors")).data.connectors.find((item) => item.service === service);
+    assert.equal(failed.status, "load_failed");
+    assert.equal(failed.loadError.code, "invalid_package");
+    assert.match(failed.loadError.message, /definition\.service/);
+
     // 详情与日志同样不泄露路径；正常包仍正常加载。
     const detail = await ctx.json(`/api/connectors/${service}`);
     assert.equal(detail.data.loadFailedPackage, true);
