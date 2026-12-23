@@ -1476,7 +1476,9 @@ try {
     await page.click("#close-export-result");
     await page.waitForFunction(() => !document.querySelector("#modal-root .modal"), undefined, { timeout: 5_000 });
   };
-  const assertExportResult = async ({ download, response, expectedPath, expectedFilename, label }) => {
+  const assertExportResult = async ({
+    download, response, expectedPath, expectedFilename, expectedService, label, requiredFiles = ["connector.json", "index.js"],
+  }) => {
     if (response.status() !== 200) throw new Error(`${label} 导出响应应为 200（实际 ${response.status()}）。`);
     const responsePath = new URL(response.url()).pathname;
     if (responsePath !== expectedPath) throw new Error(`${label} 导出请求路径不正确：${responsePath}`);
@@ -1503,13 +1505,14 @@ try {
     if (dialogHasShaLink) throw new Error(`${label} 导出结果对话框不应提供 .sha256 链接。`);
     const files = unzipSync(new Uint8Array(await readFile(downloadPath)));
     const names = Object.keys(files).sort();
-    if (names.some((name) => !name.startsWith("zentao/"))) throw new Error(`${label} 导出 zip 应只有 zentao/ 顶层目录：${names.join(",")}`);
-    if (!names.includes("zentao/connector.json") || !names.includes("zentao/index.js")) throw new Error(`${label} 导出 zip 缺少 connector.json 或入口文件：${names.join(",")}`);
+    if (names.some((name) => !name.startsWith(`${expectedService}/`))) throw new Error(`${label} 导出 zip 应只有 ${expectedService}/ 顶层目录：${names.join(",")}`);
+    const missingEntries = requiredFiles.map((file) => `${expectedService}/${file}`).filter((name) => !names.includes(name));
+    if (missingEntries.length) throw new Error(`${label} 导出 zip 缺少必要文件：${missingEntries.join(",")}（实际 ${names.join(",")}）`);
     if (names.some((name) => name.includes(".installed.json"))) throw new Error(`${label} 导出 zip 不应包含 .installed.json。`);
     if (names.some((name) => name.endsWith(".sha256"))) throw new Error(`${label} 导出 zip 不应包含 .sha256 文件。`);
     return { headerSha, fileSha, dialogSha, names, files };
   };
-  const runExport = async ({ selector, expectedPath, expectedFilename = "zentao-1.0.0.zip", label, beforeClose }) => {
+  const runExport = async ({ selector, expectedPath, expectedFilename, expectedService, label, beforeClose }) => {
     const downloadsBefore = exportDownloads.length;
     const downloadPromise = page.waitForEvent("download");
     const responsePromise = page.waitForResponse((response) => {
@@ -1517,7 +1520,7 @@ try {
     }, { timeout: 20_000 });
     await page.click(selector);
     const [download, response] = await Promise.all([downloadPromise, responsePromise]);
-    const result = await assertExportResult({ download, response, expectedPath, expectedFilename, label });
+    const result = await assertExportResult({ download, response, expectedPath, expectedFilename, expectedService, label });
     if (beforeClose) await beforeClose(result);
     await closeExportResult();
     await page.waitForTimeout(250);
@@ -1610,7 +1613,7 @@ try {
   releaseBundledGate();
   const [bundledDownload, bundledResponse] = await Promise.all([bundledDownloadPromise, bundledResponsePromise]);
   await page.unroute(bundledPattern);
-  const bundledResult = await assertExportResult({ download: bundledDownload, response: bundledResponse, expectedPath: "/api/packages/bundled/zentao/export", expectedFilename: "zentao-1.0.0.zip", label: "随包禅道导出" });
+  const bundledResult = await assertExportResult({ download: bundledDownload, response: bundledResponse, expectedPath: "/api/packages/bundled/zentao/export", expectedFilename: "zentao-1.0.0.zip", expectedService: "zentao", label: "随包禅道导出" });
   if (!bundledResult.names.includes("zentao/provider.js")) throw new Error("随包禅道导出 zip 应包含 provider.js。");
   // 复制完整 SHA-256（真实剪贴板权限）并出现成功 toast；随后关闭对话框。
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
@@ -1636,6 +1639,8 @@ try {
   const installedExport = await runExport({
     selector: "#export-package",
     expectedPath: "/api/packages/zentao/export",
+    expectedFilename: "zentao-1.0.0.zip",
+    expectedService: "zentao",
     label: "已安装禅道导出",
     beforeClose: async () => { await captureScreenshot("09-package-export.png"); },
   });
@@ -1663,7 +1668,7 @@ try {
   await page.waitForSelector("#export-package");
   if (await page.$eval("#export-package", (button) => button.disabled)) throw new Error("禁用包详情导出按钮不应禁用。");
   if (!(await page.$("#uninstall"))) throw new Error("禁用包详情应保留卸载包入口。");
-  await runExport({ selector: "#export-package", expectedPath: "/api/packages/zentao/export", label: "禁用禅道导出" });
+  await runExport({ selector: "#export-package", expectedPath: "/api/packages/zentao/export", expectedFilename: "zentao-1.0.0.zip", expectedService: "zentao", label: "禁用禅道导出" });
   if (!(await page.$("#enable"))) throw new Error("禁用包导出后应仍处于禁用详情。");
 
   // 12.5 加载失败包详情分支导出：破坏入口 → 启用 → 失败详情（错误脱敏/导出/禁用/卸载）→ 导出 → 恢复并卸载清理。
@@ -1683,7 +1688,7 @@ try {
   if (loadErrorText.includes(dataDir) || failureText.includes(dataDir) || failureText.includes("data/acceptance-ui")) throw new Error("加载失败详情不应泄露数据目录绝对路径。");
   if ((await page.$("#save-connection")) || (await page.$("#onboarding-panel")) || (await page.$(".tabs"))) throw new Error("加载失败详情不应展示接入表单、动作页签或正常连接面板。");
   await captureScreenshot("10-package-load-failed.png", { fullPage: true });
-  const failedExport = await runExport({ selector: "#export-package", expectedPath: "/api/packages/zentao/export", label: "加载失败禅道导出" });
+  const failedExport = await runExport({ selector: "#export-package", expectedPath: "/api/packages/zentao/export", expectedFilename: "zentao-1.0.0.zip", expectedService: "zentao", label: "加载失败禅道导出" });
   if (Buffer.from(failedExport.files["zentao/index.js"]).toString("utf8") !== brokenEntry) throw new Error("加载失败包导出应包含当前（损坏的）入口文件。");
   if (!(await page.$("#load-failure"))) throw new Error("导出不应改变加载失败详情状态。");
   await writeFile(join(dataDir, "packages", "zentao", "index.js"), originalZentaoEntry);

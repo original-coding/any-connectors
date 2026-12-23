@@ -14,6 +14,8 @@ const MANIFEST = "connector.json";
 const INSTALLED = ".installed.json";
 const REQUIRED = ["service", "displayName", "version", "source", "providerReference", "license"];
 const MAX_LOAD_ERROR_LENGTH = 300;
+// Mirrors the runtime's custom-provider registration contract (`registerCustomProviders`).
+const RESERVED_SERVICES = new Set(["__proto__", "constructor", "prototype"]);
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 // ZIP stores DOS local time, so a local-time Date keeps the recorded fields
 // identical across time zones. Reusing the options keeps exports byte-stable.
@@ -41,8 +43,12 @@ function loadFailureMessage(error, { service, installedPath }) {
   const root = resolve(installedPath);
   message = message.split(pathToFileURL(root).href).join("<package>");
   message = message.split(root).join("<package>");
-  // Any remaining absolute path points outside the package (e.g. host node_modules).
-  message = message.replace(/(?<![>\w:])(?:file:\/\/\/?|[A-Za-z]:[\\/]|\/)[^\s"'`<>|]+/g, "<path>");
+  // Any remaining absolute path points outside the package (e.g. host node_modules
+  // or a missing module under a directory whose name contains spaces). Consume the
+  // whole path up to a quote, backtick, newline or end of message; the first
+  // character after the prefix must be non-whitespace so prose slashes are kept.
+  // The lookbehind keeps URLs and the already-inserted <package>/<path> markers intact.
+  message = message.replace(/(?<![>\w:/])(?:file:\/\/\/?|[A-Za-z]:[\\/]|\/)[^\s"'`\r\n][^"'`\r\n]*/g, "<path>");
   message = message.replace(/\s+/g, " ").trim().replace(/[。.;；]+$/g, "");
   const prefix = `Provider 包 ${service} 加载失败：`;
   const suffix = "。请修复包入口后重启或重新安装。";
@@ -55,6 +61,53 @@ function loadFailureMessage(error, { service, installedPath }) {
 function loadFailureCode(error) {
   const code = error?.code;
   return typeof code === "string" && /^[A-Za-z0-9_]{1,64}$/.test(code) ? code : "package_load_failed";
+}
+
+// Validate a CustomProvider definition against the same invariants the runtime
+// enforces when registering it, so a malformed package is rejected by the
+// installer instead of replacing a working package and breaking runtime startup.
+// Deliberately no extra constraints (e.g. no full action-id grammar) beyond the
+// runtime contract so valid Provider packages are never rejected.
+function assertProviderDefinition(service, definition) {
+  if (RESERVED_SERVICES.has(service)) {
+    throw invalidPackage(`Provider service 不能使用保留名 ${service}。`);
+  }
+  if (!Array.isArray(definition.actions)) throw invalidPackage("Provider definition 缺少 actions 数组。");
+  const actionIds = new Set();
+  for (const [index, action] of definition.actions.entries()) {
+    if (!action || typeof action !== "object" || Array.isArray(action)) {
+      throw invalidPackage(`Provider definition actions[${index}] 必须是对象。`);
+    }
+    if (action.service !== service || typeof action.id !== "string" || !action.id.startsWith(`${service}.`)) {
+      throw invalidPackage(`Provider definition actions[${index}] 归属不正确：action.service 必须为 ${service} 且 action.id 必须以 ${service}. 开头。`);
+    }
+    if (actionIds.has(action.id)) {
+      throw invalidPackage(`Provider definition actions[${index}] 的 action.id 重复：action.id 在 Provider ${service} 内必须唯一。`);
+    }
+    actionIds.add(action.id);
+  }
+  if (definition.triggers !== undefined) {
+    if (!Array.isArray(definition.triggers)) throw invalidPackage("Provider definition triggers 必须是数组。");
+    for (const [index, trigger] of definition.triggers.entries()) {
+      if (!trigger || typeof trigger !== "object" || Array.isArray(trigger)) {
+        throw invalidPackage(`Provider definition triggers[${index}] 必须是对象。`);
+      }
+      if (trigger.provider !== service || typeof trigger.key !== "string" || !trigger.key.startsWith(`${service}.`)) {
+        throw invalidPackage(`Provider definition triggers[${index}] 归属不正确：trigger.provider 必须为 ${service} 且 trigger.key 必须以 ${service}. 开头。`);
+      }
+    }
+  }
+  if (definition.triggerPermissions !== undefined) {
+    if (!Array.isArray(definition.triggerPermissions)) throw invalidPackage("Provider definition triggerPermissions 必须是数组。");
+    for (const [index, permission] of definition.triggerPermissions.entries()) {
+      if (!permission || typeof permission !== "object" || Array.isArray(permission)) {
+        throw invalidPackage(`Provider definition triggerPermissions[${index}] 必须是对象。`);
+      }
+      if (typeof permission.id !== "string" || !permission.id.startsWith(`${service}.`)) {
+        throw invalidPackage(`Provider definition triggerPermissions[${index}] 归属不正确：permission.id 必须以 ${service}. 开头。`);
+      }
+    }
+  }
 }
 
 // Manifest versions are arbitrary strings; keep only filename-safe ASCII and
@@ -317,11 +370,28 @@ export class PackageManager {
     if (!provider || !provider.definition || typeof provider.load !== "function") {
       throw packageError(400, "package_load_failed", "Provider 入口必须导出 CustomProvider（命名导出 provider 或 default）。");
     }
-    if (provider.definition.service !== manifest.service) {
+    const definition = provider.definition;
+    if (typeof definition !== "object" || Array.isArray(definition)) {
+      throw invalidPackage("Provider definition 必须是对象。");
+    }
+    if (definition.service !== manifest.service) {
       throw invalidPackage("Provider definition.service 与 connector.json service 不一致。");
     }
-    if (!Array.isArray(provider.definition.actions)) throw invalidPackage("Provider definition 缺少 actions 数组。");
+    assertProviderDefinition(service, definition);
+    if ((await this.bundledBuiltinServices()).has(service)) {
+      throw invalidPackage(`Provider service ${service} 与运行时的内置 Provider 冲突，不能作为自定义入口安装或加载。`);
+    }
     return provider;
+  }
+
+  // Services already owned by the runtime's bundled Provider executors; a custom
+  // entry with the same service would make `registerCustomProviders` throw at startup.
+  async bundledBuiltinServices() {
+    const services = new Set();
+    for (const entry of await this.listBundled()) {
+      if (entry.builtinService) services.add(entry.builtinService);
+    }
+    return services;
   }
 
   async installDirectory(sourceDirectory) {
@@ -444,11 +514,25 @@ export class PackageManager {
   async loadEnabled() {
     const packages = await this.list();
     const enabled = packages.filter((entry) => entry.enabled && !entry.builtinService);
+    const enabledBuiltinServices = new Set(
+      packages.filter((entry) => entry.enabled && entry.builtinService).map((entry) => entry.builtinService),
+    );
+    const loadedCustomServices = new Set();
     const customProviders = [];
     const loadFailures = [];
     for (const entry of enabled) {
       try {
+        // A custom entry must not collide with an enabled builtin provider or an
+        // earlier custom provider: `registerCustomProviders` would reject the whole
+        // runtime generation. Skip just this package and keep starting up.
+        if (enabledBuiltinServices.has(entry.service)) {
+          throw invalidPackage(`Provider service ${entry.service} 与已启用的内置 Provider 重复，已跳过该包。`);
+        }
+        if (loadedCustomServices.has(entry.service)) {
+          throw invalidPackage(`Provider service ${entry.service} 与先前加载的自定义 Provider 重复，已跳过该包。`);
+        }
         const provider = await this.prepareImport(entry.service, entry.installedPath);
+        loadedCustomServices.add(entry.service);
         customProviders.push(provider);
       } catch (error) {
         // One broken package must not block startup or the other enabled packages:

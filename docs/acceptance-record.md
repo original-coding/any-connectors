@@ -3,7 +3,7 @@
 > T08 验收收口与 T09 独立复核修复复跑：环境、命令与真实结果、原生基线对照、接入 7 环节/Provider 包/控制台/安全范围核对、体积与依赖、证据链接、人工验证项、独立复核与修复结果。
 > 本记录只写环境、端口、数据目录、命令与脱敏结果；**不包含 Token、凭据或请求/响应正文**。逐项实现证据见 [core-chain-checklist.md](core-chain-checklist.md)；原生基线与清理事实见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
 
-> 当前发布验收进展（2026-12-23）：Windows 版本已完成验收；Linux 已通过 `wecom_bot` 连接器包完成消息通知与文档相关接口测试；真实禅道 21.7.9 选定只读接口已验证，剩余边界见 §12。Windows Provider 包安装修复见 §14（真机复测待完成）。Provider 资源包界面导出与加载失败降级（T01–T06）已通过自动化与隔离往返验收；当前基线 `npm test` 89 项、UI 检查 20 组、脱敏截图 10 张，见 §15。
+> 当前发布验收进展（2026-12-23）：Windows 版本已完成验收；Linux 已通过 `wecom_bot` 连接器包完成消息通知与文档相关接口测试；真实禅道 21.7.9 选定只读接口已验证，剩余边界见 §12。Windows Provider 包安装修复见 §14（真机复测待完成）。Provider 资源包界面导出与加载失败降级（T01–T07，含 T07 独立复核修复）已通过自动化与隔离往返验收；当前基线 `npm test` 93 项、UI 检查 20 组、脱敏截图 10 张，见 §15–§16。
 
 ## 1. 环境
 
@@ -17,6 +17,7 @@
 | T09 分支 / worktree | `ticket/T09-review-fixes` / `.worktrees/T09`；修复提交 `5c91b34`（缺陷修复、测试、UI 与端口）、`a959d46`（vendor 清理、README、目标文档与截图）；验收记录/checklist 更新与 ticket 关闭提交见 [T09 ticket Resolution](../.scratch/minimal-runtime/issues/09-code-review-fixes.md) |
 | 最终收口 | 集成分支 `feature/minimal-runtime-v2`；T09 合并提交 `2bd2fca`；T10 `04e3838`、T11 存储/schema 清理 `3bc4a1e`、验收环境重部署重置修复 `a8bfe5f`、T12 深度复核清理 `3159aeb`、关闭 `03228a4` 见 §9–§11；T01–T12 ticket 分支与实现 worktree 已清理；脱敏截图由主工作区集成环境复拍确认 |
 | T06 特性验收（Provider 资源包导出与加载失败降级） | 2026-12-23；集成分支 `feature/provider-package-export`（基线 `b9abee5`，T01–T05 已合并）；worktree `.worktrees/ppe-t06`（`ticket/ppe-t06-acceptance`）；T06 提交 `2953421`（截图/UI README）、`2af94f3`（文档/清单）、本验收记录提交见 `git log`；结果见 §15 |
+| T07 独立复核修复 | 2026-12-23；集成分支 `feature/provider-package-export`（基线 `689ae08`，T01–T06 已合并并关闭）；worktree `.worktrees/ppe-t07`（`ticket/ppe-t07-review-fixes`）；提交 `fb594cc`（硬性修复与回归测试）、`9e71686`（判断项清理）、本记录与文档同步提交见 `git log`；结果见 §16 |
 | 自动化环境 | `data/acceptance`（端口 4515）、`data/acceptance-ui`（端口 4516）、`mkdtemp` 临时目录；T06 隔离往返另用临时数据目录与端口 4525/4526；不触碰 `data/default` 与 `tmp/acceptance` |
 | 人工验收环境 | `tmp/acceptance`（端口 4320）**未触碰**：T09 未执行 `acceptance-env.sh` 的 `deploy`/`start`/`stop`/`reset`，自动化仅使用 `data/acceptance*` 与临时目录 |
 | 假服务 | 假禅道 REST（LAN、假 Token）、假远端 MCP（Streamable HTTP、可切换 `tools/list` 失败，含 `get-item`/`sum.v1` 边缘 ID 用例）、浏览器层模拟企业微信扫码响应、假 GitHub OAuth 配置与验收 fixture Provider |
@@ -24,7 +25,7 @@
 
 ## 2. 命令与结果
 
-所有命令在 `.worktrees/T09` 根执行，Node v24.22.1；结果均为 T09 复核修复后实际运行（未伪造）。最终收口时在主工作区 `feature/minimal-runtime-v2` 复跑 `npm run verify` 并通过，同时从主工作区复拍 8 张脱敏截图。T10–T12 收尾后的最终复跑结果见 §9–§11。**当前基线（T06，2026-12-23）见 §2.2 与 §15**：`npm test` 89/89、UI 检查 20 组、脱敏截图 10 张；T08/T09/T12 的历史实测保持原记录，不篡改历史事实。
+所有命令在 `.worktrees/T09` 根执行，Node v24.22.1；结果均为 T09 复核修复后实际运行（未伪造）。最终收口时在主工作区 `feature/minimal-runtime-v2` 复跑 `npm run verify` 并通过，同时从主工作区复拍 8 张脱敏截图。T10–T12 收尾后的最终复跑结果见 §9–§11。**当前基线（T07，2026-12-23）见 §2.2、§15–§16**：`npm test` 93/93、UI 检查 20 组、脱敏截图 10 张；T06 时点为 89/89（保留在 §15），T08/T09/T12 的历史实测保持原记录，不篡改历史事实。
 
 | 命令 | 结果 |
 | --- | --- |
@@ -50,20 +51,20 @@
 - 结果：Node 24 下 `node scripts/baseline.mjs` exit 0；重跑复用依赖；fixture 字节未变（见上表与 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md) §1）。
 - 注意：原生包完整依赖仅存在于 `tmp/baseline/native/package/node_modules`（被忽略、按需安装），**不属于**交付运行时依赖；交付运行时仅 3 个直接依赖 + vendor 11 个声明依赖。
 
-### 2.2 当前基线（T06，2026-12-23）
+### 2.2 当前基线（T07，2026-12-23）
 
-T06 收口后的当前测试/UI/截图基线与覆盖项（历史 T08/T09/T12 结果保留在第 2 节与 §8–§14）：
+T07 独立复核修复后的当前测试/UI/截图基线与覆盖项（T06 收口结果保留在 §15，历史 T08/T09/T12 结果保留在第 2 节与 §8–§14）：
 
-| 命令 | 结果（T06 实测） |
+| 命令 | 结果（T07 实测） |
 | --- | --- |
-| `npm test` | **89/89 通过**（fail 0、cancelled 0、skipped 0，约 17.7s；新增 Provider 导出核心/API 与加载失败降级用例） |
-| `node scripts/check-docs.mjs` | 通过：扫描 **38** 个 Markdown 文件 |
+| `npm test` | **93/93 通过**（fail 0、cancelled 0、skipped 0，约 17.9s；T07 新增 4 项：安装期定义契约与内置冲突拒绝、启动/冷启动定义降级与恢复、重复 service 冲突降级、含空格外部路径脱敏） |
+| `node scripts/check-docs.mjs` | 通过：扫描 **39** 个 Markdown 文件（T06 时点 38；新增 T07 ticket） |
 | `node scripts/acceptance.mjs` | 通过：独立端口 4515 / `data/acceptance`；健康检查、公开发现文档、管理/Agent 鉴权、Provider 包、`/v1` 搜索、OpenAPI 控制面路径、MCP 4 工具与 `list_apps`/`search_actions` |
-| `node scripts/ui-check.mjs` | **20 组通过**（新增第 19 组 Provider 资源包导出）；无 pageerror / JS console 错误；忽略 14 条预期失败请求的浏览器资源日志；`data/acceptance-ui` 隔离并清理 |
-| `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` | 20 组通过并重新生成 **10 张**脱敏 PNG（68–214KB，单张 < 500KB），逐张检查；T06 在 `.worktrees/ppe-t06` 重拍 |
-| `npm run verify` | 通过：89 项测试 + 文档/ticket 检查 + 独立验收环境 `data/acceptance` + UI 20 组无头检查 |
-| `node scripts/measure-runtime.mjs` | 通过：vendor 1,665,698 bytes / 321 文件；`packages/` 21,520 bytes / 7 文件；`node_modules` 92 包 / 28.3 MiB；启动 `startMs` 13、RSS 79.4→84.4→90.1MB、4 Provider / 217 动作（与 T12 历史值的差异来自主干既有提交，见 §15.3） |
-| 隔离往返验证 | 通过：禅道 zip 导出 → 另一隔离实例安装 → 10 个只读动作、4 个 MCP 工具（见 §15.4） |
+| `node scripts/ui-check.mjs` | **20 组通过**（T07 复跑；导出断言已参数化，组数与行为不变）；无 pageerror / JS console 错误；忽略 14 条预期失败请求的浏览器资源日志；`data/acceptance-ui` 隔离并清理；普通模式不写 `docs/acceptance/ui/` |
+| `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` | T07 未重拍，沿用 **10 张**脱敏 PNG（68–214KB，T06 在 `.worktrees/ppe-t06` 重拍并逐张检查；T07 未改截图相关界面显示） |
+| `npm run verify` | 通过：93 项测试 + 文档/ticket 检查 + 独立验收环境 `data/acceptance` + UI 20 组无头检查 |
+| `node scripts/measure-runtime.mjs` | T07 未重跑（未改 `vendor/**`、`packages/**` 与依赖）；沿用 T06 实测：vendor 1,665,698 bytes / 321 文件；`packages/` 21,520 bytes / 7 文件；`node_modules` 92 包 / 28.3 MiB；启动 `startMs` 13、RSS 79.4→84.4→90.1MB、4 Provider / 217 动作 |
+| 隔离往返验证 | T07 未重跑（未改导出格式/Provider 包）；沿用 T06 实测：禅道 zip 导出 → 另一隔离实例安装 → 10 个只读动作、4 个 MCP 工具（见 §15.4） |
 
 ## 3. 原生基线对照摘要
 
@@ -416,3 +417,73 @@ T06 对 `scripts/ui-check.mjs` 的截图遮罩补充：设置页数据目录（�
 - 结论：Provider 资源包界面导出与加载失败降级（T01–T06）达到验收标准：已安装/随包导出、`builtinService` 无导出、zip exclusions、文件名/SHA-256、无 `.sha256`、禁用/失败包可导出、导出 zip 安装往返、加载失败不阻断启动与恢复均通过自动化与隔离往返验证；文档、清单、截图与验收记录已同步；未改 Provider 代码、未新增依赖、未触碰人工验收环境。
 - 提交：T01 `ee21dca`（合并；实现 `f8dd1ed`）、T02 `449a33b`（合并；实现 `3bd3616`）、T03 `e793494`（合并；实现 `4acbc69`）、T05 `f73b6a1`（合并；实现 `d76dd1d`、`36288be`）、T04 `e5e7a48`（合并；实现 `22ffda5`）、T06 截图与 UI README `2953421`、T06 文档与清单同步 `2af94f3`、T06 验收记录（本提交，见 `git log`）。
 - Ticket 关闭与合并由 merger 执行；本记录不修改 T06 ticket 的 `Status`/`Resolution`。
+
+## 16. 独立复核与修复（2026-12-23）
+
+### 16.1 环境
+
+| 项 | 值 |
+| --- | --- |
+| 日期 | 2026-12-23（Asia/Shanghai） |
+| 系统 / Node | Linux 6.6.87.2-microsoft-standard-WSL2 x86_64（WSL2）；Node v24.22.1 / npm 11.19.1（`.tools/node24`，`./scripts/run.sh`） |
+| 集成分支 / 基线 | `feature/provider-package-export`；基线 `689ae08`（T01–T06 已合并并关闭，含 T07 ticket） |
+| T07 分支 / worktree | `ticket/ppe-t07-review-fixes` / `.worktrees/ppe-t07`；提交 `fb594cc`（硬性修复与回归测试）、`9e71686`（判断项清理）、本记录与文档同步提交见 `git log` |
+| 自动化环境 | `data/acceptance`（4515）、`data/acceptance-ui`（4516）、`mkdtemp` 临时目录；不触碰 `data/default` 与 `tmp/acceptance` |
+| 未触碰人工验收环境 | `tmp/acceptance`（4320）未创建/启动/更新/重置；未执行 `acceptance-env.sh` 的 `deploy`/`start`/`stop`/`reset` |
+| 假服务 | 假禅道 REST、假远端 MCP、浏览器层模拟企业微信扫码、假 GitHub OAuth 配置；T07 回归测试只用本地临时目录与测试 Provider，不联网、不读真实凭据 |
+
+### 16.2 两轴复核发现
+
+由 lead 在集成分支执行 `code-review`（Standards / Spec 两轴，固定点 `main`=`b078e6e`，审查 HEAD `cc4eeab`，diff `git diff main...HEAD`），T07 fresh implementer 复核事实后修复；完整清单见 [T07 ticket](../.scratch/provider-package-export/issues/07-code-review-fixes.md)。
+
+- **Standards（7 项：硬性 1 / 判断 6）**：
+  - **硬性**：`loadFailureMessage()` 路径正则 `[^\s"'`<>|]+` 遇空格截断，含空格绝对路径（如 `/home/John Doe/...`）残留片段（如 ` Doe/...`）。
+  - **判断**：`ConnectorService.loadFailure()` 直读 `RuntimeManager.loadFailures` Map；service/source 校验在 app/connector-service/package-manager 三层重复且错误码不一致；`listConnectors()` 失败/禁用条目构造重复；`public/app.js` 导出按钮与监听三分支重复；结果对话框未使用 `data-export-source`/`data-export-service` 与未用参数；测试 helper（递归列举、zip 上传、requester）重复；`assertExportResult` 名为通用却硬编码 `zentao`。
+- **Spec（3 项：硬性 1 / 观察 2）**：
+  - **硬性**：自定义 Provider 定义未在安装期完整校验——action 归属错误、重复 action、保留 service 名（如 `constructor`）等通过 `prepareImport`、替换旧包后在 `createConnectorRuntime` 抛错，导致安装 500、旧包被替换、`restart()` 与冷启动失败（lead 已实测复现）。
+  - **观察**：`connector.json` 缺失/损坏的包不进入 `load_failed` 列表；`scripts/release.*` 未实跑；Windows junction 排除未在原生 Windows 实跑。
+- **范围蔓延**：未发现。
+
+### 16.3 修复与处理
+
+| 项 | 处理 | 实现与证据 |
+| --- | --- | --- |
+| 硬性 1：自定义 Provider 定义校验与启动/安装一致性 | 已修 | `src/package-manager.js`：`prepareImport()` 对齐 runtime `assertCustomProviderDefinition`/`registerCustomProviders` 契约——拒绝保留名 `__proto__`/`constructor`/`prototype`；`definition` 为对象、`actions` 为数组且每项为对象，`action.service === service`、`action.id` 以 `<service>.` 开头且包内唯一；`triggers`/`triggerPermissions` 若存在必须为数组且每项归属当前 service；自定义入口不得占用运行时内置 Provider service（`github`、`hackernews`、`wecom_bot`、`wecom_mcp`）。违反返回 400 `invalid_package` 与具体中文原因（不含绝对路径/凭据/堆栈）；校验在替换现有包之前完成，失败不替换、不重启 runtime、无残留 staging；未追加 runtime 未要求的约束（如 action id 全量正则）。`loadEnabled()` 对既有/外部改坏定义按包降级并保留 `code: "invalid_package"`；对启用 custom 包的 service 与已启用内置 Provider、运行期内置 Provider 或先前已加载 custom 包重复时，按包记录 `invalid_package` 并跳过。测试：`test/package.test.js`「安装期校验自定义 Provider 定义契约：归属/重复/保留名/内置冲突被拒绝且不替换现有包」；`test/package-load-failure.test.js`「外部改坏 Provider 定义为 action 归属错误后重启/冷启动按包降级，失败包可导出，修复后恢复」「service 冲突保护：重复自定义 Provider 按包降级并跳过，不阻断启动」。 |
+| 硬性 2：含空格路径脱敏 | 已修 | `loadFailureMessage()` 先替换包根，再整段替换含空格的 POSIX `/...`、Windows 盘符 `C:\...`/`C:/...` 与 `file:///...` 路径（终止于引号、反引号、换行或消息结尾）；负向条件避免破坏 URL 与已插入的 `<package>`/`<path>`；保留堆栈剥离、空白归一、≤300 字符截断与空消息回退。测试：`test/package-load-failure.test.js`「失败错误信息脱敏：含空格路径的外部缺失模块不泄露路径片段」（构造 `John Doe` 外部目录缺失模块静态 import，断言不含 `John`/`Doe`/`/tmp`/工作区路径/堆栈，含 `<path>` 与可操作中文提示；原脱敏用例保持通过）。 |
+| 判断 1：`RuntimeManager` 暴露失败查询 | 已修 | `RuntimeManager.loadFailure(service)` 返回 `{code, message}` 或 `undefined`；`ConnectorService.loadFailure()` 改为调用 `this.runtime?.loadFailure?.(service)`，不再直读 `loadFailures`；`loadFailures` 保持内部，`open()`/`close()` 重置与 `runtime_started` 日志不变。 |
+| 判断 2：去掉重复导出校验 | 已修 | `ConnectorService.exportPackage()` 不再重复校验 service/source（由 `PackageManager.exportPackage` 校验；非法路径边缘已 404）；保留导出调用与脱敏日志；错误行为与测试不变（`test/package-export-api.test.js`）。 |
+| 判断 3：`listConnectors()` 条目构造去重 | 已修 | 抽出 `packageSummary(service, packageEntry, kind)` 复用失败与禁用/缺目录条目的公共包摘要字段；输出字段与契约一致。 |
+| 判断 4：控制台导出按钮去重 | 已修 | `public/app.js` 抽出 `exportButtonHtml(packageInfo)` 与 `bindExportButton(service)`，正常/禁用/加载失败三分支复用；`detail.package` 与 `packageInfo` 读取一致；选择器、文案与 UI 行为不变。 |
+| 判断 5：删除死属性/参数 | 已修 | 移除结果对话框未使用的 `data-export-source`/`data-export-service` 与 `openExportResultModal({filename, sha256})` 未用参数；UI 检查通过。 |
+| 判断 6：UI 断言参数化 | 已修 | `scripts/ui-check.mjs` 的 `assertExportResult` 与 `runExport` 改为显式参数 `expectedService`/`expectedFilename`/`requiredFiles`（不再在通用断言内硬编码 `zentao`）；断言强度不变，导出组 20 组全部通过。 |
+| 判断 7：测试 helper 去重 | 已修 | 上移 `createRequester`、`listFilesRecursive`、`zipBuffer`、`installZipFiles`、`installZipBuffer` 到 `test/helpers.js`；`makeApp` 与 `package.test.js`、`package-export-api.test.js`、`package-load-failure.test.js` 复用；无保留项。 |
+| 观察：损坏清单边界 | 已文档化 | `docs/connector-packages.md` §2/§3、`docs/technical-design.md` §4.4 与本记录 §16.4 明确：`connector.json` 缺失/损坏的目录不参与加载与已安装列表，不属于 `load_failed`；导出返回 404 `package_not_found`（目录/清单不存在）或 400 `invalid_package`（清单存在但损坏）；恢复方式为重新安装有效包或删除该目录；不声称可查看/禁用/卸载。 |
+| 观察：release 未实跑 | 如实记录 | 未实跑 `scripts/release.*`（需 Docker/npm ci/网络）；静态确认 `scripts/release.*`、`packages/**`、`vendor/**` 与依赖未改，未新增 Provider zip/`.sha256` 强制产物。 |
+| 观察：Windows junction 边界 | 如实记录 | junction/符号链接排除仅在 Linux（WSL2）自动化验证；未在原生 Windows 实跑。证据为 Linux 符号链接测试、Node/libuv junction 语义与既有 Windows 包安装测试；T07 未改 junction 逻辑。 |
+
+### 16.4 保留判断项与已知边界
+
+- **自定义 MCP 记录与 custom provider 同 service 的冲突**：仍由 runtime 启动时的 `assertNoCustomMcpOverlap` 按上游既有语义报错；不在本次复核要求内，T07 未改变该行为。属已知边界：同一 service 的 custom MCP 记录与自定义 Provider 同时存在时需先删除该 custom MCP 记录或改用其他 service。
+- **测试 helper 去重**：已上移复用，无保留项。
+- **`scripts/release.*` 未实跑**：需 Docker/npm ci/网络；静态确认 release 脚本未改、未新增 Provider zip/`.sha256` 强制产物，`packages/` 仍为源目录。
+- **Windows junction 未真机验证**：见 §16.3；不改变既有 Windows 边界说明（§14、§15.7）。
+- **损坏 `connector.json` 边界**：不进入加载与已安装列表、不属于 `load_failed`，导出按 404/400 契约，恢复方式为重新安装或删除目录（见 §16.3）。
+
+### 16.5 复跑结果（Node v24.22.1，`.worktrees/ppe-t07`，`./scripts/run.sh`）
+
+| 命令 | 实际结果 |
+| --- | --- |
+| `npm test` | **93/93 通过**（fail 0、cancelled 0、skipped 0，约 17.9s）；`test/package.test.js` 22 项、`test/package-export-api.test.js` 12 项、`test/package-load-failure.test.js` 9 项；T07 新增 4 项 |
+| `node scripts/check-docs.mjs` | 通过：扫描 **39** 个 Markdown 文件，无断链（T06 时点 38；新增 T07 ticket） |
+| `node scripts/acceptance.mjs` | 通过：独立端口 4515 / `data/acceptance`；健康检查、公开发现文档、管理/Agent 鉴权、Provider 包、`/v1` 搜索、OpenAPI 控制面路径、MCP 4 工具与 `list_apps`/`search_actions` |
+| `node scripts/ui-check.mjs` | **20 组通过**；无 pageerror / JS console 错误；忽略 14 条预期失败请求的浏览器资源日志；`data/acceptance-ui` 隔离并清理；普通模式不写 `docs/acceptance/ui/` |
+| `npm run verify` | 通过：93 项测试 + 文档/ticket 检查 + 独立验收环境 `data/acceptance` + UI 20 组无头检查 |
+| `node scripts/measure-runtime.mjs` / `node scripts/baseline.mjs` / `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` | T07 未重跑：未改 `vendor/**`、`packages/**`、依赖与 Provider/Agent 行为；沿用 T06/历史结果（§15.3、§15.7） |
+| 截图 | 未重拍；沿用 T06 存档 10 张（68–214KB）；T07 未改截图相关界面显示 |
+| 仓库核对 | 提交后无跟踪文件变更（`.tools` 为 worktree 本地工具链符号链接，未跟踪、未入库）；无 `data/`、`tmp/`、凭据或临时产物入库；`tmp/acceptance`、`data/default` 未触碰；`vendor/**`、`packages/**`、`scripts/release.*`、依赖未改 |
+
+### 16.6 结论与提交
+
+- 结论：T07 两项硬性复核发现均已修复并有自动化回归测试（安装期定义契约拒绝且不替换现有包；含空格路径脱敏）；启动/重建期坏定义与 service 冲突按包降级为 `invalid_package` 且不阻断启动；判断项按 ticket 处理（测试 helper 已上移复用，无保留项）；观察项已文档化；范围、安全与最小披露约束满足。未改 `vendor/**`、`packages/**`、`scripts/release.*`，未新增依赖，未触碰 `tmp/acceptance`、`data/default`。
+- 计数同步：当前基线 `npm test` 93 项、`ui-check` 20 组、脱敏截图 10 张、`check-docs` 39 个 Markdown，已同步到 `README.md`、`AGENTS.md`、`docs/runbook.md`、`docs/technical-design.md`、`docs/core-chain-checklist.md` 与本记录 §1/§2.2；T06 时点 89/89、38、20 组、10 张保留在 §15 与 T06 小节，不篡改历史。
+- 提交：`fb594cc`（硬性修复与回归测试）、`9e71686`（判断项清理）、本记录与文档同步提交见 `git log`；由 merger 合并并关闭 T07 ticket；本记录不修改 ticket 的 `Status`/`Resolution`。

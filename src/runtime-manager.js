@@ -69,6 +69,12 @@ export class RuntimeManager {
     });
   }
 
+  /** Per-package load failure for the current runtime generation, or undefined. */
+  loadFailure(service) {
+    const failure = this.loadFailures.get(service);
+    return failure ? { code: failure.code, message: failure.message } : undefined;
+  }
+
   async close() {
     this.loadFailures = new Map();
     if (this.runtime) {

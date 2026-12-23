@@ -1,12 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { strFromU8, unzipSync } from "fflate";
-import { installBundled, installTestProvider, makeApp, testProviderPackageFiles } from "./helpers.js";
+import {
+  installBundled,
+  installTestProvider,
+  installZipBuffer,
+  listFilesRecursive,
+  makeApp,
+  testProviderPackageFiles,
+} from "./helpers.js";
 
 const PACKAGES_DIR = fileURLToPath(new URL("../packages", import.meta.url));
 
@@ -27,25 +34,6 @@ function assertJsonError(result, status, code) {
   assert.equal(typeof result.body?.error?.message, "string");
   assert.equal(result.response.headers.get("content-disposition"), null);
   assert.equal(result.response.headers.get("x-package-sha256"), null);
-}
-
-async function listFilesRecursive(directory) {
-  const files = [];
-  async function walk(current, prefix) {
-    for (const entry of await readdir(current, { withFileTypes: true })) {
-      const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) await walk(join(current, entry.name), relativePath);
-      else files.push(relativePath);
-    }
-  }
-  await walk(directory, "");
-  return files;
-}
-
-async function installZip(ctx, buffer, filename = "package.zip") {
-  const form = new FormData();
-  form.append("file", new File([buffer], filename, { type: "application/zip" }));
-  return ctx.json("/api/packages/install", { method: "POST", body: form });
 }
 
 test("已安装导出 API：返回 zip 下载、正确响应头与包内容", async () => {
@@ -229,7 +217,7 @@ test("导出错误映射：未安装/随包不存在/非法路径 404，未授�
       assertJsonError(wrong, 401, "unauthorized");
     }
 
-    // ConnectorService 导出方法自身校验 service 与 source。
+    // 导出方法拒绝非法 service 与 source（由导出核心 PackageManager 校验，行为不变）。
     for (const [service, source] of [["Bad", "installed"], ["echo_probe", "elsewhere"], ["echo_probe", undefined]]) {
       await assert.rejects(
         ctx.app.connectors.exportPackage(service, source),
@@ -372,7 +360,7 @@ test("导出 zip 经 API 往返安装后可重新加载并执行动作", async (
     assert.equal(removed.response.status, 200, JSON.stringify(removed.data));
     assert.equal((await ctx.json("/api/packages")).data.installed.some((entry) => entry.service === "echo_probe"), false);
 
-    const reinstalled = await installZip(ctx, exported.buffer, "echo_probe-1.0.0.zip");
+    const reinstalled = await installZipBuffer(ctx, exported.buffer, "echo_probe-1.0.0.zip");
     assert.equal(reinstalled.response.status, 200, JSON.stringify(reinstalled.data));
     assert.equal(reinstalled.data.service, "echo_probe");
     assert.equal(reinstalled.data.version, "1.0.0");

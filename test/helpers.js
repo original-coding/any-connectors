@@ -1,12 +1,33 @@
-import { mkdtemp, rm, readFile, writeFile, mkdir } from "node:fs/promises";
+import { mkdtemp, rm, readFile, readdir, writeFile, mkdir } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { networkInterfaces } from "node:os";
+import { strToU8, zipSync } from "fflate";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createApp } from "../src/app.js";
 
 export const TOKEN = "test-runtime-token-0123456789";
+
+/** Authenticated loopback requester for an App instance (used by makeApp and cold-start rebuild tests). */
+export function createRequester(app, config, defaultToken = TOKEN) {
+  const request = async (path, { method = "GET", body, token = defaultToken, headers = {} } = {}) => {
+    const h = new Headers(headers);
+    if (token !== null) h.set("authorization", `Bearer ${token}`);
+    if (body !== undefined && !(body instanceof FormData)) h.set("content-type", "application/json");
+    return app.fetch(new Request(`${config.publicOrigin}${path}`, {
+      method, headers: h, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
+    }));
+  };
+  const json = async (path, options) => {
+    const response = await request(path, options);
+    const text = await response.text();
+    let data;
+    try { data = text ? JSON.parse(text) : undefined; } catch { data = text; }
+    return { response, data };
+  };
+  return { request, json };
+}
 
 export async function makeApp(overrides = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), "any-connectors-test-"));
@@ -25,21 +46,7 @@ export async function makeApp(overrides = {}) {
   };
   const app = createApp(config);
   await app.start();
-  const request = async (path, { method = "GET", body, token = TOKEN, headers = {} } = {}) => {
-    const h = new Headers(headers);
-    if (token !== null) h.set("authorization", `Bearer ${token}`);
-    if (body !== undefined && !(body instanceof FormData)) h.set("content-type", "application/json");
-    return app.fetch(new Request(`${config.publicOrigin}${path}`, {
-      method, headers: h, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
-    }));
-  };
-  const json = async (path, options) => {
-    const response = await request(path, options);
-    const text = await response.text();
-    let data;
-    try { data = text ? JSON.parse(text) : undefined; } catch { data = text; }
-    return { response, data };
-  };
+  const { request, json } = createRequester(app, config);
   const cleanup = async () => {
     await app.close();
     await rm(dataDir, { recursive: true, force: true });
@@ -321,6 +328,33 @@ export function lanAddress() {
 
 export async function saveConnection(request, service, body) {
   return request(`/api/connectors/${service}/connection`, { method: "PUT", body });
+}
+
+/** List regular files under a directory as sorted `/`-joined relative paths; symlinks are not followed or listed. */
+export async function listFilesRecursive(directory, prefix = "") {
+  const files = [];
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) files.push(...await listFilesRecursive(join(directory, entry.name), relativePath));
+    else if (entry.isFile()) files.push(relativePath);
+  }
+  return files.sort();
+}
+
+export function zipBuffer(files) {
+  return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([name, content]) => [name, strToU8(content)]))));
+}
+
+export async function installZipFiles(ctx, files) {
+  const form = new FormData();
+  form.append("file", new File([zipBuffer(files)], "package.zip", { type: "application/zip" }));
+  return ctx.json("/api/packages/install", { method: "POST", body: form });
+}
+
+export async function installZipBuffer(ctx, buffer, name = "package.zip") {
+  const form = new FormData();
+  form.append("file", new File([buffer], name, { type: "application/zip" }));
+  return ctx.json("/api/packages/install", { method: "POST", body: form });
 }
 
 export { readFile, writeFile, mkdir, rm, join, resolve };
