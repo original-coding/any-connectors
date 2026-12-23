@@ -358,7 +358,7 @@ T08–T12 清理要点：删除未引用目标外路由/能力模块（路由、
 | `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` | 20 组通过并重新生成 **10 张**脱敏 PNG（68–214KB，单张 < 500KB）；逐张检查；T06 在 `.worktrees/ppe-t06` 重拍 |
 | `npm run verify` | 通过：89 项测试 + 文档/ticket 检查 + 独立验收环境 `data/acceptance` + UI 20 组无头检查 |
 | `node scripts/measure-runtime.mjs` | 通过：vendor 1,665,698 bytes（1.59 MiB）/ 321 文件 / 11 直接依赖；`packages/` 21,520 bytes / 7 文件；`node_modules` 92 包 / 29,639,067 bytes（28.3 MiB）；启动 `startMs` 13、RSS 79.4 → 84.4 → 90.1MB、4 Provider / 217 动作。无依赖变化；与 §5/T12 历史值的差异来自主干既有提交（`330b96e` 更新 UPSTREAM 记录、`83c6a31` 移植禅道账号密码自动登录），本特性未改 `vendor/`、`packages/` |
-| 仓库核对 | 提交后 `git status` 干净（`.tools` 为本地工具链、被忽略）；无 `data/`、`tmp/`、凭据或临时脚本入库；`tmp/acceptance`、`data/default` 未触碰 |
+| 仓库核对 | 提交后无跟踪文件变更（worktree 中 `.tools` 为本地工具链符号链接，未跟踪、未入库；主工作区 `.tools/` 被忽略）；无 `data/`、`tmp/`、凭据或临时脚本入库；`tmp/acceptance`、`data/default` 未触碰 |
 
 ### 15.4 隔离往返验证（脱敏）
 

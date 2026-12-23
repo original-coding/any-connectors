@@ -257,7 +257,7 @@
 | [06-action-guide.png](acceptance/ui/06-action-guide.png) | 动作指南（`agent.md`，与 MCP 同源；背景详情含导出按钮） | 不含响应正文/凭据；T06 重拍 |
 | [07-agent-access.png](acceptance/ui/07-agent-access.png) | Agent 接入页（端点、Token、配置片段、4 工具） | Token 输入密码+占位点；配置片段 Token → `<RUNTIME_TOKEN>` |
 | [08-settings.png](acceptance/ui/08-settings.png) | 设置页（版本/数据目录/公开地址、遮蔽 Token、按需复制提示、备份恢复、重置、日志） | 仅遮蔽 Token；日志为脱敏元数据，无凭据/正文；数据目录在存档中替换为 `data/acceptance-ui`（不显示本机绝对路径）；T06 重拍 |
-| [09-package-export.png](acceptance/ui/09-package-export.png) | 资源包导出结果对话框（随包禅道导出：文件名、完整 SHA-256、复制/关闭、无 `.sha256` 下载） | 仅文件名与整份 zip 的 SHA-256（公开校验值，非凭据）；清空 toast；T06 新增 |
+| [09-package-export.png](acceptance/ui/09-package-export.png) | 资源包导出结果对话框（已安装禅道导出：文件名、完整 SHA-256、复制/关闭、无 `.sha256` 下载） | 仅文件名与整份 zip 的 SHA-256（公开校验值，非凭据）；清空 toast；T06 新增 |
 | [10-package-load-failed.png](acceptance/ui/10-package-load-failed.png) | 加载失败详情（禅道入口被写坏：加载失败徽章、脱敏错误、导出/禁用/卸载入口） | 脱敏错误消息，不含数据目录/本机绝对路径/堆栈/凭据；T06 新增 |
 
 脱敏机制与人工复核见 [docs/acceptance/ui/README.md](acceptance/ui/README.md)：截图前清空 toast、替换假服务地址、将设置页数据目录替换为 `data/acceptance-ui`、扫描全部已生成 Token/假凭据（命中即中止）、单张 > 500KB 中止；最终 10 张为 68–214KB，已逐张人工查看；截图由 T06 在 `.worktrees/ppe-t06` 隔离环境重拍，不替代人工验收环境。

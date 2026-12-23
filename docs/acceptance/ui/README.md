@@ -14,7 +14,7 @@
 | [06-action-guide.png](06-action-guide.png) | 动作指南弹窗 | 背景详情含「导出资源包」按钮；`/api/actions/zentao.projects_list/agent.md`（与 MCP `get_action_guide` 同源）的 Markdown 指南与输入参数 | 不含响应正文、凭据或 Token；示例调用地址仅为验收环境 origin；T06 重拍 |
 | [07-agent-access.png](07-agent-access.png) | Agent 接入页 | MCP / HTTP `/v1` / OpenAPI 地址、Token 区域、MCP 配置片段、4 个工具及发现顺序与默认连接说明 | Token 输入切换为密码并替换为占位点；配置片段中 Token 替换为 `<RUNTIME_TOKEN>`；截图后恢复 DOM |
 | [08-settings.png](08-settings.png) | 设置页 | 版本/数据目录/公开地址、运行时 Token（仅遮蔽值，按需复制/轮换与 Agent 页入口）、备份恢复、重置、最小运行日志 | Token 仅显示 `ac_••••…` 遮蔽值（渲染不请求完整 Token，复制时按需读取写入剪贴板、不展开）；日志为脱敏元数据（无凭据、请求/响应正文或 runs）；数据目录在存档中替换为 `data/acceptance-ui`（不显示本机绝对路径）；T06 重拍 |
-| [09-package-export.png](09-package-export.png) | 资源包导出结果对话框（随包禅道导出） | 标题「资源包已导出」、文件名 `zentao-1.0.0.zip`、再安装说明、完整 64 位只读 SHA-256、复制与关闭；明确不再生成或下载 `.sha256` 文件 | 仅含导出文件名与整份 zip 的 SHA-256（公开校验值，不是凭据或 Token）；无 `.sha256` 下载链接；截图前清空 toast；T06 新增 |
+| [09-package-export.png](09-package-export.png) | 资源包导出结果对话框（已安装禅道导出） | 标题「资源包已导出」、文件名 `zentao-1.0.0.zip`、再安装说明、完整 64 位只读 SHA-256、复制与关闭；明确不再生成或下载 `.sha256` 文件 | 仅含导出文件名与整份 zip 的 SHA-256（公开校验值，不是凭据或 Token）；无 `.sha256` 下载链接；截图前清空 toast；T06 新增 |
 | [10-package-load-failed.png](10-package-load-failed.png) | 加载失败详情（禅道入口被写坏后重启） | 「加载失败」徽章、包版本/来源、脱敏错误码 `package_load_failed` 与错误消息、导出资源包/禁用包/卸载包入口；不显示动作与接入表单 | 错误消息为脱敏后可操作提示，不含数据目录/本机绝对路径/堆栈/凭据；T06 新增 |
 
 ## 脱敏与安全检查
