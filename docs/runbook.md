@@ -81,7 +81,36 @@ curl -sS -X POST http://127.0.0.1:4310/api/packages/install \
 - 包可以自带 `node_modules`；未自带时解析宿主 `node_modules`（Windows 目录 junction，其他平台符号链接；`@oomol-lab/open-connector/provider` → `vendor/open-connector/src/provider.js`）。安装/更新/启停/卸载均重建 runtime。
 - 安装相关错误码：`invalid_package`、`unsafe_zip`、`invalid_zip`、`unknown_bundled_provider`、`package_load_failed`（400，不触碰现有包）；校验和、来源、版本可见。目录/zip 布局与入口契约详见 [Provider 包规范](connector-packages.md)。
 
-### 4.1 连接器接入
+### 4.1 资源包导出
+
+控制台：已安装的 custom entry Provider（正常、已禁用、加载失败）在连接器详情页点击「导出资源包」，导出当前安装版本；未安装且随包附带的 custom entry Provider（如 `zentao`）在「安装 Provider 包」弹窗对应行点击「导出」，导出随包版本；已安装的包不在弹窗重复提供导出，`builtinService` 包不提供导出。导出完成后浏览器下载 `<service>-<version>.zip`，并显示文件名与完整 SHA-256 的结果对话框供复制核对；不生成、不下载 `.sha256` 文件。
+
+API 示例（`-D -` 打印响应头；`-o` 按文件名保存 zip；`X-Package-SHA256` 为整份 zip 的 SHA-256）：
+
+```sh
+# 导出已安装版本（已安装 custom entry 包，含已禁用/加载失败）
+curl -sS -D - -o zentao-1.0.0.zip \
+  http://127.0.0.1:4310/api/packages/zentao/export \
+  -H "Authorization: Bearer $TOKEN"
+# 导出随包版本（未安装的 custom entry 包，从安装弹窗导出的同一来源）
+curl -sS -D - -o zentao-1.0.0.zip \
+  http://127.0.0.1:4310/api/packages/bundled/zentao/export \
+  -H "Authorization: Bearer $TOKEN"
+sha256sum zentao-1.0.0.zip   # 与响应头 X-Package-SHA256 及界面显示的 SHA-256 一致
+```
+
+- 导出响应为二进制 zip：`Content-Type: application/zip`、`Content-Disposition: attachment; filename="<service>-<version>.zip"`、`Content-Length`、`X-Package-SHA256`；不提供 `.sha256` 下载路由，也不在数据目录或包目录生成 `.sha256` 文件。
+- 导出只含包自身文件（`connector.json`、入口/Provider 代码、资源文件与包自带真实 `node_modules`），不含 `.installed.json`、安装临时目录、宿主 `node_modules` 链接/junction、凭据与数据；不加载 Provider 入口、不访问 runtime，禁用包与加载失败包也可导出（清单损坏返回 `invalid_package`）。
+- 导出 zip 可直接在另一 any-connectors 实例通过控制台「安装 Provider 包」上传，或 `curl -sS -X POST http://<host>:<port>/api/packages/install -H "Authorization: Bearer $TOKEN" -F file=@zentao-1.0.0.zip` 安装并加载动作。分发仍以人工 zip/本机目录为主，不建 registry 或自动更新；构建期不强制生成 Provider zip 或 `.sha256`。
+- 导出错误码：`package_not_exportable`（400，`builtinService` 包不可导出）、`package_not_found`（404，未安装/随包不存在）、`invalid_package`（400，清单缺失/损坏/非法或 `service` 不一致）；非法 `service` 路径返回 404，错误均为管理面 JSON 信封。
+
+### 4.2 加载失败降级
+
+- 单个启用包加载失败不再阻断应用启动：启动或重建 runtime 时按包记录失败并继续加载其他启用包；失败 Provider 不注册动作、不进入目录/MCP/`/v1`，其他 Provider 与内置 Provider 正常。
+- 控制台列表显示「加载失败」；失败详情显示脱敏错误，并可导出资源包、禁用包或卸载包。包文件与 `.installed.json`（`enabled: true`）保持不变；禁用失败包后连接保留，重新启用或修复后恢复。
+- 修复入口后重新启用/重启、重装有效包，或禁用后重新启用可恢复；查看 `<dataDir>/logs/app.log` 中的 `package_load_failed` 事件（含 `service` 与错误码，不含凭据或正文）。
+
+### 4.3 连接器接入
 
 - **凭据类**：详情页选择鉴权方式，填写字段并保存；字段说明、官网与帮助链接按 Provider 实际提供展示。
 - **OAuth**：在详情页填写 OAuth 客户端配置（`clientId`/`clientSecret` 等）并保存；按页面提示在 Provider 侧登记回调地址（默认 `<publicOrigin>/oauth/callback`）；点击“开始 OAuth 授权”打开授权页，完成后回到控制台刷新连接状态。已保存配置会回显 `clientId` 与 Provider 声明的非 secret 扩展字段（如 `workspace`），secret 不回显；只改 `clientId`/其他字段并保存时表单会合并已有 extra，不重填 secret 则保留同 clientId 的已存 secret。GitHub OAuth 为人工验证项。
@@ -164,11 +193,13 @@ UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs 
 
 ## 7. 排障
 
-- 启动失败：确认 Node 版本、端口是否被占用、数据目录是否可写；查看 `<dataDir>/logs/app.log`（脱敏）。
+- 启动失败：确认 Node 版本、端口是否被占用、数据目录是否可写；查看 `<dataDir>/logs/app.log`（脱敏）。单个 Provider 包加载失败不再导致启动失败（见「Provider 包加载失败」）。
 - 401：运行 `./scripts/run.sh npm run token` 重新获取 Token；Token 轮换后旧值立即失效。
 - 连接保存失败：检查 Provider 的 URL/账号/密码/权限；错误只显示脱敏状态；禅道可先确认账号密码能通过 `/api.php/v1/tokens` 登录且具备 `projects_list` 所需 REST 权限。
 - 禅道/内网 MCP 连接失败：确认服务监听在内网地址/主机名而非回环（默认可访问内网；若显式设置了 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 请移除），且 DNS 解析为局域网地址；OpenConnector 始终阻止 `127.0.0.1` 与解析到回环的域名。企业微信内置 `wecom_mcp` 校验器不接受私有/回环地址，内网测试使用自定义 MCP 服务。
 - 内置 Provider 不可安装：默认构建只保留 GitHub、Hacker News、企业微信机器人、企业微信 MCP 四个内置可选 Provider；自定义 Provider 通过目录/zip 人工导入。
+- Provider 包加载失败：启动或重建时单个启用包加载失败不会阻断服务；连接器列表显示「加载失败」，日志记录 `package_load_failed`（含 `service` 与错误码，不含凭据或正文）。在失败详情查看脱敏错误（入口语法错误、导出形状不符、`definition.service` 与 `connector.json` 不一致等）；修复包入口后重新启用/重启，或重装有效包，或禁用后再启用；修复前可从详情导出当前包文件。其他连接器不受影响，无需重置数据目录。
+- 资源包导出：仅 custom entry Provider 包可导出；GitHub、Hacker News、企业微信机器人、企业微信 MCP 为 `builtinService`，请求导出返回 400 `package_not_exportable`。未安装或随包不存在返回 404 `package_not_found`；清单缺失、损坏或 `service` 不一致返回 400 `invalid_package`；不提供 `.sha256` 下载路由（访问返回 404），导出响应头 `X-Package-SHA256` 即整份 zip 的 SHA-256；导出不加载 Provider、不访问 runtime，禁用包与加载失败包仍可导出。
 - 数据：重置时停止服务并删除数据目录；备份/恢复按第 3 节复制/还原数据目录。
 - `/api/runs`（或 `/api/runs/:id`）返回 404：目标运行时无执行审计/runs，属预期；动作执行响应不含 `executionId`/`auditPersisted`。
 - 文件类动作失败：transit files 已移除；依赖文件转存的 Provider 动作（如 GitHub workflow artifact 下载、企业微信智能机器人媒体上传）会返回“transit file storage is not enabled / 未启用本地 transit file 存储”类错误，属已知限制（Provider 代码未改写）。
