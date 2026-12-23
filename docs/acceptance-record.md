@@ -331,7 +331,7 @@ T08–T12 清理要点：删除未引用目标外路由/能力模块（路由、
 | 项 | 值 |
 | --- | --- |
 | 日期 | 2026-12-23（Asia/Shanghai） |
-| 系统 / Node | Linux 6.6.87.2-microsoft-standard-WSL2 x86_64（WSL2）；Node v24.22.1 / npm 11.19.1（`.tools/node24`，`./scripts/run.sh`） |
+| 系统 / Node | Linux 6.6.114.1-microsoft-standard-WSL2 x86_64（WSL2）；Node v24.22.1 / npm 11.19.1（`.tools/node24`，`./scripts/run.sh`） |
 | 集成分支 / 基线 | `feature/provider-package-export`；基线 `b9abee5`（含 T01–T05 合并：T01 `ee21dca`、T02 `449a33b`、T03 `e793494`、T05 `f73b6a1`、T04 `e5e7a48`） |
 | T06 分支 / worktree | `ticket/ppe-t06-acceptance` / `.worktrees/ppe-t06`；提交 `2953421`（10 张截图、UI 数据目录遮罩与 UI README）、`2af94f3`（文档、错误措辞、计数与清单同步）、本验收记录提交见 `git log` |
 | 自动化环境 | `data/acceptance`（4515）、`data/acceptance-ui`（4516）、`tmp/t06-roundtrip-*` 临时数据目录与临时端口 4525/4526；不触碰 `data/default` 与 `tmp/acceptance` |
@@ -425,7 +425,7 @@ T06 对 `scripts/ui-check.mjs` 的截图遮罩补充：设置页数据目录（�
 | 项 | 值 |
 | --- | --- |
 | 日期 | 2026-12-23（Asia/Shanghai） |
-| 系统 / Node | Linux 6.6.87.2-microsoft-standard-WSL2 x86_64（WSL2）；Node v24.22.1 / npm 11.19.1（`.tools/node24`，`./scripts/run.sh`） |
+| 系统 / Node | Linux 6.6.114.1-microsoft-standard-WSL2 x86_64（WSL2）；Node v24.22.1 / npm 11.19.1（`.tools/node24`，`./scripts/run.sh`） |
 | 集成分支 / 基线 | `feature/provider-package-export`；基线 `689ae08`（T01–T06 已合并并关闭，含 T07 ticket） |
 | T07 分支 / worktree | `ticket/ppe-t07-review-fixes` / `.worktrees/ppe-t07`；提交 `fb594cc`（硬性修复与回归测试）、`9e71686`（判断项清理）、本记录与文档同步提交见 `git log` |
 | 自动化环境 | `data/acceptance`（4515）、`data/acceptance-ui`（4516）、`mkdtemp` 临时目录；不触碰 `data/default` 与 `tmp/acceptance` |
@@ -487,3 +487,4 @@ T06 对 `scripts/ui-check.mjs` 的截图遮罩补充：设置页数据目录（�
 - 结论：T07 两项硬性复核发现均已修复并有自动化回归测试（安装期定义契约拒绝且不替换现有包；含空格路径脱敏）；启动/重建期坏定义与 service 冲突按包降级为 `invalid_package` 且不阻断启动；判断项按 ticket 处理（测试 helper 已上移复用，无保留项）；观察项已文档化；范围、安全与最小披露约束满足。未改 `vendor/**`、`packages/**`、`scripts/release.*`，未新增依赖，未触碰 `tmp/acceptance`、`data/default`。
 - 计数同步：当前基线 `npm test` 93 项、`ui-check` 20 组、脱敏截图 10 张、`check-docs` 39 个 Markdown，已同步到 `README.md`、`AGENTS.md`、`docs/runbook.md`、`docs/technical-design.md`、`docs/core-chain-checklist.md` 与本记录 §1/§2.2；T06 时点 89/89、38、20 组、10 张保留在 §15 与 T06 小节，不篡改历史。
 - 提交：`fb594cc`（硬性修复与回归测试）、`9e71686`（判断项清理）、本记录与文档同步提交见 `git log`；由 merger 合并并关闭 T07 ticket；本记录不修改 ticket 的 `Status`/`Resolution`。
+- 合并后收口：T07 合并后由 lead 在主工作区集成分支（`feature/provider-package-export`，HEAD `251b85a`）复跑 `npm run verify`：**93/93 测试、39 个 Markdown、独立验收环境、UI 20 组全部通过**（Linux 6.6.114.1-microsoft-standard-WSL2 x86_64，Node v24.22.1）；随后清理 T01–T07 的 worktree 与 ticket 分支，工作区干净。
