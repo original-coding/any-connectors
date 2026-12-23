@@ -13,6 +13,7 @@ import { SERVICE_ID } from "./identifiers.js";
 const MANIFEST = "connector.json";
 const INSTALLED = ".installed.json";
 const REQUIRED = ["service", "displayName", "version", "source", "providerReference", "license"];
+const MAX_LOAD_ERROR_LENGTH = 300;
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 // ZIP stores DOS local time, so a local-time Date keeps the recorded fields
 // identical across time zones. Reusing the options keeps exports byte-stable.
@@ -28,6 +29,32 @@ function packageError(status, code, message) {
 
 function invalidPackage(message) {
   return packageError(400, "invalid_package", message);
+}
+
+// A failing entry import can put stack frames or host paths into error.message
+// (e.g. "Cannot find module '/data/packages/x/missing.js' imported from ...").
+// Keep the console message actionable while never exposing stack traces,
+// credentials or absolute paths outside the package directory.
+function loadFailureMessage(error, { service, installedPath }) {
+  const raw = typeof error?.message === "string" ? error.message : "";
+  let message = raw.split(/\r?\n\s+at\s/)[0];
+  const root = resolve(installedPath);
+  message = message.split(pathToFileURL(root).href).join("<package>");
+  message = message.split(root).join("<package>");
+  // Any remaining absolute path points outside the package (e.g. host node_modules).
+  message = message.replace(/(?<![>\w:])(?:file:\/\/\/?|[A-Za-z]:[\\/]|\/)[^\s"'`<>|]+/g, "<path>");
+  message = message.replace(/\s+/g, " ").trim().replace(/[。.;；]+$/g, "");
+  const prefix = `Provider 包 ${service} 加载失败：`;
+  const suffix = "。请修复包入口后重启或重新安装。";
+  if (!message) return `Provider 包 ${service} 加载失败。请检查包入口后重启或重新安装。`;
+  const budget = Math.max(40, MAX_LOAD_ERROR_LENGTH - prefix.length - suffix.length - 1);
+  if (message.length > budget) message = `${message.slice(0, budget - 1)}…`;
+  return `${prefix}${message}${suffix}`;
+}
+
+function loadFailureCode(error) {
+  const code = error?.code;
+  return typeof code === "string" && /^[A-Za-z0-9_]{1,64}$/.test(code) ? code : "package_load_failed";
 }
 
 // Manifest versions are arbitrary strings; keep only filename-safe ASCII and
@@ -418,23 +445,32 @@ export class PackageManager {
     const packages = await this.list();
     const enabled = packages.filter((entry) => entry.enabled && !entry.builtinService);
     const customProviders = [];
+    const loadFailures = [];
     for (const entry of enabled) {
       try {
         const provider = await this.prepareImport(entry.service, entry.installedPath);
         customProviders.push(provider);
       } catch (error) {
-        this.logger.error("package_load_failed", { service: entry.service, message: error.message });
-        throw packageError(
-          error.status && error.status >= 400 && error.status < 600 ? error.status : 500,
-          error.code || "package_load_failed",
-          `Provider 包 ${entry.service} 加载失败：${error.message}`,
-        );
+        // One broken package must not block startup or the other enabled packages:
+        // record the sanitized failure and keep going. Package files and
+        // .installed.json stay untouched so the package remains exportable,
+        // disableable and recoverable.
+        const failure = {
+          service: entry.service,
+          code: loadFailureCode(error),
+          message: loadFailureMessage(error, entry),
+        };
+        loadFailures.push(failure);
+        // Log only the service and error code: no stack, package body, credential
+        // or absolute path is written to the log.
+        this.logger.error("package_load_failed", { service: failure.service, errorCode: failure.code });
       }
     }
     return {
       all: packages,
       builtinServices: packages.filter((entry) => entry.enabled && entry.builtinService).map((entry) => entry.builtinService),
       customProviders,
+      loadFailures,
     };
   }
 }
