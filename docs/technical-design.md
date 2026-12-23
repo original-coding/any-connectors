@@ -108,7 +108,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 
 - 原生 HTML/CSS/JS 最小实现，页面：连接器、Agent 接入、设置；沿用 OpenConnector 已验证的视觉语言、字段引导、状态徽章、错误/空态与动作调试交互。
 - 连接器页覆盖：列表/搜索/状态筛选、详情、凭据/OAuth/扫码/自定义 MCP 接入、连接状态与启停/删除、动作浏览与调试（指南走 `agent.md`、调试走 `POST /v1/actions/:id`）、Provider 包管理（内置/目录/zip、启停、卸载）。
-- Agent 接入页覆盖：MCP/HTTP/OpenAPI 地址（OpenAPI 为 `publicOrigin` 绝对地址并在新窗口打开）、Token 查看/复制/轮换、仅含 URL 与 Bearer Token 的 MCP 配置片段、4 工具说明（直接读取 `/mcp/tools` 与真实 `tools/list` 对齐）。
+- Agent 接入页覆盖：MCP/HTTP/OpenAPI 地址（OpenAPI 为 `publicOrigin` 绝对地址并在新窗口打开）、Token 查看/复制/轮换、仅含 URL 与 Bearer Token 的 MCP 配置片段（服务器名 `any_connectors`）、4 工具说明（直接读取 `/mcp/tools` 与真实 `tools/list` 对齐）。
 - 设置页：版本、数据目录、公开地址、遮蔽的运行时 Token（渲染不请求完整 Token，复制时按需读取写入剪贴板、轮换、跳转 Agent 页）、备份/恢复/重置与最小脱敏日志。
 
 ## 5. 数据、安全与运行

@@ -122,7 +122,7 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 目标行为 | 仅配置 MCP 地址 + Bearer Token；`initialize`、`tools/list` 成功；恰 4 工具 `list_apps`、`search_actions`、`get_action_guide`、`execute_action`；MCP/HTTP/OpenAPI 地址正确；Token 查看/复制/轮换；配置片段与实际参数一致；工具说明与 `/mcp/tools` 一致；发现顺序与单连接默认行为；空态/失败态；OpenAPI 链接可达。 |
+| 目标行为 | 仅配置 MCP 地址 + Bearer Token；`initialize`、`tools/list` 成功；恰 4 工具 `list_apps`、`search_actions`、`get_action_guide`、`execute_action`；MCP/HTTP/OpenAPI 地址正确；Token 查看/复制/轮换；配置片段（服务器名 `any_connectors`）与实际参数一致；工具说明与 `/mcp/tools` 一致；发现顺序与单连接默认行为；空态/失败态；OpenAPI 链接可达。 |
 | 实现位置 | `public/app.js`：`renderAgent()`（`publicOrigin` 端点、OpenAPI 使用 `publicOrigin` 绝对地址并在新窗口打开、Token password 展示/复制/轮换、MCP 配置片段仅 URL + Bearer Token、4 工具直接读取 `/mcp/tools` 并展示发现顺序/默认连接、工具清单失败/空态与重试且保留端点与 Token）；T07 补充：登录成功后清空登录 Token 输入框、`renderAgent` 校验 `/api/status` 与 `/api/agent/token` 形状、轮换逻辑与设置页共用；运行时侧沿用 T03/T04（`/mcp`、`/mcp/tools`、`/v1`、`/openapi.json`）。 |
 | 验证证据 | 测试：`test/onboarding.test.js`「Agent 接入：4 工具与 /mcp/tools 一致，端点/Token/OpenAPI 可达且轮换后旧 Token 失效」；`test/mcp-client.test.js`「真实 MCP 客户端端到端…」与「/v1 与 MCP 等价…」；`test/agent.test.js`（OpenAPI 23 条路径、鉴权、转发）；`test/lifecycle.test.js`「运行时 Token 轮换…」。UI 检查：Agent 页端点/配置片段/4 工具与 `/mcp/tools` 逐项一致、发现顺序与默认连接文案、失败/空态与重试、Token 查看/复制（剪贴板断言）/轮换、旧 Token 401、OpenAPI 链接可达且新窗口。T07 最终核对：真实 `initialize`/`tools/list` 与 `/mcp/tools`、页面逐项比对 title/description/顺序；配置片段解析后仅含 `url` + `headers.Authorization`；点击 OpenAPI 链接在新标签页实际打开公开文档（含 `/mcp`、`/v1/health`，无 `list_connections`）；`/v1/health` 与 `/openapi.json` 可达；Token 不出现在地址栏；截图：[07-agent-access.png](acceptance/ui/07-agent-access.png)（Token 遮蔽、配置片段使用 `<RUNTIME_TOKEN>`）。 |
 | 状态 | **通过（自动化）**；真实外部 MCP 客户端接入由 T04 真实客户端测试与本节覆盖，真实环境验证见第 4 节。 |

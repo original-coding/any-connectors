@@ -1116,7 +1116,8 @@ try {
   const configJson = await page.evaluate(() => document.querySelector("#mcp-config")?.firstChild?.nodeValue || "");
   let parsedConfig;
   try { parsedConfig = JSON.parse(configJson); } catch { throw new Error("MCP 配置片段应为合法 JSON。"); }
-  const configServer = parsedConfig?.mcpServers?.["any-connectors"];
+  if (!parsedConfig?.mcpServers || Object.keys(parsedConfig.mcpServers).join(",") !== "any_connectors") throw new Error("MCP 服务名应使用 any_connectors。");
+  const configServer = parsedConfig.mcpServers.any_connectors;
   if (!configServer || Object.keys(configServer).sort().join(",") !== "headers,url") throw new Error("MCP 配置片段应仅包含 url 与 headers。");
   if (configServer.url !== `${origin}/mcp`) throw new Error("MCP 配置片段的 URL 与页面端点不一致。");
   if (Object.keys(configServer.headers || {}).join(",") !== "Authorization" || configServer.headers.Authorization !== `Bearer ${token}`) throw new Error("MCP 配置片段应仅含 Authorization: Bearer Token。");
@@ -1163,7 +1164,8 @@ try {
   const rotatedConfigNode = await page.evaluate(() => document.querySelector("#mcp-config")?.firstChild?.nodeValue || "");
   let rotatedConfig;
   try { rotatedConfig = JSON.parse(rotatedConfigNode); } catch { throw new Error("轮换后的 MCP 配置片段应为合法 JSON。"); }
-  const rotatedServer = rotatedConfig?.mcpServers?.["any-connectors"];
+  if (!rotatedConfig?.mcpServers || Object.keys(rotatedConfig.mcpServers).join(",") !== "any_connectors") throw new Error("轮换后 MCP 服务名应保持 any_connectors。");
+  const rotatedServer = rotatedConfig.mcpServers.any_connectors;
   if (!rotatedServer || rotatedServer.url !== `${origin}/mcp` || Object.keys(rotatedServer.headers || {}).join(",") !== "Authorization" || rotatedServer.headers.Authorization !== `Bearer ${newToken}`) throw new Error("轮换后配置片段应使用新 Token 且仅含 URL + Bearer Token。");
   if (rotatedConfigNode.includes(oldAgentToken)) throw new Error("轮换后配置片段不应保留旧 Token。");
   const oldTokenCheck = await fetch(`${origin}/mcp/tools`, { headers: { authorization: `Bearer ${oldAgentToken}` } });

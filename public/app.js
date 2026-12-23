@@ -1333,7 +1333,7 @@ async function renderAgent() {
   state.agentOrigin = origin;
   const tools = Array.isArray(toolsData?.tools) ? toolsData.tools : [];
   state.agentTools = tools;
-  const config = JSON.stringify({ mcpServers: { "any-connectors": { url: `${origin}/mcp`, headers: { Authorization: `Bearer ${token}` } } } }, null, 2);
+  const config = JSON.stringify({ mcpServers: { any_connectors: { url: `${origin}/mcp`, headers: { Authorization: `Bearer ${token}` } } } }, null, 2);
   let toolsHtml;
   if (toolsError) {
     toolsHtml = `<div id="agent-error" class="alert error" role="alert">加载 MCP 工具清单失败：${esc(toolsError.message || "请稍后重试。")}</div>`;
