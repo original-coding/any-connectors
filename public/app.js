@@ -199,7 +199,7 @@ function formatTime(value) {
 }
 
 function statusText(status) {
-  return ({ connected: "已连接", not_configured: "待配置", disabled: "已禁用" })[status] || status;
+  return ({ connected: "已连接", not_configured: "待配置", disabled: "已禁用", load_failed: "加载失败" })[status] || status;
 }
 
 function kindText(kind) {
@@ -352,14 +352,17 @@ function renderConnectorList() {
     return;
   }
   $("#connector-list").innerHTML = `<div class="cards">${filtered.map((item) => {
-    const description = item.kind === "mcp" ? (item.endpoint || "远端 MCP 服务") : (item.description || item.authLabels?.join(" / ") || "Provider");
-    const descriptionHtml = item.kind === "mcp" ? esc(description) : linkify(description);
+    const description = item.status === "load_failed"
+      ? "Provider 包加载失败，动作未注册；请在详情中查看错误并处理。"
+      : item.kind === "mcp" ? (item.endpoint || "远端 MCP 服务") : (item.description || item.authLabels?.join(" / ") || "Provider");
+    const descriptionHtml = item.kind === "mcp" || item.status === "load_failed" ? esc(description) : linkify(description);
     const categories = (item.categories || []).slice(0, 2).join(" / ");
+    const footText = item.status === "connected" || item.status === "load_failed" ? "查看详情" : item.status === "disabled" ? "已禁用" : "配置 →";
     return `
     <article class="card" data-service="${esc(item.service)}">
       <div class="card-top"><div><h3>${esc(item.displayName)}</h3><div class="meta">${esc(item.service)} · ${esc(kindText(item.kind))}${categories ? ` · ${esc(categories)}` : ""}</div></div><span class="badge ${item.status}">${esc(statusText(item.status))}</span></div>
       <p class="desc">${descriptionHtml}</p>
-      <div class="card-foot"><span>${item.actionCount || 0} 个动作${item.version ? ` · v${esc(item.version)}` : ""}</span><span>${item.status === "connected" ? "查看详情" : item.status === "disabled" ? "已禁用" : "配置 →"}</span></div>
+      <div class="card-foot"><span>${item.actionCount || 0} 个动作${item.version ? ` · v${esc(item.version)}` : ""}</span><span>${footText}</span></div>
     </article>`;
   }).join("")}</div>`;
   $$("#connector-list .card").forEach((card) => card.addEventListener("click", (event) => {
@@ -388,6 +391,38 @@ async function renderDetail() {
       </div>`;
     $("#back").addEventListener("click", goBackToList);
     $("#enable").addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/enable`, "启用"));
+    $("#uninstall").addEventListener("click", () => uninstallPackage(service));
+    return;
+  }
+  if (detail.loadFailedPackage) {
+    const packageInfo = detail.package;
+    const loadError = detail.loadError || { code: "package_load_failed", message: "Provider 包加载失败。" };
+    $("#view").innerHTML = `
+      <button class="back" id="back">← 返回连接器</button>
+      <div class="detail-head">
+        <div><h1>${esc(detail.displayName)}</h1>
+          <div class="detail-meta">
+            <span class="badge load_failed">加载失败</span>
+            <span class="tag">${esc(kindText("custom"))}</span><span>${esc(detail.service)}</span>
+            ${packageInfo?.version ? `<span>v${esc(packageInfo.version)}</span>` : ""}
+          </div>
+        </div>
+        <div class="page-actions">
+          <button class="button" id="disable-package">禁用包</button>
+          <button class="button danger" id="uninstall">卸载包</button>
+        </div>
+      </div>
+      <div class="panel load-failure-panel" id="load-failure">
+        <h3>Provider 包加载失败</h3>
+        <p class="panel-sub">包文件与本地连接仍然保留，但 Provider 动作当前未注册，不会出现在动作目录、MCP 或 /v1 中。修复包入口后重启或重新启用、重新安装有效包即可恢复；修复前也可以禁用或卸载该包。</p>
+        <div class="alert error load-error" role="alert" id="load-error">
+          <div class="load-error-code">错误码：<code>${esc(loadError.code)}</code></div>
+          <div class="load-error-message">${esc(loadError.message)}</div>
+        </div>
+        <p class="hint mt">错误信息已脱敏，不包含凭据与包外路径；需要排查时可查看本地日志中的 <code>package_load_failed</code> 事件。</p>
+      </div>`;
+    $("#back").addEventListener("click", goBackToList);
+    $("#disable-package").addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/disable`, "禁用包"));
     $("#uninstall").addEventListener("click", () => uninstallPackage(service));
     return;
   }

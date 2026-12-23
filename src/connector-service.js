@@ -60,6 +60,27 @@ export class ConnectorService {
     const connectors = [];
     for (const [service, source] of names) {
       const provider = catalogByService.get(service);
+      // An enabled custom entry package recorded as failed by the current runtime
+      // generation is shown as load_failed, never as disabled or available.
+      const failure = source.package && source.package.enabled !== false && !source.package.builtinService
+        ? this.loadFailure(service)
+        : undefined;
+      if (failure) {
+        connectors.push({
+          service,
+          displayName: source.package.displayName,
+          categories: [],
+          authTypes: [],
+          authLabels: [],
+          actionCount: 0,
+          status: "load_failed",
+          kind: "custom",
+          version: source.package.version,
+          source: source.package.source,
+          loadError: failure,
+        });
+        continue;
+      }
       if (!provider) {
         if (source.package) {
           connectors.push({
@@ -106,6 +127,16 @@ export class ConnectorService {
     return connectors.sort((a, b) => a.displayName.localeCompare(b.displayName));
   }
 
+  /** Load failure recorded by the RuntimeManager for the current runtime generation. */
+  loadFailure(service) {
+    const failure = this.runtime?.loadFailures?.get?.(service);
+    if (!failure) return undefined;
+    return {
+      code: typeof failure.code === "string" && failure.code ? failure.code : "package_load_failed",
+      message: typeof failure.message === "string" && failure.message ? failure.message : "Provider 包加载失败。",
+    };
+  }
+
   publicConnection(connection) {
     return {
       configured: Boolean(connection.configured),
@@ -126,6 +157,20 @@ export class ConnectorService {
     const packageEntry = installed.find((entry) => entry.service === service || entry.builtinService === service);
     const mcp = customMcp.find((entry) => entry.service === service);
     if (!source && !packageEntry && !mcp) throw this.httpError(404, "connector_not_found", "连接器不存在。");
+    // Enabled custom entry package that failed to load in this runtime generation:
+    // return package-only detail instead of depending on a runtime provider.
+    const loadFailure = packageEntry && packageEntry.service === service && !packageEntry.builtinService && packageEntry.enabled
+      ? this.loadFailure(service)
+      : undefined;
+    if (loadFailure) {
+      return {
+        service,
+        displayName: packageEntry.displayName,
+        loadFailedPackage: true,
+        loadError: loadFailure,
+        package: this.publicPackage(packageEntry),
+      };
+    }
     let provider;
     try {
       provider = await this.runtime.json(`/api/providers/${encodeURIComponent(service)}?locale=zh-CN`);

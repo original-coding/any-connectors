@@ -9,6 +9,9 @@ export class RuntimeManager {
     this.config = config;
     this.runtime = undefined;
     this.prepared = undefined;
+    // Per-package load failures from the current runtime generation, keyed by
+    // service. Reset on every open()/close() so recovery clears stale state.
+    this.loadFailures = new Map();
     this.queue = Promise.resolve();
   }
 
@@ -26,6 +29,7 @@ export class RuntimeManager {
   }
 
   async open() {
+    this.loadFailures = new Map();
     const loaded = await this.packages.loadEnabled();
     const prepared = await getConnectorBuildOptions({ providers: loaded.builtinServices });
     const assetsRoot = prepared.assets[0];
@@ -53,13 +57,20 @@ export class RuntimeManager {
       throw error;
     }
     this.prepared = prepared;
+    this.loadFailures = new Map((loaded.loadFailures || []).map((failure) => [
+      failure.service,
+      { code: failure.code, message: failure.message },
+    ]));
     this.logger.info("runtime_started", {
       enabledProviders: loaded.all.filter((entry) => entry.enabled).map((entry) => entry.service),
+      loadedProviders: loaded.customProviders.map((provider) => provider.definition.service),
+      failedProviders: [...this.loadFailures.keys()],
       builtinCount: loaded.builtinServices.length,
     });
   }
 
   async close() {
+    this.loadFailures = new Map();
     if (this.runtime) {
       try { await this.runtime.close(); } catch { /* already closed */ }
       this.runtime = undefined;
