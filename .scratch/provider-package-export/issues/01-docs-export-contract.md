@@ -1,6 +1,6 @@
 # T01 导出能力与加载失败降级契约文档
 
-> Status: ready-for-agent
+> Status: resolved
 > Slice: 契约
 > Blocked by: none
 > Write scope: `docs/functional-design.md`、`docs/technical-design.md`、`docs/connector-packages.md`、`docs/runbook.md`。只改这四份目标文档；不改代码、测试、脚本、vendor、packages、验收记录、截图或 `.scratch` 其他文件。
@@ -91,3 +91,25 @@
 - `./scripts/run.sh node scripts/check-docs.mjs` 通过。
 - `git diff` 仅涉及写作用域内四份文档；提交信息为中文。
 - 实现阶段（T02–T06）可直接以本 ticket 与四份文档作为契约验收，无需再向 lead 询问设计决定。
+
+## Resolution
+
+- **提交**：合并提交 `ee21dca`（`合并 T01：导出与加载失败降级契约文档`，主工作区 `feature/provider-package-export` 上 `git merge --no-ff ticket/ppe-t01-docs`，无冲突）；实现提交 `f8dd1ed`（`文档：补充 Provider 资源包导出与加载失败降级契约`，worktree `.worktrees/ppe-t01`，基线 `4dcb820`）。
+- **修改文件**：仅写作用域四份文档——`docs/functional-design.md`、`docs/technical-design.md`、`docs/connector-packages.md`、`docs/runbook.md`（4 files changed, 73 insertions(+), 14 deletions(-)）；未改代码、`vendor/`、`packages/`、验收记录、`AGENTS.md`、`README.md`、`.scratch` 其他文件。
+- **契约核对（要点 1–7）**：
+  1. 导出 API：`GET /api/packages/:service/export` 与 `GET /api/packages/bundled/:service/export` 在技术设计 §4.2/§4.4、包规范 §2、runbook §4.1 一致；成功响应 200 二进制 zip，`Content-Type: application/zip`、`Content-Disposition: attachment; filename="<service>-<version>.zip"`、`Content-Length`、`X-Package-SHA256`（64 位小写 hex，整份 zip）。
+  2. 错误：404 `package_not_found`、非法 `service` 路径 404、400 `package_not_exportable`、400 `invalid_package`，沿用管理面 `{error:{code,message}}` JSON 信封，四份文档一致。
+  3. 导出内容：唯一顶层 `<service>/`、包内常规文件（含包自带真实 `node_modules`）、排除 `.installed.json` 与全部符号链接/junction、不读包外路径、稳定排序与固定时间戳/压缩参数保证 SHA-256 稳定、不生成 `.sha256` 文件；技术设计与包规范一致。
+  4. 独立于 runtime：不加载入口、不读凭据/数据、不触发重启或连接变更；禁用包、加载失败包、清单合法但入口不可加载/缺失的包可导出，清单缺失/损坏返回 `invalid_package`。
+  5. 加载失败降级：按包记录并继续加载其他包；失败 Provider 不进入目录/`/v1`/MCP；列表 `status: "load_failed"` + `loadError`，详情 `loadFailedPackage: true` + `loadError` + `package`（`enabled: true`）；修复、重装、禁用后重新启用可恢复；与安装期非破坏性校验区分。
+  6. 控制台：详情页（正常/禁用/加载失败）与安装弹窗未安装随包 custom entry 提供导出；`builtinService` 不提供；已安装包不在弹窗重复提供；结果对话框含文件名、完整可复制 SHA-256、关闭；无 `.sha256` 下载。
+  7. 构建/依赖/边界：release 不强制 Provider zip/`.sha256`，不新增运行时依赖（复用 `fflate` 与 Node `crypto`），不改 Provider 业务代码、不把禅道改为内置 Provider，未触碰人工验收环境。
+- **验证**（合并后集成分支 `ee21dca`，Node v24.22.1，`./scripts/run.sh`）：
+  - `./scripts/run.sh node scripts/check-docs.mjs` → 通过：扫描 38 个 Markdown 文件。
+  - `./scripts/run.sh npm test` → 59/59 通过（fail 0、cancelled 0、skipped 0）。
+  - `git status --short` 干净；`.worktrees/ppe-t01` 保留未删除。
+- **复核结论 / 保留意见**：
+  - 四份文档相互一致，未发现与 ticket 契约要点冲突或遗漏；允许合并并关闭。
+  - 保留意见（非阻塞，T06 处理）：`docs/technical-design.md` §7 仍写 `npm test`（59 项）与 `ui-check.mjs`（19 组）并已列出新增导出/加载失败自动化与 UI 检查；T02–T05 落地后实际数量会变化，T06 需统一同步此两处计数及 `docs/runbook.md` §6.2 数量说明。
+  - 提醒 T02：`technical-design.md` 明确“排除 `.installed.json`（任意层级）”，与现有 `treeChecksum()` 在任意层级跳过 `.installed.json` 的行为一致，实现时请保持两条路径同一规则。
+  - 契约要点 7 中的“不改 Provider 业务代码/不把自研连接器改成内置 Provider/不触碰人工验收环境”为实现约束，未写入目标文档正文（符合目标文档原则）；现有文档已明确禅道为 custom entry 包、四个内置 Provider 为 `builtinService`。
