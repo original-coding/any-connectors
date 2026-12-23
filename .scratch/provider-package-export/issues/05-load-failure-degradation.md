@@ -1,6 +1,6 @@
 # T05 加载失败降级（启动不因坏包失败 + 失败状态暴露 + 失败包可导出）
 
-> Status: ready-for-agent
+> Status: resolved
 > Slice: 加载失败降级
 > Blocked by: T02
 > Write scope: `src/package-manager.js`、`src/runtime-manager.js`、`src/connector-service.js`、`public/app.js`、`public/styles.css`、`test/package-load-failure.test.js`（新文件）。不改 `src/app.js`、`scripts/**`、`vendor/**`、`packages/**`、`docs/**`。与 T03 并行：`src/connector-service.js` 只做失败状态/详情分支，不实现导出 API 路由与导出方法（T03 负责；如遇文本冲突由 merger 处理）。不实现导出按钮（T04 负责把导出按钮加到失败详情）。
@@ -102,3 +102,18 @@
 - 坏包不阻断启动；失败状态按上述 API 契约暴露；失败包可导出（核心）、可禁用/卸载；正常 Provider 与内置 Provider 不受影响；修复/重装/重新启用可恢复。
 - `./scripts/run.sh npm test` 通过；不触碰 `tmp/acceptance`、`data/default`；不新增依赖；不改 `vendor/**`、`packages/**`、`src/app.js`（T03 负责）、`scripts/ui-check.mjs`（T04 负责）。
 - 提交信息中文；完成时不要自行改 `Status` 或追加 `## Resolution`（由 merger 关闭）。
+
+## Resolution
+
+- 合并：`f73b6a1`（`--no-ff`，无冲突）；实现提交 `d76dd1d`（加载失败降级）、`36288be`（补充失败错误码传播测试）；分支内 `297b8f0` 已合入 T03（`e793494`），合并在集成分支 `5b2279e` 之上。
+- 修改文件：`src/package-manager.js`、`src/runtime-manager.js`、`src/connector-service.js`、`public/app.js`、`public/styles.css`、`test/package-load-failure.test.js`（新增）。未触碰 T03 的 `src/app.js` 路由、`ConnectorService.exportPackage()` 与 `test/package-export-api.test.js`（与集成分支逐字节一致，无重复改动或回退）。
+- 复核要点：
+  - `loadEnabled()` 仅按包捕获 `prepareImport()` 失败并记录 `{ service, code, message }` 后继续；`RuntimeManager.open()` 仅把成功的 `customProviders` 传给 runtime，`createConnectorRuntime` 等全局错误仍抛出；`loadFailures` 在 `open()`/`close()` 重置，`restart()` 后旧失败清除；不删包、不改 `.installed.json` 的 `enabled` 与包文件。
+  - 失败消息由 `loadFailureMessage()` 脱敏：丢弃堆栈帧、包根路径替换为 `<package>`、其余绝对路径替换为 `<path>`、合并空白、截断至 ≤300 字符；`loadFailureCode()` 保留失败错误自身合法 `code`（如 `invalid_package`），否则回落 `package_load_failed`；日志 `package_load_failed` 仅含 `service` 与 `errorCode`。
+  - `listConnectors()` 对「已安装、启用、custom entry 且本次加载失败」的包返回 `status: "load_failed"` + `loadError`（`kind: "custom"`、`actionCount: 0`），禁用包仍为 `disabled` 且无 `loadError`；`detail()` 对同类包优先返回 `loadFailedPackage: true` + `loadError` + `package.enabled: true`，未记录失败时保留原回退；`/api/packages` 行为未变。
+  - 控制台列表显示「加载失败」徽章/文案与「查看详情」，失败详情含脱敏错误与「禁用包」「卸载包」入口，不显示动作/接入表单；未新增导出按钮（留给 T04）；4 项筛选与计数逻辑未被破坏，`load_failed` 只出现在「全部」。
+  - 测试覆盖 ticket 最低项：坏入口后 `restart()` 与冷重建仍启动、失败状态与详情、包与元数据不变、日志脱敏、MCP/`/v1`/`/api/actions*` 不可见且正常 Provider 可用、失败包经 T02 核心导出、修复+重启/禁用/重新启用/重装恢复、三类错误消息脱敏与错误码传播；其余 Provider 与内置包不受影响。
+  - 说明：全局 runtime 创建失败仍抛出由代码路径保证（`RuntimeManager.open()` 未包裹），未新增单独用例；安装期入口校验不回归由既有 `test/package.test.js` 覆盖。
+- 验证结果：`./scripts/run.sh npm test` 89/89 通过；`./scripts/run.sh node scripts/check-docs.mjs` 通过（扫描 38 个 Markdown）；`./scripts/run.sh node scripts/ui-check.mjs` 19 组通过；合并后 `git status --short` 干净；未触碰 `tmp/acceptance`、`data/default`，未新增依赖，未删除 worktree。
+- 给 T04 的注意：失败详情分支位于 `public/app.js` 的 `detail.loadFailedPackage` 分支（`#load-failure`、`#disable-package`、`#uninstall` 为既有元素），导出按钮请加在该分支的 `.page-actions` 与禁用分支；当前 `scripts/ui-check.mjs` 19 组尚未覆盖失败包详情与导出按钮，需在 T04 补充失败包导出检查。失败详情无动作/接入表单，也尚无包版本外的额外操作区。
+- 给 T06 的注意：本 ticket 仅完成加载失败降级与控制台失败视图，导出按钮/结果对话框与 UI 检查属 T04；T04 合并后需重跑 `npm test`（89 项）、`ui-check`（覆盖失败包导出）与验收记录/文档同步；`docs/technical-design.md` §4.4、`docs/connector-packages.md` §2/§3、`docs/functional-design.md` §2.1/§2.2/§2.4、`docs/runbook.md` §4.2/§7 已由 T01 写入并与本实现一致，T06 只需核对与补验收证据。
