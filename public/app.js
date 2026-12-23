@@ -387,11 +387,12 @@ async function renderDetail() {
       <button class="back" id="back">← 返回连接器</button>
       ${pageHead(detail.displayName, "Provider 包已禁用，连接与凭据仍保留。")}
       <div class="panel"><p class="panel-sub">重新启用后，连接器和动作会恢复；卸载包会同时删除本地连接。禁用/卸载都不会影响远端账号。</p>
-        <div class="row"><button class="button primary" id="enable">启用</button><button class="button danger" id="uninstall">卸载包</button></div>
+        <div class="row">${!detail.package?.builtinService ? `<button class="button" id="export-package" type="button">导出资源包</button>` : ""}<button class="button primary" id="enable">启用</button><button class="button danger" id="uninstall">卸载包</button></div>
       </div>`;
     $("#back").addEventListener("click", goBackToList);
     $("#enable").addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/enable`, "启用"));
     $("#uninstall").addEventListener("click", () => uninstallPackage(service));
+    $("#export-package")?.addEventListener("click", (event) => exportProviderPackage(service, "installed", event.currentTarget));
     return;
   }
   if (detail.loadFailedPackage) {
@@ -408,6 +409,7 @@ async function renderDetail() {
           </div>
         </div>
         <div class="page-actions">
+          ${!detail.package?.builtinService ? `<button class="button" id="export-package" type="button">导出资源包</button>` : ""}
           <button class="button" id="disable-package">禁用包</button>
           <button class="button danger" id="uninstall">卸载包</button>
         </div>
@@ -424,6 +426,7 @@ async function renderDetail() {
     $("#back").addEventListener("click", goBackToList);
     $("#disable-package").addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/disable`, "禁用包"));
     $("#uninstall").addEventListener("click", () => uninstallPackage(service));
+    $("#export-package")?.addEventListener("click", (event) => exportProviderPackage(service, "installed", event.currentTarget));
     return;
   }
   const connected = detail.connection?.configured;
@@ -446,7 +449,7 @@ async function renderDetail() {
       <div class="page-actions">
         ${homepage ? `<a class="button ghost" href="${esc(homepage)}" target="_blank" rel="noopener noreferrer">官网 ↗</a>` : ""}
         ${mcpInfo ? `<button class="button" id="disable">${disabled ? "启用服务" : "禁用服务"}</button><button class="button danger" id="delete-mcp">删除服务</button>` : ""}
-        ${packageInfo ? `<button class="button" id="disable-package">${packageInfo.enabled ? "禁用包" : "启用包"}</button><button class="button danger" id="uninstall">卸载包</button>` : ""}
+        ${packageInfo ? `${!packageInfo.builtinService ? `<button class="button" id="export-package" type="button">导出资源包</button>` : ""}<button class="button" id="disable-package">${packageInfo.enabled ? "禁用包" : "启用包"}</button><button class="button danger" id="uninstall">卸载包</button>` : ""}
       </div>
     </div>
     ${detail.description || detail.help ? `<div class="panel intro-panel" id="provider-intro">
@@ -471,6 +474,7 @@ async function renderDetail() {
   $("#disable-package")?.addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/${packageInfo.enabled ? "disable" : "enable"}`, packageInfo.enabled ? "禁用包" : "启用包"));
   $("#delete-mcp")?.addEventListener("click", () => deleteMcpService(service));
   $("#uninstall")?.addEventListener("click", () => uninstallPackage(service));
+  $("#export-package")?.addEventListener("click", (event) => exportProviderPackage(service, "installed", event.currentTarget));
   await refreshDetailBody();
 }
 
@@ -1182,9 +1186,12 @@ async function openPackageModal() {
     <h2>安装 Provider 包</h2>
     <p class="modal-sub">人工分发：从本机目录、zip 或仓库内置的可选包安装。安装第三方 Provider 代码即表示信任其来源。</p>
     <h3 class="small-text">内置可选包</h3>
-    <div class="package-grid mt">${(packages.available || []).map((item) => `
-      <div class="package-row"><div><strong>${esc(item.displayName)}</strong><div class="meta">${esc(item.service)} · v${esc(item.version)}</div></div>
-      ${installedServices.has(item.service) ? `<span class="badge connected">已安装</span>` : `<button class="button small primary" data-bundled="${esc(item.service)}">安装</button>`}</div>`).join("")}</div>
+    <div class="package-grid mt">${(packages.available || []).map((item) => {
+      const installed = installedServices.has(item.service);
+      const exportable = !installed && !item.builtinService && item.entry;
+      return `<div class="package-row"><div><strong>${esc(item.displayName)}</strong><div class="meta">${esc(item.service)} · v${esc(item.version)}</div></div>
+      ${installed ? `<span class="badge connected">已安装</span>` : `<div class="row package-row-actions"><button class="button small primary" data-bundled="${esc(item.service)}">安装</button>${exportable ? `<button class="button small" type="button" data-export-bundled="${esc(item.service)}">导出</button>` : ""}</div>`}</div>`;
+    }).join("")}</div>
     <div class="divider"></div>
     <div class="field"><label for="package-path">本地目录路径</label><input id="package-path" class="input" placeholder="/path/to/provider-package" autocomplete="off"><p class="help">目录必须包含 connector.json 与 OpenConnector 兼容入口。</p></div>
     <div class="field"><label for="package-file">或上传 zip</label><input id="package-file" class="input" type="file" accept=".zip,application/zip"></div>
@@ -1200,6 +1207,9 @@ async function openPackageModal() {
       await api("/api/packages/install", { method: "POST", body: { service: button.dataset.bundled } });
       closeModal(); toast("Provider 包已安装。", "ok"); await renderConnectors(); await openConnectorAfterInstall(button.dataset.bundled);
     } catch (error) { toast(error.message, "error"); }
+  }));
+  $$("[data-export-bundled]", modal).forEach((button) => button.addEventListener("click", (event) => {
+    exportProviderPackage(button.dataset.exportBundled, "bundled", event.currentTarget);
   }));
   $("#install-path", modal).addEventListener("click", async (event) => {
     const button = event.currentTarget;
@@ -1500,6 +1510,63 @@ async function renderSettings() {
     try { await api("/api/logs", { method: "DELETE" }); toast("日志已清空。", "ok"); await renderSettings(); }
     catch (error) { toast(error.message, "error"); }
   });
+}
+
+/** Extract the download file name from a Content-Disposition attachment header. */
+function exportedZipFilename(disposition, fallback) {
+  const raw = /filename="([^"]+)"/i.exec(disposition || "")?.[1] || "";
+  // Only accept a plain file name; never let a response header contribute a path.
+  const cleaned = raw.trim().replace(/[\r\n]/g, "").split(/[\\/]/).pop();
+  return cleaned || fallback;
+}
+
+function exportPackagePath(service, source) {
+  const encoded = encodeURIComponent(service);
+  return source === "bundled" ? `/api/packages/bundled/${encoded}/export` : `/api/packages/${encoded}/export`;
+}
+
+/** Export result dialog: file name, full copyable SHA-256 and close; no .sha256 download. */
+function openExportResultModal({ filename, sha256, source, service }) {
+  const hasSha256 = /^[0-9a-f]{64}$/i.test(sha256);
+  const modal = openModal(`
+    <div id="export-result" data-export-source="${esc(source)}" data-export-service="${esc(service)}">
+      <h2>资源包已导出</h2>
+      <p class="modal-sub">已下载 <code class="export-result-filename" id="export-result-filename">${esc(filename)}</code>。可再次通过「安装 Provider 包」上传该 zip 安装到本机或其他 any-connectors；请妥善保管文件与下方 SHA-256。</p>
+      <div class="field">
+        <label for="export-result-sha256">SHA-256（整份 zip）</label>
+        <div class="token-row export-sha-row">
+          <input id="export-result-sha256" class="input export-sha256" type="text" value="${esc(sha256)}" readonly autocomplete="off" aria-label="导出文件 SHA-256" placeholder="${hasSha256 ? "" : "响应未提供 SHA-256"}">
+          <button class="button small" id="copy-export-sha256" type="button" ${hasSha256 ? "" : "disabled"}>复制</button>
+        </div>
+        <p class="help" id="export-sha256-help">${hasSha256 ? "完整 64 位 SHA-256；导出不会另存或下载 .sha256 文件。" : "响应未提供有效 SHA-256，请通过其他方式核对导出文件。"}</p>
+      </div>
+      <div class="modal-actions"><button class="button primary" id="close-export-result" type="button">关闭</button></div>
+    </div>
+  `);
+  $("#copy-export-sha256", modal)?.addEventListener("click", () => copyText(sha256, "SHA-256 已复制。"));
+  $("#close-export-result", modal)?.addEventListener("click", closeModal);
+  return modal;
+}
+
+async function exportProviderPackage(service, source = "installed", triggerButton) {
+  if (!service) return;
+  if (triggerButton) setBusy(triggerButton, true, "导出中…");
+  try {
+    const response = await api(exportPackagePath(service, source), { raw: true });
+    const blob = await response.blob();
+    const filename = exportedZipFilename(response.headers.get("content-disposition"), `${service}.zip`);
+    const sha256 = (response.headers.get("x-package-sha256") || "").trim();
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    openExportResultModal({ filename, sha256, source, service });
+  } catch (error) {
+    toast(error.message || "导出失败，请稍后重试。", "error");
+  } finally {
+    if (triggerButton) setBusy(triggerButton, false);
+  }
 }
 
 async function downloadBackup() {
