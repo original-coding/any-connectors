@@ -100,9 +100,9 @@ sha256sum zentao-1.0.0.zip   # 与响应头 X-Package-SHA256 及界面显示的 
 ```
 
 - 导出响应为二进制 zip：`Content-Type: application/zip`、`Content-Disposition: attachment; filename="<service>-<version>.zip"`、`Content-Length`、`X-Package-SHA256`；不提供 `.sha256` 下载路由，也不在数据目录或包目录生成 `.sha256` 文件。
-- 导出只含包自身文件（`connector.json`、入口/Provider 代码、资源文件与包自带真实 `node_modules`），不含 `.installed.json`、安装临时目录、宿主 `node_modules` 链接/junction、凭据与数据；不加载 Provider 入口、不访问 runtime，禁用包与加载失败包也可导出（清单损坏返回 `invalid_package`）。
+- 导出只含包自身文件（`connector.json`、入口/Provider 代码、资源文件与包自带真实 `node_modules`），不含 `.installed.json`、安装临时目录、宿主 `node_modules` 链接/junction、凭据与数据；不加载 Provider 入口、不访问 runtime，禁用包与加载失败包也可导出；已安装目录或清单不存在返回 404 `package_not_found`，清单存在但损坏/非法返回 400 `invalid_package`；随包目录不存在返回 404 `package_not_found`，随包目录存在但清单缺失/损坏/非法返回 400 `invalid_package`。
 - 导出 zip 可直接在另一 any-connectors 实例通过控制台「安装 Provider 包」上传，或 `curl -sS -X POST http://<host>:<port>/api/packages/install -H "Authorization: Bearer $TOKEN" -F file=@zentao-1.0.0.zip` 安装并加载动作。分发仍以人工 zip/本机目录为主，不建 registry 或自动更新；构建期不强制生成 Provider zip 或 `.sha256`。
-- 导出错误码：`package_not_exportable`（400，`builtinService` 包不可导出）、`package_not_found`（404，未安装/随包不存在）、`invalid_package`（400，清单缺失/损坏/非法或 `service` 不一致）；非法 `service` 路径返回 404，错误均为管理面 JSON 信封。
+- 导出错误码：`package_not_exportable`（400，`builtinService` 包不可导出）、`package_not_found`（404，已安装目录或清单不存在，或随包目录不存在）、`invalid_package`（400，清单存在但损坏/非法或 `service` 不一致；随包目录存在但清单缺失亦为 400）；非法 `service` 路径返回 404，错误均为管理面 JSON 信封。
 
 ### 4.2 加载失败降级
 
@@ -174,18 +174,18 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 该环境 Token
 ### 6.2 自动化测试与验收
 
 ```sh
-./scripts/run.sh npm test                                  # 离线自动化测试（59 项）
+./scripts/run.sh npm test                                  # 离线自动化测试（89 项）
 ANY_CONNECTORS_NETWORK_TESTS=1 ./scripts/run.sh npm test   # 额外执行未修改 Hacker News 外网动作
 ./scripts/run.sh node scripts/check-docs.mjs               # 文档与 ticket 相对链接检查
 ./scripts/run.sh node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）
-./scripts/run.sh node scripts/ui-check.mjs                 # 19 组无头 Chrome UI 检查（data/acceptance-ui、4516；需 Chrome + playwright-core）
-UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs   # 重新生成脱敏截图到 docs/acceptance/ui/
+./scripts/run.sh node scripts/ui-check.mjs                 # 20 组无头 Chrome UI 检查（data/acceptance-ui、4516；需 Chrome + playwright-core）
+UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs   # 重新生成 10 张脱敏截图到 docs/acceptance/ui/
 ./scripts/run.sh npm run verify                            # 测试 + 文档检查 + 独立验收 + UI 检查
 ./scripts/run.sh node scripts/measure-runtime.mjs          # 复测 vendor/依赖体积与启动数据
 ./scripts/run.sh node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网安装原生依赖，见第 7 节）
 ```
 
-`npm run verify` 运行测试、文档与 ticket 检查、独立验收环境（`data/acceptance`、端口 `4515`）与无头 UI 检查；完成后清理自动化验收数据，不读取/覆盖 `data/default` 与人工验收环境。UI 检查使用 `data/acceptance-ui` 与端口 `4516`；缺少本机 Chrome 与 `playwright-core` 时明确跳过。普通 `ui-check` 只写被忽略的 `data/acceptance-ui-result.png`；仅当设置 `UI_SCREENSHOT_DIR` 时写入 `docs/acceptance/ui/`（8 张脱敏 PNG + README，见 [docs/acceptance/ui/](acceptance/ui/README.md)）。
+`npm run verify` 运行测试、文档与 ticket 检查、独立验收环境（`data/acceptance`、端口 `4515`）与无头 UI 检查；完成后清理自动化验收数据，不读取/覆盖 `data/default` 与人工验收环境。UI 检查使用 `data/acceptance-ui` 与端口 `4516`；缺少本机 Chrome 与 `playwright-core` 时明确跳过。普通 `ui-check` 只写被忽略的 `data/acceptance-ui-result.png`；仅当设置 `UI_SCREENSHOT_DIR` 时写入 `docs/acceptance/ui/`（10 张脱敏 PNG + README，见 [docs/acceptance/ui/](acceptance/ui/README.md)）。
 
 `./scripts/run.sh node scripts/baseline.mjs` 从完整 1.12.1 tarball 解出原生包到 `tmp/baseline/native/package`，首次或依赖缺失时在解出目录内执行 `npm install --omit=dev --ignore-scripts --no-audit --no-fund`（使用可写 `npm_config_cache`，默认仓库 `tmp/npm-cache`；需网络）；之后复用已装依赖。输出 `test/fixtures/native-baseline-1.12.1.json` 与 `tmp/baseline/samples.json`，自检失败或依赖安装失败以非 0 退出。复现与基线事实见 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
 
@@ -199,7 +199,7 @@ UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs 
 - 禅道/内网 MCP 连接失败：确认服务监听在内网地址/主机名而非回环（默认可访问内网；若显式设置了 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 请移除），且 DNS 解析为局域网地址；OpenConnector 始终阻止 `127.0.0.1` 与解析到回环的域名。企业微信内置 `wecom_mcp` 校验器不接受私有/回环地址，内网测试使用自定义 MCP 服务。
 - 内置 Provider 不可安装：默认构建只保留 GitHub、Hacker News、企业微信机器人、企业微信 MCP 四个内置可选 Provider；自定义 Provider 通过目录/zip 人工导入。
 - Provider 包加载失败：启动或重建时单个启用包加载失败不会阻断服务；连接器列表显示「加载失败」，日志记录 `package_load_failed`（含 `service` 与错误码，不含凭据或正文）。在失败详情查看脱敏错误（入口语法错误、导出形状不符、`definition.service` 与 `connector.json` 不一致等）；修复包入口后重新启用/重启，或重装有效包，或禁用后再启用；修复前可从详情导出当前包文件。其他连接器不受影响，无需重置数据目录。
-- 资源包导出：仅 custom entry Provider 包可导出；GitHub、Hacker News、企业微信机器人、企业微信 MCP 为 `builtinService`，请求导出返回 400 `package_not_exportable`。未安装或随包不存在返回 404 `package_not_found`；清单缺失、损坏或 `service` 不一致返回 400 `invalid_package`；不提供 `.sha256` 下载路由（访问返回 404），导出响应头 `X-Package-SHA256` 即整份 zip 的 SHA-256；导出不加载 Provider、不访问 runtime，禁用包与加载失败包仍可导出。
+- 资源包导出：仅 custom entry Provider 包可导出；GitHub、Hacker News、企业微信机器人、企业微信 MCP 为 `builtinService`，请求导出返回 400 `package_not_exportable`。已安装目录或清单不存在、或随包目录不存在返回 404 `package_not_found`；清单存在但损坏/非法或 `service` 不一致返回 400 `invalid_package`（随包目录存在但清单缺失亦为 400）；不提供 `.sha256` 下载路由（访问返回 404），导出响应头 `X-Package-SHA256` 即整份 zip 的 SHA-256；导出不加载 Provider、不访问 runtime，禁用包与加载失败包仍可导出。
 - 数据：重置时停止服务并删除数据目录；备份/恢复按第 3 节复制/还原数据目录。
 - `/api/runs`（或 `/api/runs/:id`）返回 404：目标运行时无执行审计/runs，属预期；动作执行响应不含 `executionId`/`auditPersisted`。
 - 文件类动作失败：transit files 已移除；依赖文件转存的 Provider 动作（如 GitHub workflow artifact 下载、企业微信智能机器人媒体上传）会返回“transit file storage is not enabled / 未启用本地 transit file 存储”类错误，属已知限制（Provider 代码未改写）。

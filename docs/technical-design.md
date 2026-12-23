@@ -106,9 +106,9 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 - **资源包导出**：已安装包与随包包共用同一导出核心，由边缘直接读取包目录生成 zip，不经过 runtime。
   - 路由：`GET /api/packages/:service/export`（已安装）与 `GET /api/packages/bundled/:service/export`（随包）；`service` 先解码再经 `isServiceId` 校验（`[a-z0-9_-]{1,100}`），非法或编码穿越路径返回 404；不提供 `.sha256` 下载路由（`/api/packages/:service/export.sha256` 等返回 404），导出不生成 `.sha256` 或临时文件。
   - 成功响应：200 二进制 zip，不套 JSON：`Content-Type: application/zip`、`Content-Disposition: attachment; filename="<service>-<version>.zip"`、`Content-Length`、`X-Package-SHA256: <64 位小写 hex>`（整份 zip 的 SHA-256）；`version` 经安全字符处理，文件名不含路径分隔符或控制字符。
-  - 错误：未安装或随包不存在 404 `package_not_found`；非法 `service` 路径 404；`builtinService` 400 `package_not_exportable`；清单缺失、损坏、非法或 `service` 与参数不一致 400 `invalid_package`；错误沿用管理面 JSON 信封 `{error:{code,message}}`，不含包内容、包外绝对路径或凭据；未授权 401。
+  - 错误：已安装目录或清单不存在、或随包目录不存在 404 `package_not_found`；随包目录存在但清单缺失，或清单存在但损坏/非法、`service` 与参数不一致 400 `invalid_package`；非法 `service` 路径 404；`builtinService` 400 `package_not_exportable`；错误沿用管理面 JSON 信封 `{error:{code,message}}`，不含包内容、包外绝对路径或凭据；未授权 401。
   - 导出核心：与 `treeChecksum()` 共用包目录遍历与排除规则（checksum 行为不变）；以 `lstat`/dirent 判断，不跟随符号链接或 junction，跳过链接项，只收常规文件；排除 `.installed.json`（任意层级），保留包自带真实 `node_modules`；不读取包目录之外路径；稳定排序、固定时间戳与固定压缩参数，保证同内容重复导出逐字节一致、SHA-256 稳定；zip 唯一顶层目录 `<service>/`，路径分隔符 `/`；zip 在内存生成。
-  - 独立于 runtime：不加载或 import Provider 入口，不要求入口存在或可加载，不读取 `.installed.json` 内容、凭据或数据，不访问 runtime，不改写包文件，不触发 runtime 重启或连接变更；禁用包、加载失败包、清单合法但入口不可加载或缺失的包都可导出（清单本身缺失或损坏返回 `invalid_package`）。
+  - 独立于 runtime：不加载或 import Provider 入口，不要求入口存在或可加载，不读取 `.installed.json` 内容、凭据或数据，不访问 runtime，不改写包文件，不触发 runtime 重启或连接变更；禁用包、加载失败包、清单合法但入口不可加载或缺失的包都可导出（已安装目录或清单不存在返回 404 `package_not_found`；清单存在但损坏/非法返回 400 `invalid_package`；随包目录存在但清单缺失/损坏/非法返回 400 `invalid_package`）。
   - 构建与发布：不强制生成 Provider zip 或 `.sha256`；`scripts/release.*` 继续只打包应用与随包 `packages/` 源目录，不产出 Provider 资源包；不新增运行时依赖，复用 `fflate` 与 Node `crypto`。
 - **加载失败降级**：启用包加载失败按包记录并继续运行，不再使应用启动失败。
   - 启动与重建：`loadEnabled()` 按包捕获加载失败（记录 `service`、错误码与脱敏可操作消息，不含堆栈、凭据或包外绝对路径），继续加载其他启用包；不删除包、不修改 `.installed.json` 的 `enabled` 与包文件；runtime 仅注册成功加载的 custom providers；失败 Provider 的动作不进入目录、`/api/actions*`、`/v1` 与 MCP `list_apps`/`search_actions`/`execute_action`；`builtinService`、远端 MCP 与其他成功包正常，全局 runtime 启动错误（如创建 runtime 失败）仍按原逻辑报错。每包失败记录日志事件 `package_load_failed`（含 `service` 与错误码，不含凭据或正文）。
@@ -151,8 +151,8 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 ## 7. 测试与验收
 
 - **基线对照**：以 OpenConnector 1.12.1 原生实现为基准，`scripts/baseline.mjs` 重新捕获 fixture（原生 5 工具 → 目标 4 工具、58 → 23 条 OpenAPI 路径、无审计、guide 完整输入/输出 schema 适配）；复现说明见 [baseline-comparison.md](../.scratch/minimal-runtime/baseline-comparison.md)。
-- **自动化**：`npm test`（59 项，含真实 MCP 客户端端到端、`/v1` 等价、鉴权/越界/单连接/无审计、OpenAPI、Provider 包安装/更新/导出（已安装与随包、内容排除、稳定 SHA-256、错误映射、往返安装、禁用/失败包可导出）、加载失败降级（坏包不阻断启动、失败状态与详情、不进入工具面、修复/重装/禁用恢复）、禅道假 REST、企业微信扫码、生命周期/备份恢复、组成契约、Action ID 边缘对齐、OAuth 配置回显/合并与 OAuth 回调换取/重放/拒绝/脱敏）；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 额外执行真实 Hacker News 外网动作。
-- **脚本**：`node scripts/check-docs.mjs`（文档与 ticket 链接）、`node scripts/acceptance.mjs`（独立端口 4515 / `data/acceptance`）、`node scripts/ui-check.mjs`（19 组无头检查 / `data/acceptance-ui`，含导出入口可见性与结果对话框、禁用/加载失败包导出；Chrome/Playwright 缺失时明确跳过）、`npm run verify`（上述串联）、`node scripts/measure-runtime.mjs`、`node scripts/baseline.mjs`。
+- **自动化**：`npm test`（89 项，含真实 MCP 客户端端到端、`/v1` 等价、鉴权/越界/单连接/无审计、OpenAPI、Provider 包安装/更新/导出（已安装与随包、内容排除、稳定 SHA-256、错误映射、往返安装、禁用/失败包可导出）、加载失败降级（坏包不阻断启动、失败状态与详情、不进入工具面、修复/重装/禁用恢复）、禅道假 REST、企业微信扫码、生命周期/备份恢复、组成契约、Action ID 边缘对齐、OAuth 配置回显/合并与 OAuth 回调换取/重放/拒绝/脱敏）；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 额外执行真实 Hacker News 外网动作。
+- **脚本**：`node scripts/check-docs.mjs`（文档与 ticket 链接）、`node scripts/acceptance.mjs`（独立端口 4515 / `data/acceptance`）、`node scripts/ui-check.mjs`（20 组无头检查 / `data/acceptance-ui`，含导出入口可见性与结果对话框、禁用/加载失败包导出；Chrome/Playwright 缺失时明确跳过；显式设置 `UI_SCREENSHOT_DIR` 时重新生成 10 张脱敏截图）、`npm run verify`（上述串联）、`node scripts/measure-runtime.mjs`、`node scripts/baseline.mjs`。
 - **接入链路**：7 环节与接入标准逐项证据见 [core-chain-checklist.md](core-chain-checklist.md)；自动化使用假禅道 REST、LAN 假 MCP、浏览器层模拟扫码与假 gitHub OAuth 配置。
 - **人工验证项**：真实 GitHub OAuth、真实企业微信（扫码、MCP URL）、真实禅道 21.7.9、真实外部 MCP；自动化不冒充真实环境，步骤与通过标准见 [core-chain-checklist.md](core-chain-checklist.md) 第 4 节。
 - **验收记录**：环境、命令与结果、基线对照、范围核对、体积与依赖、人工项与独立复核状态见 [acceptance-record.md](acceptance-record.md)。
