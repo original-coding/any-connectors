@@ -4,6 +4,21 @@ function authLabel(auth) {
   return ({ no_auth: "无需凭据", api_key: "API Key / Token", oauth2: "OAuth", custom_credential: "自定义凭据" })[auth] || auth;
 }
 
+/** Package-only summary shared by disabled and load-failed connector entries. */
+function packageSummary(service, packageEntry, kind) {
+  return {
+    service,
+    displayName: packageEntry.displayName,
+    categories: [],
+    authTypes: [],
+    authLabels: [],
+    actionCount: 0,
+    kind,
+    version: packageEntry.version,
+    source: packageEntry.source,
+  };
+}
+
 /** Keep only declared non-secret `clientConfigFields` from the runtime OAuth summary. */
 function safeOAuthExtra(auth, extra) {
   if (!extra || typeof extra !== "object" || Array.isArray(extra)) return {};
@@ -67,16 +82,8 @@ export class ConnectorService {
         : undefined;
       if (failure) {
         connectors.push({
-          service,
-          displayName: source.package.displayName,
-          categories: [],
-          authTypes: [],
-          authLabels: [],
-          actionCount: 0,
+          ...packageSummary(service, source.package, "custom"),
           status: "load_failed",
-          kind: "custom",
-          version: source.package.version,
-          source: source.package.source,
           loadError: failure,
         });
         continue;
@@ -84,16 +91,8 @@ export class ConnectorService {
       if (!provider) {
         if (source.package) {
           connectors.push({
-            service,
-            displayName: source.package.displayName,
-            categories: [],
-            authTypes: [],
-            authLabels: [],
-            actionCount: 0,
+            ...packageSummary(service, source.package, source.kind),
             status: "disabled",
-            kind: source.kind,
-            version: source.package.version,
-            source: source.package.source,
           });
         }
         continue;
@@ -129,7 +128,7 @@ export class ConnectorService {
 
   /** Load failure recorded by the RuntimeManager for the current runtime generation. */
   loadFailure(service) {
-    const failure = this.runtime?.loadFailures?.get?.(service);
+    const failure = this.runtime?.loadFailure?.(service);
     if (!failure) return undefined;
     return {
       code: typeof failure.code === "string" && failure.code ? failure.code : "package_load_failed",
@@ -477,10 +476,8 @@ export class ConnectorService {
    * changes connections/package state.
    */
   async exportPackage(service, source) {
-    if (!isServiceId(service)) throw this.httpError(400, "invalid_input", "Provider 服务标识无效。");
-    if (source !== "installed" && source !== "bundled") {
-      throw this.httpError(400, "invalid_input", "导出来源无效，只支持 installed 或 bundled。");
-    }
+    // PackageManager.exportPackage owns service/source validation; the edge route
+    // already rejects path-invalid services with 404 before reaching this adapter.
     const exported = await this.packages.exportPackage(service, source);
     this.logger?.info("package_exported", { service: exported.service, source, version: exported.version });
     return exported;

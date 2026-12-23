@@ -383,16 +383,17 @@ async function renderDetail() {
   }
   state.detail = detail;
   if (detail.disabledPackage) {
+    const packageInfo = detail.package;
     $("#view").innerHTML = `
       <button class="back" id="back">← 返回连接器</button>
       ${pageHead(detail.displayName, "Provider 包已禁用，连接与凭据仍保留。")}
       <div class="panel"><p class="panel-sub">重新启用后，连接器和动作会恢复；卸载包会同时删除本地连接。禁用/卸载都不会影响远端账号。</p>
-        <div class="row">${!detail.package?.builtinService ? `<button class="button" id="export-package" type="button">导出资源包</button>` : ""}<button class="button primary" id="enable">启用</button><button class="button danger" id="uninstall">卸载包</button></div>
+        <div class="row">${exportButtonHtml(packageInfo)}<button class="button primary" id="enable">启用</button><button class="button danger" id="uninstall">卸载包</button></div>
       </div>`;
     $("#back").addEventListener("click", goBackToList);
     $("#enable").addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/enable`, "启用"));
     $("#uninstall").addEventListener("click", () => uninstallPackage(service));
-    $("#export-package")?.addEventListener("click", (event) => exportProviderPackage(service, "installed", event.currentTarget));
+    bindExportButton(service);
     return;
   }
   if (detail.loadFailedPackage) {
@@ -409,7 +410,7 @@ async function renderDetail() {
           </div>
         </div>
         <div class="page-actions">
-          ${!detail.package?.builtinService ? `<button class="button" id="export-package" type="button">导出资源包</button>` : ""}
+          ${exportButtonHtml(packageInfo)}
           <button class="button" id="disable-package">禁用包</button>
           <button class="button danger" id="uninstall">卸载包</button>
         </div>
@@ -426,7 +427,7 @@ async function renderDetail() {
     $("#back").addEventListener("click", goBackToList);
     $("#disable-package").addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/disable`, "禁用包"));
     $("#uninstall").addEventListener("click", () => uninstallPackage(service));
-    $("#export-package")?.addEventListener("click", (event) => exportProviderPackage(service, "installed", event.currentTarget));
+    bindExportButton(service);
     return;
   }
   const connected = detail.connection?.configured;
@@ -449,7 +450,7 @@ async function renderDetail() {
       <div class="page-actions">
         ${homepage ? `<a class="button ghost" href="${esc(homepage)}" target="_blank" rel="noopener noreferrer">官网 ↗</a>` : ""}
         ${mcpInfo ? `<button class="button" id="disable">${disabled ? "启用服务" : "禁用服务"}</button><button class="button danger" id="delete-mcp">删除服务</button>` : ""}
-        ${packageInfo ? `${!packageInfo.builtinService ? `<button class="button" id="export-package" type="button">导出资源包</button>` : ""}<button class="button" id="disable-package">${packageInfo.enabled ? "禁用包" : "启用包"}</button><button class="button danger" id="uninstall">卸载包</button>` : ""}
+        ${packageInfo ? `${exportButtonHtml(packageInfo)}<button class="button" id="disable-package">${packageInfo.enabled ? "禁用包" : "启用包"}</button><button class="button danger" id="uninstall">卸载包</button>` : ""}
       </div>
     </div>
     ${detail.description || detail.help ? `<div class="panel intro-panel" id="provider-intro">
@@ -474,7 +475,7 @@ async function renderDetail() {
   $("#disable-package")?.addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/${packageInfo.enabled ? "disable" : "enable"}`, packageInfo.enabled ? "禁用包" : "启用包"));
   $("#delete-mcp")?.addEventListener("click", () => deleteMcpService(service));
   $("#uninstall")?.addEventListener("click", () => uninstallPackage(service));
-  $("#export-package")?.addEventListener("click", (event) => exportProviderPackage(service, "installed", event.currentTarget));
+  bindExportButton(service);
   await refreshDetailBody();
 }
 
@@ -1525,11 +1526,21 @@ function exportPackagePath(service, source) {
   return source === "bundled" ? `/api/packages/bundled/${encoded}/export` : `/api/packages/${encoded}/export`;
 }
 
+/** Export button for custom entry packages; builtinService packages and MCP providers have none. */
+function exportButtonHtml(packageInfo) {
+  return packageInfo && !packageInfo.builtinService ? `<button class="button" id="export-package" type="button">导出资源包</button>` : "";
+}
+
+/** Bind the detail-page export button to the installed package export endpoint. */
+function bindExportButton(service) {
+  $("#export-package")?.addEventListener("click", (event) => exportProviderPackage(service, "installed", event.currentTarget));
+}
+
 /** Export result dialog: file name, full copyable SHA-256 and close; no .sha256 download. */
-function openExportResultModal({ filename, sha256, source, service }) {
+function openExportResultModal({ filename, sha256 }) {
   const hasSha256 = /^[0-9a-f]{64}$/i.test(sha256);
   const modal = openModal(`
-    <div id="export-result" data-export-source="${esc(source)}" data-export-service="${esc(service)}">
+    <div id="export-result">
       <h2>资源包已导出</h2>
       <p class="modal-sub">已下载 <code class="export-result-filename" id="export-result-filename">${esc(filename)}</code>。可再次通过「安装 Provider 包」上传该 zip 安装到本机或其他 any-connectors；请妥善保管文件与下方 SHA-256。</p>
       <div class="field">
@@ -1561,7 +1572,7 @@ async function exportProviderPackage(service, source = "installed", triggerButto
     link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    openExportResultModal({ filename, sha256, source, service });
+    openExportResultModal({ filename, sha256 });
   } catch (error) {
     toast(error.message || "导出失败，请稍后重试。", "error");
   } finally {
