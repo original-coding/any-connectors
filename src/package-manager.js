@@ -6,7 +6,7 @@ import { constants as fsConstants } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { unzipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 import { getConnectorAssetDirectory } from "@oomol-lab/open-connector";
 import { SERVICE_ID } from "./identifiers.js";
 
@@ -14,6 +14,10 @@ const MANIFEST = "connector.json";
 const INSTALLED = ".installed.json";
 const REQUIRED = ["service", "displayName", "version", "source", "providerReference", "license"];
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
+// ZIP stores DOS local time, so a local-time Date keeps the recorded fields
+// identical across time zones. Reusing the options keeps exports byte-stable.
+const FIXED_ZIP_MTIME = new Date(2000, 0, 1, 0, 0, 0);
+const ZIP_OPTIONS = { level: 6, mem: 8, mtime: FIXED_ZIP_MTIME };
 
 function packageError(status, code, message) {
   const error = new Error(message);
@@ -26,6 +30,16 @@ function invalidPackage(message) {
   return packageError(400, "invalid_package", message);
 }
 
+// Manifest versions are arbitrary strings; keep only filename-safe ASCII and
+// never let a version contribute path separators, control characters or "..".
+function safeFilenameVersion(version) {
+  const safe = String(version ?? "")
+    .replace(/[^A-Za-z0-9._+-]+/g, "-")
+    .replace(/\.{2,}/g, "-")
+    .replace(/^[.-]+|[.-]+$/g, "");
+  return safe || "unknown";
+}
+
 async function exists(path) {
   try { await access(path, fsConstants.F_OK); return true; } catch { return false; }
 }
@@ -35,25 +49,47 @@ function isWithin(root, candidate) {
   return candidate === root || candidate.startsWith(`${root}${sep}`);
 }
 
-async function treeChecksum(directory) {
-  const hash = createHash("sha256");
-  async function walk(current) {
+// Deterministic walk shared by treeChecksum() and exportPackage(). Only regular
+// files inside the package directory are collected: symlinks and junctions
+// (including the host node_modules link) are never followed, and installation
+// metadata (.installed.json) is excluded at any depth. The legacy per-directory
+// name order is preserved so existing checksums do not change.
+async function walkPackageFiles(directory) {
+  const files = [];
+  async function walk(current, prefix) {
     const entries = await readdir(current, { withFileTypes: true });
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
-      if (entry.name === INSTALLED) continue;
+      if (entry.name === INSTALLED || entry.isSymbolicLink()) continue;
       const full = join(current, entry.name);
-      const relative = full.slice(directory.length + 1).split(sep).join("/");
-      if (entry.isDirectory()) await walk(full);
-      else if (entry.isFile()) {
-        hash.update(relative);
-        hash.update("\0");
-        hash.update(await readFile(full));
-        hash.update("\0");
-      }
+      const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) await walk(full, relativePath);
+      else if (entry.isFile()) files.push({ path: relativePath, full });
     }
   }
-  await walk(directory);
+  await walk(directory, "");
+  return files;
+}
+
+async function collectPackageFiles(directory) {
+  const files = [];
+  for (const file of await walkPackageFiles(directory)) {
+    files.push({ path: file.path, content: await readFile(file.full) });
+  }
+  // Export order is an explicit UTF-8 byte order of the full relative path, so
+  // the archive layout never depends on locale collation or directory nesting.
+  files.sort((a, b) => Buffer.compare(Buffer.from(a.path, "utf8"), Buffer.from(b.path, "utf8")));
+  return files;
+}
+
+async function treeChecksum(directory) {
+  const hash = createHash("sha256");
+  for (const file of await walkPackageFiles(directory)) {
+    hash.update(file.path);
+    hash.update("\0");
+    hash.update(await readFile(file.full));
+    hash.update("\0");
+  }
   return hash.digest("hex");
 }
 
@@ -185,6 +221,44 @@ export class PackageManager {
       }
     }
     return packages.sort((a, b) => a.service.localeCompare(b.service));
+  }
+
+  async exportPackage(service, source) {
+    if (typeof service !== "string" || !SERVICE_ID.test(service)) {
+      throw packageError(400, "invalid_input", "Provider 服务标识无效。");
+    }
+    if (source !== "installed" && source !== "bundled") {
+      throw packageError(400, "invalid_input", "导出来源无效，只支持 installed 或 bundled。");
+    }
+    const installedSource = source === "installed";
+    const directory = installedSource ? this.installedDir(service) : join(this.bundledDir, service);
+    if (!(await exists(directory))) {
+      throw packageError(404, "package_not_found", installedSource ? "Provider 包未安装。" : `随包 Provider 包不存在：${service}。`);
+    }
+    // readInstalled() treats a package directory without connector.json as not installed.
+    if (installedSource && !(await exists(join(directory, MANIFEST)))) {
+      throw packageError(404, "package_not_found", "Provider 包未安装。");
+    }
+    // Manifest-level validation only: entry loadability is deliberately not checked,
+    // so disabled, failed and entry-damaged packages remain exportable.
+    const manifest = await readManifest(directory);
+    if (manifest.service !== service) throw invalidPackage("connector.json service 与导出目标不一致。");
+    if (manifest.builtinService) {
+      throw packageError(400, "package_not_exportable", `内置 Provider 包 ${service} 不提供导出；只有自定义入口（custom entry）Provider 包可以导出。`);
+    }
+    const files = await collectPackageFiles(directory);
+    const entries = {};
+    for (const file of files) entries[`${service}/${file.path}`] = file.content;
+    const buffer = Buffer.from(zipSync(entries, ZIP_OPTIONS));
+    const sha256 = createHash("sha256").update(buffer).digest("hex");
+    return {
+      buffer,
+      filename: `${service}-${safeFilenameVersion(manifest.version)}.zip`,
+      sha256,
+      service,
+      // The manifest version is returned as declared; only the filename is sanitized.
+      version: manifest.version,
+    };
   }
 
   async prepareImport(service, directory) {

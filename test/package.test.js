@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { strToU8, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { PackageManager } from "../src/package-manager.js";
 import { adminJson, makeApp } from "./helpers.js";
 
 const VENDOR = "vendor/open-connector";
@@ -179,6 +181,71 @@ async function withTempDirs(fn) {
 
 function zipBuffer(files) {
   return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([name, content]) => [name, strToU8(content)]))));
+}
+
+// Reads entry order and DOS timestamps straight from the ZIP central directory,
+// independent of fflate's unzip helper (which does not expose metadata).
+function zipCentralDirectory(buffer) {
+  let eocd = -1;
+  for (let index = buffer.length - 22; index >= 0; index -= 1) {
+    if (buffer.readUInt32LE(index) === 0x06054b50) {
+      eocd = index;
+      break;
+    }
+  }
+  assert.notEqual(eocd, -1, "zip 缺少 EOCD 记录");
+  const count = buffer.readUInt16LE(eocd + 10);
+  let offset = buffer.readUInt32LE(eocd + 16);
+  const entries = [];
+  for (let index = 0; index < count; index += 1) {
+    assert.equal(buffer.readUInt32LE(offset), 0x02014b50, "zip 中央目录记录损坏");
+    const nameLength = buffer.readUInt16LE(offset + 28);
+    const extraLength = buffer.readUInt16LE(offset + 30);
+    const commentLength = buffer.readUInt16LE(offset + 32);
+    entries.push({
+      name: buffer.subarray(offset + 46, offset + 46 + nameLength).toString("utf8"),
+      time: buffer.readUInt16LE(offset + 12),
+      date: buffer.readUInt16LE(offset + 14),
+    });
+    offset += 46 + nameLength + extraLength + commentLength;
+  }
+  return entries;
+}
+
+const FIXED_ZIP_DATE = ((2000 - 1980) << 9) | (1 << 5) | 1;
+const QUIET_LOGGER = { info() {}, warn() {}, error() {} };
+
+function fixtureManifest(overrides = {}) {
+  return JSON.stringify({
+    service: "fixture_service",
+    displayName: "Fixture service",
+    version: "1.0.0",
+    entry: "index.js",
+    source: "test fixture",
+    providerReference: "hand-written fixture for export tests",
+    license: "MIT",
+    ...overrides,
+  }, null, 2);
+}
+
+async function assertPackageError(promise, status, code, messagePattern) {
+  await assert.rejects(promise, (error) => {
+    assert.equal(error.status, status);
+    assert.equal(error.code, code);
+    if (messagePattern) assert.match(error.message, messagePattern);
+    return true;
+  });
+}
+
+async function listFilesRecursive(directory, prefix = "") {
+  const result = [];
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) result.push(...await listFilesRecursive(join(directory, entry.name), relativePath));
+    else if (entry.isFile()) result.push(relativePath);
+    // Symlinks are intentionally skipped: they are not regular files and exports must never follow them.
+  }
+  return result.sort();
 }
 
 async function installZipFiles(ctx, files) {
@@ -731,6 +798,488 @@ test("自定义入口加载失败不替换现有包，runtime 保持可用", asy
       assert.equal(executed.data.data.marker, "stable-v1");
       const leftovers = (await readdir(join(ctx.dataDir, "packages"))).filter((name) => name.startsWith(".install-"));
       assert.deepEqual(leftovers, []);
+    });
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test("导出已安装 custom entry 包：含清单与入口、不含安装元数据，SHA-256 与文件名正确", async () => {
+  const ctx = await makeApp();
+  try {
+    await withTempDirs(async (make) => {
+      const files = rawPackageFiles({ service: "export_installed_test", version: "1.2.3", marker: "export-v1" });
+      files["assets/notes.txt"] = "resource file\n";
+      files["lib/nested/helper.txt"] = "nested resource\n";
+      const source = await make(files);
+      const installed = await ctx.json("/api/packages/install", { method: "POST", body: { path: source } });
+      assert.equal(installed.response.status, 200, JSON.stringify(installed.data));
+
+      const exported = await ctx.app.packages.exportPackage("export_installed_test", "installed");
+      assert.equal(Buffer.isBuffer(exported.buffer), true);
+      assert.equal(exported.filename, "export_installed_test-1.2.3.zip");
+      assert.equal(exported.service, "export_installed_test");
+      assert.equal(exported.version, "1.2.3");
+      assert.match(exported.sha256, /^[0-9a-f]{64}$/);
+      assert.equal(exported.sha256, createHash("sha256").update(exported.buffer).digest("hex"));
+
+      const entries = unzipSync(new Uint8Array(exported.buffer));
+      const names = Object.keys(entries);
+      assert.ok(names.includes("export_installed_test/connector.json"));
+      assert.ok(names.includes("export_installed_test/index.js"));
+      assert.ok(names.includes("export_installed_test/assets/notes.txt"));
+      assert.ok(names.includes("export_installed_test/lib/nested/helper.txt"));
+      assert.equal(names.some((name) => name.includes(".installed.json")), false);
+      assert.equal(names.some((name) => name.includes("node_modules")), false);
+      assert.equal(names.some((name) => name.includes(".sha256")), false);
+      assert.equal(names.every((name) => name.startsWith("export_installed_test/")), true);
+      assert.equal(strFromU8(entries["export_installed_test/index.js"]), files["index.js"]);
+      assert.equal(strFromU8(entries["export_installed_test/connector.json"]), files["connector.json"]);
+      assert.equal(strFromU8(entries["export_installed_test/assets/notes.txt"]), "resource file\n");
+    });
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test("重复导出逐字节一致：固定时间戳与稳定条目顺序，跨 PackageManager 实例 SHA-256 稳定", async () => {
+  const ctx = await makeApp();
+  try {
+    await withTempDirs(async (make) => {
+      const files = rawPackageFiles({ service: "export_stable_test", version: "1.0.0", marker: "stable" });
+      files["zeta.txt"] = "z\n";
+      files["assets.txt"] = "root file\n";
+      files["assets/a.txt"] = "a\n";
+      files["assets/nested/b.txt"] = "b\n";
+      const source = await make(files);
+      const installed = await ctx.json("/api/packages/install", { method: "POST", body: { path: source } });
+      assert.equal(installed.response.status, 200, JSON.stringify(installed.data));
+
+      const first = await ctx.app.packages.exportPackage("export_stable_test", "installed");
+      // Cross a 2-second DOS timestamp boundary so a wall-clock timestamp would show up in the bytes.
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 2100));
+      const second = await ctx.app.packages.exportPackage("export_stable_test", "installed");
+      const fresh = new PackageManager({
+        dataDir: ctx.dataDir,
+        logger: ctx.app.logger,
+        bundledDir: ctx.app.packages.bundledDir,
+      });
+      const third = await fresh.exportPackage("export_stable_test", "installed");
+
+      assert.equal(first.sha256, second.sha256);
+      assert.equal(first.sha256, third.sha256);
+      assert.equal(Buffer.compare(first.buffer, second.buffer), 0, "同一来源重复导出的 zip 应逐字节一致");
+      assert.equal(Buffer.compare(first.buffer, third.buffer), 0, "不同 PackageManager 实例导出的 zip 应逐字节一致");
+
+      const entries = zipCentralDirectory(first.buffer);
+      assert.deepEqual(entries.map((entry) => entry.name), [
+        "export_stable_test/assets.txt",
+        "export_stable_test/assets/a.txt",
+        "export_stable_test/assets/nested/b.txt",
+        "export_stable_test/connector.json",
+        "export_stable_test/index.js",
+        "export_stable_test/zeta.txt",
+      ]);
+      for (const entry of entries) {
+        assert.equal(entry.time, 0, `${entry.name} 时间应为固定值`);
+        assert.equal(entry.date, FIXED_ZIP_DATE, `${entry.name} 日期应为固定值`);
+      }
+      assert.deepEqual(Object.keys(unzipSync(new Uint8Array(first.buffer))), entries.map((entry) => entry.name));
+    });
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test("导出随包 custom entry：zentao 含清单与 Provider 入口、无安装元数据", async () => {
+  const ctx = await makeApp();
+  try {
+    const exported = await ctx.app.packages.exportPackage("zentao", "bundled");
+    assert.equal(Buffer.isBuffer(exported.buffer), true);
+    assert.equal(exported.filename, "zentao-1.0.0.zip");
+    assert.equal(exported.service, "zentao");
+    assert.equal(exported.version, "1.0.0");
+    assert.equal(exported.sha256, createHash("sha256").update(exported.buffer).digest("hex"));
+
+    const entries = unzipSync(new Uint8Array(exported.buffer));
+    const names = Object.keys(entries);
+    assert.ok(names.includes("zentao/connector.json"));
+    assert.ok(names.includes("zentao/index.js"));
+    assert.ok(names.includes("zentao/provider.js"));
+    assert.equal(names.every((name) => name.startsWith("zentao/")), true);
+    assert.equal(names.some((name) => name.includes(".installed.json")), false);
+    assert.equal(names.some((name) => name.includes(".sha256")), false);
+    assert.equal(names.some((name) => name.includes("node_modules")), false);
+    assert.equal(strFromU8(entries["zentao/connector.json"]), await readFile(join(process.cwd(), "packages", "zentao", "connector.json"), "utf8"));
+    // 随包导出不依赖安装，也不在数据目录中留下安装痕迹。
+    await assert.rejects(() => stat(join(ctx.dataDir, "packages", "zentao")));
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test("导出文件名与版本安全：正常版本保持原样，路径分隔符与控制字符被净化，非法 service/source 被拒绝", async () => {
+  await withTempDirs(async (make) => {
+    const dataDir = await make({
+      "outside/connector.json": fixtureManifest({ service: "outside" }),
+      "outside/index.js": "export const provider = {};\n",
+    });
+    const bundledDir = await make({
+      "version_safe_test/connector.json": fixtureManifest({ service: "version_safe_test", version: "2.0.0-rc.1+build5" }),
+      "version_safe_test/index.js": "export const provider = {};\n",
+      "version_weird_test/connector.json": fixtureManifest({
+        service: "version_weird_test",
+        version: "1.0.0/../../evil\n\t\\x:y",
+      }),
+      "version_weird_test/index.js": "export const provider = {};\n",
+    });
+    const manager = new PackageManager({ dataDir, bundledDir, logger: QUIET_LOGGER });
+
+    const safe = await manager.exportPackage("version_safe_test", "bundled");
+    assert.equal(safe.filename, "version_safe_test-2.0.0-rc.1+build5.zip");
+    assert.equal(safe.filename, `${safe.service}-${safe.version}.zip`);
+
+    const weird = await manager.exportPackage("version_weird_test", "bundled");
+    assert.equal(/[\\/\x00-\x1f\x7f]/.test(weird.filename), false, `文件名不应含路径分隔符或控制字符：${JSON.stringify(weird.filename)}`);
+    assert.equal(weird.filename.includes(".."), false, `文件名不应含 ..：${weird.filename}`);
+    assert.equal(weird.filename.startsWith("version_weird_test-"), true);
+    assert.equal(weird.filename.endsWith(".zip"), true);
+    assert.ok(weird.filename.slice("version_weird_test-".length, -".zip".length).length > 0);
+    const weirdEntries = Object.keys(unzipSync(new Uint8Array(weird.buffer)));
+    assert.equal(weirdEntries.every((name) => name.startsWith("version_weird_test/")), true);
+    assert.ok(weirdEntries.includes("version_weird_test/connector.json"));
+
+    const invalidServices = [undefined, null, "", "Bad Service", "a/b", "..", "x".repeat(101), "version_weird_test\n", "../outside"];
+    for (const service of invalidServices) {
+      await assertPackageError(manager.exportPackage(service, "installed"), 400, "invalid_input");
+      await assertPackageError(manager.exportPackage(service, "bundled"), 400, "invalid_input");
+    }
+    for (const source of ["other", "", null, undefined, "INSTALLED", "bundled "]) {
+      await assertPackageError(manager.exportPackage("version_safe_test", source), 400, "invalid_input");
+    }
+    // 越界 service 参数不会读取包目录之外的清单内容。
+    await assert.rejects(manager.exportPackage("../outside", "installed"), (error) => {
+      assert.equal(error.status, 400);
+      assert.equal(error.code, "invalid_input");
+      assert.equal(error.message.includes("test fixture"), false);
+      return true;
+    });
+  });
+});
+
+test("内置 Provider 包不可导出：400 package_not_exportable 且不泄露包内容", async () => {
+  const ctx = await makeApp();
+  try {
+    const bundled = await ctx.app.packages.exportPackage("github", "bundled").then(() => undefined, (error) => error);
+    assert.ok(bundled instanceof Error, "随包内置包导出应抛错");
+    assert.equal(bundled.status, 400);
+    assert.equal(bundled.code, "package_not_exportable");
+    assert.match(bundled.message, /内置/);
+    assert.match(bundled.message, /自定义入口|custom entry/);
+    assert.equal(bundled.buffer, undefined);
+    assert.equal(bundled.message.includes("connector.json"), false);
+    assert.equal(bundled.message.includes("catalog"), false);
+
+    const installed = await ctx.json("/api/packages/install", { method: "POST", body: { service: "github" } });
+    assert.equal(installed.response.status, 200, JSON.stringify(installed.data));
+    const error = await ctx.app.packages.exportPackage("github", "installed").then(() => undefined, (thrown) => thrown);
+    assert.equal(error.status, 400);
+    assert.equal(error.code, "package_not_exportable");
+    assert.match(error.message, /github/);
+    assert.equal(error.buffer, undefined);
+
+    const allFiles = await listFilesRecursive(ctx.dataDir);
+    assert.equal(allFiles.some((name) => name.endsWith(".sha256")), false);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test("导出错误映射：未安装 404、清单缺失/损坏/不一致 400、随包不存在 404", async () => {
+  const ctx = await makeApp();
+  try {
+    await withTempDirs(async (make) => {
+      const dataDir = await make({
+        "packages/partial_install/index.js": "export const provider = {};\n",
+      });
+      const bundledDir = await make({
+        "missing_manifest_bundle/index.js": "export const provider = {};\n",
+        "bad_json_bundle/connector.json": "{not-json",
+        "bad_json_bundle/index.js": "export const provider = {};\n",
+        "missing_field_bundle/connector.json": JSON.stringify({ service: "missing_field_bundle", version: "1.0.0" }),
+        "escape_entry_bundle/connector.json": fixtureManifest({ service: "escape_entry_bundle", entry: "../outside.js" }),
+        "escape_entry_bundle/index.js": "export const provider = {};\n",
+        "mismatch_bundle/connector.json": fixtureManifest({ service: "declared_elsewhere" }),
+        "mismatch_bundle/index.js": "export const provider = {};\n",
+        "bad_service_bundle/connector.json": fixtureManifest({ service: "Bad Service" }),
+        "bad_service_bundle/index.js": "export const provider = {};\n",
+      });
+      const manager = new PackageManager({ dataDir, bundledDir, logger: QUIET_LOGGER });
+
+      // 已安装来源：从未安装、仅有残余目录、随包不存在都返回 404。
+      await assertPackageError(manager.exportPackage("never_installed_test", "installed"), 404, "package_not_found");
+      await assertPackageError(manager.exportPackage("partial_install", "installed"), 404, "package_not_found");
+      await assertPackageError(manager.exportPackage("missing_bundle", "bundled"), 404, "package_not_found");
+
+      // 随包存在但清单缺失或损坏：400 invalid_package。
+      await assertPackageError(manager.exportPackage("missing_manifest_bundle", "bundled"), 400, "invalid_package");
+      await assertPackageError(manager.exportPackage("bad_json_bundle", "bundled"), 400, "invalid_package");
+      await assertPackageError(manager.exportPackage("missing_field_bundle", "bundled"), 400, "invalid_package");
+      await assertPackageError(manager.exportPackage("escape_entry_bundle", "bundled"), 400, "invalid_package");
+      await assertPackageError(manager.exportPackage("bad_service_bundle", "bundled"), 400, "invalid_package");
+      await assertPackageError(manager.exportPackage("mismatch_bundle", "bundled"), 400, "invalid_package");
+
+      // 已安装来源：清单损坏返回 invalid_package；清单被删后与 readInstalled 一致视为未安装返回 404。
+      const source = await make(rawPackageFiles({ service: "manifest_error_test", marker: "manifest" }));
+      const installed = await ctx.json("/api/packages/install", { method: "POST", body: { path: source } });
+      assert.equal(installed.response.status, 200, JSON.stringify(installed.data));
+      const packageDirectory = join(ctx.dataDir, "packages", "manifest_error_test");
+      await writeFile(join(packageDirectory, "connector.json"), "{not-json");
+      await assertPackageError(ctx.app.packages.exportPackage("manifest_error_test", "installed"), 400, "invalid_package");
+      await rm(join(packageDirectory, "connector.json"));
+      await assertPackageError(ctx.app.packages.exportPackage("manifest_error_test", "installed"), 404, "package_not_found");
+      await assertPackageError(ctx.app.packages.exportPackage("missing_manifest_bundle", "installed"), 404, "package_not_found");
+    });
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test("导出包自带真实 node_modules：zip 含依赖文件，导出 zip 可往返安装并执行动作", async () => {
+  const source = await bundledPackage();
+  const ctx = await makeApp();
+  try {
+    const installed = await ctx.json("/api/packages/install", { method: "POST", body: { path: source } });
+    assert.equal(installed.response.status, 200, JSON.stringify(installed.data));
+    const installedModules = await lstat(join(ctx.dataDir, "packages", "bundled_test", "node_modules"));
+    assert.equal(installedModules.isSymbolicLink(), false);
+    assert.equal(installedModules.isDirectory(), true);
+
+    const exported = await ctx.app.packages.exportPackage("bundled_test", "installed");
+    assert.equal(exported.filename, "bundled_test-1.0.0.zip");
+    const entries = unzipSync(new Uint8Array(exported.buffer));
+    const names = Object.keys(entries);
+    assert.ok(names.includes("bundled_test/connector.json"));
+    assert.ok(names.includes("bundled_test/index.js"));
+    assert.ok(names.includes("bundled_test/node_modules/bundled-dep/package.json"));
+    assert.ok(names.includes("bundled_test/node_modules/bundled-dep/index.js"));
+    assert.equal(names.some((name) => name.includes(".installed.json")), false);
+    assert.equal(strFromU8(entries["bundled_test/node_modules/bundled-dep/index.js"]), "export const marker = 'bundled-dependency-present';\n");
+    assert.equal(strFromU8(entries["bundled_test/node_modules/bundled-dep/package.json"]).includes("\"bundled-dep\""), true);
+
+    // 卸载原包后，使用导出的 zip 重新安装并执行动作。
+    const removed = await ctx.json("/api/packages/bundled_test", { method: "DELETE" });
+    assert.equal(removed.response.status, 200, JSON.stringify(removed.data));
+    const reinstalled = await installZipBuffer(ctx, exported.buffer, exported.filename);
+    assert.equal(reinstalled.response.status, 200, JSON.stringify(reinstalled.data));
+    assert.equal(reinstalled.data.service, "bundled_test");
+    const restoredModules = await lstat(join(ctx.dataDir, "packages", "bundled_test", "node_modules"));
+    assert.equal(restoredModules.isSymbolicLink(), false, "往返安装后包内依赖仍为真实目录");
+    assert.equal(restoredModules.isDirectory(), true);
+    const executed = await executeEcho(ctx, "bundled_test", "roundtrip");
+    assert.equal(executed.response.status, 200, JSON.stringify(executed.data));
+    assert.equal(executed.data.data.marker, "bundled-dependency-present");
+    assert.equal(executed.data.data.text, "roundtrip");
+  } finally {
+    await rm(source, { recursive: true, force: true });
+    await ctx.cleanup();
+  }
+});
+
+test("导出排除宿主 node_modules 链接与孤立符号链接，不读取包外文件", async () => {
+  const ctx = await makeApp();
+  try {
+    await withTempDirs(async (make) => {
+      const outside = await make({ "secret.txt": "OUTSIDE-SECRET-MARKER\n" });
+      const files = rawPackageFiles({ service: "export_exclude_test", version: "1.0.0", marker: "exclude" });
+      files["readme.txt"] = "included resource\n";
+      const source = await make(files);
+      const installed = await ctx.json("/api/packages/install", { method: "POST", body: { path: source } });
+      assert.equal(installed.response.status, 200, JSON.stringify(installed.data));
+      const packageDirectory = join(ctx.dataDir, "packages", "export_exclude_test");
+      assert.equal((await lstat(join(packageDirectory, "node_modules"))).isSymbolicLink(), true, "安装后应生成宿主 node_modules 链接");
+
+      // 包内孤立符号链接（包外文件与包内文件）以及任意层级的 .installed.json 都不应导出。
+      await symlink(join(outside, "secret.txt"), join(packageDirectory, "outside-link.txt"));
+      await symlink(join(packageDirectory, "index.js"), join(packageDirectory, "inside-link.js"));
+      await mkdir(join(packageDirectory, "nested"), { recursive: true });
+      await writeFile(join(packageDirectory, "nested", ".installed.json"), '{"marker":"nested-installed"}\n');
+
+      const exported = await ctx.app.packages.exportPackage("export_exclude_test", "installed");
+      assert.equal(exported.filename, "export_exclude_test-1.0.0.zip");
+      const entries = unzipSync(new Uint8Array(exported.buffer));
+      const names = Object.keys(entries);
+      assert.deepEqual(names, [
+        "export_exclude_test/connector.json",
+        "export_exclude_test/index.js",
+        "export_exclude_test/readme.txt",
+      ]);
+      assert.equal(names.some((name) => name.includes("node_modules")), false);
+      assert.equal(names.some((name) => name.includes(".installed.json")), false);
+      for (const content of Object.values(entries)) {
+        const text = Buffer.from(content).toString("utf8");
+        assert.equal(text.includes("OUTSIDE-SECRET-MARKER"), false, "导出不得读取包外符号链接目标");
+        assert.equal(text.includes("nested-installed"), false, "导出不得包含任意层级的 .installed.json");
+      }
+    });
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test("已禁用 Provider 包仍可完整导出，且不改变启用状态与包文件", async () => {
+  const ctx = await makeApp();
+  try {
+    await withTempDirs(async (make) => {
+      const files = rawPackageFiles({ service: "export_disabled_test", version: "1.0.0", marker: "disabled" });
+      files["extra.txt"] = "extra\n";
+      const source = await make(files);
+      const installed = await ctx.json("/api/packages/install", { method: "POST", body: { path: source } });
+      assert.equal(installed.response.status, 200, JSON.stringify(installed.data));
+      const disabled = await ctx.app.packages.setEnabled("export_disabled_test", false);
+      assert.equal(disabled.enabled, false);
+      const packageDirectory = join(ctx.dataDir, "packages", "export_disabled_test");
+      const beforeFiles = await listFilesRecursive(packageDirectory);
+
+      const exported = await ctx.app.packages.exportPackage("export_disabled_test", "installed");
+      const names = Object.keys(unzipSync(new Uint8Array(exported.buffer)));
+      assert.deepEqual(names, [
+        "export_disabled_test/connector.json",
+        "export_disabled_test/extra.txt",
+        "export_disabled_test/index.js",
+      ]);
+      const after = await ctx.app.packages.readInstalled("export_disabled_test");
+      assert.equal(after.enabled, false, "导出不应改变启用状态");
+      assert.equal(after.checksum, disabled.checksum, "导出不应改变包 checksum");
+      assert.deepEqual(await listFilesRecursive(packageDirectory), beforeFiles);
+    });
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test("入口损坏或缺失仍可导出并带上包内现状文件，不加载入口", async () => {
+  const ctx = await makeApp();
+  try {
+    await withTempDirs(async (make) => {
+      const files = rawPackageFiles({ service: "export_broken_entry_test", version: "1.0.0", marker: "broken-init" });
+      files["notes.txt"] = "kept\n";
+      const source = await make(files);
+      const installed = await ctx.json("/api/packages/install", { method: "POST", body: { path: source } });
+      assert.equal(installed.response.status, 200, JSON.stringify(installed.data));
+      const packageDirectory = join(ctx.dataDir, "packages", "export_broken_entry_test");
+
+      const brokenSource = "export const provider = {\n";
+      await writeFile(join(packageDirectory, "index.js"), brokenSource);
+      const withBrokenEntry = await ctx.app.packages.exportPackage("export_broken_entry_test", "installed");
+      const brokenEntries = unzipSync(new Uint8Array(withBrokenEntry.buffer));
+      assert.equal(strFromU8(brokenEntries["export_broken_entry_test/index.js"]), brokenSource);
+      assert.ok(brokenEntries["export_broken_entry_test/connector.json"]);
+      assert.ok(brokenEntries["export_broken_entry_test/notes.txt"]);
+
+      await rm(join(packageDirectory, "index.js"));
+      const withMissingEntry = await ctx.app.packages.exportPackage("export_broken_entry_test", "installed");
+      const missingEntries = Object.keys(unzipSync(new Uint8Array(withMissingEntry.buffer)));
+      assert.deepEqual(missingEntries, [
+        "export_broken_entry_test/connector.json",
+        "export_broken_entry_test/notes.txt",
+      ]);
+      assert.notEqual(withBrokenEntry.sha256, withMissingEntry.sha256);
+      assert.equal(withMissingEntry.service, "export_broken_entry_test");
+      assert.equal(withMissingEntry.filename, "export_broken_entry_test-1.0.0.zip");
+      // 导出不加载入口、不触发 runtime 变更，运行中的服务继续可用。
+      assert.equal((await executeEcho(ctx, "export_broken_entry_test")).response.status, 200);
+    });
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test("导出不产生 .sha256 或临时文件，也不改写包目录与数据目录", async () => {
+  const ctx = await makeApp();
+  try {
+    await withTempDirs(async (make) => {
+      const files = rawPackageFiles({ service: "export_side_effect_test", version: "1.0.0", marker: "side-effect" });
+      files["assets/data.bin"] = "binary-ish\n";
+      const source = await make(files);
+      const installed = await ctx.json("/api/packages/install", { method: "POST", body: { path: source } });
+      assert.equal(installed.response.status, 200, JSON.stringify(installed.data));
+
+      const packageDirectory = join(ctx.dataDir, "packages", "export_side_effect_test");
+      const zentaoDirectory = join(ctx.app.packages.bundledDir, "zentao");
+      const beforePackageFiles = await listFilesRecursive(packageDirectory);
+      const beforePackageContent = new Map();
+      for (const name of beforePackageFiles) beforePackageContent.set(name, await readFile(join(packageDirectory, name)));
+      const beforeDataFiles = await listFilesRecursive(ctx.dataDir);
+      const beforeZentaoFiles = await listFilesRecursive(zentaoDirectory);
+
+      const installedExport = await ctx.app.packages.exportPackage("export_side_effect_test", "installed");
+      const bundledExport = await ctx.app.packages.exportPackage("zentao", "bundled");
+
+      const afterPackageFiles = await listFilesRecursive(packageDirectory);
+      assert.deepEqual(afterPackageFiles, beforePackageFiles, "导出不应在包目录新增或删除文件");
+      for (const name of afterPackageFiles) {
+        assert.equal(Buffer.compare(await readFile(join(packageDirectory, name)), beforePackageContent.get(name)), 0, `${name} 不应被导出改写`);
+      }
+      const afterDataFiles = await listFilesRecursive(ctx.dataDir);
+      assert.deepEqual(afterDataFiles, beforeDataFiles, "导出不应在数据目录生成 .sha256 或临时文件");
+      assert.deepEqual(await listFilesRecursive(zentaoDirectory), beforeZentaoFiles, "随包导出不应改写随包目录");
+      assert.equal(afterDataFiles.some((name) => name.endsWith(".sha256")), false);
+      assert.equal(afterDataFiles.some((name) => name.includes(".install-") || name.endsWith(".tmp")), false);
+      for (const exported of [installedExport, bundledExport]) {
+        const names = Object.keys(unzipSync(new Uint8Array(exported.buffer)));
+        assert.equal(names.some((name) => name.endsWith(".sha256")), false, "zip 中不应包含 .sha256 条目");
+      }
+    });
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test("导出条目与 treeChecksum 排除规则一致：符号链接与任意层级 .installed.json 均不计入", async () => {
+  const ctx = await makeApp();
+  try {
+    await withTempDirs(async (make) => {
+      const outside = await make({ "secret.txt": "checksum-outside-secret\n" });
+      const files = rawPackageFiles({ service: "export_checksum_test", version: "1.0.0", marker: "checksum" });
+      files["notes.txt"] = "notes\n";
+      const source = await make(files);
+      const installed = await ctx.json("/api/packages/install", { method: "POST", body: { path: source } });
+      assert.equal(installed.response.status, 200, JSON.stringify(installed.data));
+      const storedChecksum = installed.data.checksum;
+      assert.match(storedChecksum, /^[0-9a-f]{64}$/);
+      const packageDirectory = join(ctx.dataDir, "packages", "export_checksum_test");
+      assert.equal((await lstat(join(packageDirectory, "node_modules"))).isSymbolicLink(), true);
+
+      const first = await ctx.app.packages.exportPackage("export_checksum_test", "installed");
+      const entries = unzipSync(new Uint8Array(first.buffer));
+      const expectedChecksum = createHash("sha256");
+      for (const name of Object.keys(entries)) {
+        assert.equal(name.startsWith("export_checksum_test/"), true);
+        const relativePath = name.slice("export_checksum_test/".length);
+        expectedChecksum.update(relativePath);
+        expectedChecksum.update("\0");
+        expectedChecksum.update(Buffer.from(entries[name]));
+        expectedChecksum.update("\0");
+      }
+      assert.equal(expectedChecksum.digest("hex"), storedChecksum, "导出条目应等于 checksum 覆盖的包文件集合");
+
+      // 加入符号链接与任意层级 .installed.json 后，checksum 与导出结果都不应变化。
+      await symlink(join(packageDirectory, "index.js"), join(packageDirectory, "alias-link.js"));
+      await symlink(join(outside, "secret.txt"), join(packageDirectory, "outside-link.txt"));
+      await mkdir(join(packageDirectory, "nested"), { recursive: true });
+      await writeFile(join(packageDirectory, "nested", ".installed.json"), '{"nested":true}\n');
+
+      const reexported = await ctx.app.packages.exportPackage("export_checksum_test", "installed");
+      assert.equal(reexported.sha256, first.sha256);
+      assert.equal(Buffer.compare(reexported.buffer, first.buffer), 0);
+      const stored = JSON.parse(await readFile(join(packageDirectory, ".installed.json"), "utf8"));
+      assert.equal(stored.checksum, storedChecksum, "加入被排除条目不应改变包 checksum");
+
+      // 重新安装相同内容仍得到相同 checksum，说明导出未改写已安装包。
+      const reinstalled = await ctx.json("/api/packages/install", { method: "POST", body: { path: source } });
+      assert.equal(reinstalled.response.status, 200, JSON.stringify(reinstalled.data));
+      assert.equal(reinstalled.data.checksum, storedChecksum);
     });
   } finally {
     await ctx.cleanup();
