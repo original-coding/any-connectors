@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { strFromU8, unzipSync } from "fflate";
 import { createApp } from "../src/app.js";
@@ -10,6 +11,7 @@ import {
   ECHO_PROVIDER,
   TOKEN,
   connectMcpClient,
+  createRequester,
   installTestProvider,
   makeApp,
   mountApp,
@@ -17,6 +19,32 @@ import {
 } from "./helpers.js";
 
 const BROKEN_ENTRY = "export const provider = {\n";
+
+function brokenDefinitionEntry(service, actionService) {
+  const action = {
+    id: `${service}.echo`,
+    service: actionService,
+    name: "echo",
+    description: "Action with a broken provider ownership.",
+    operationType: "read",
+    requiredScopes: [],
+    providerPermissions: [],
+    inputSchema: { type: "object" },
+    outputSchema: { type: "object" },
+  };
+  return `export const provider = {
+  definition: {
+    service: ${JSON.stringify(service)},
+    displayName: "Echo Probe",
+    categories: ["Test"],
+    authTypes: ["no_auth"],
+    auth: [{ type: "no_auth" }],
+    actions: [${JSON.stringify(action, null, 2)}],
+  },
+  load: async () => ({ executors: {} }),
+};
+`;
+}
 
 async function installBoth(ctx) {
   await installTestProvider(ctx, "echo");
@@ -30,22 +58,6 @@ async function breakEntry(ctx, service) {
 async function restoreEntry(ctx, service, kind) {
   const files = testProviderPackageFiles(kind);
   await writeFile(join(ctx.dataDir, "packages", service, "index.js"), files["index.js"]);
-}
-
-function requester(app, config) {
-  return async (path, { method = "GET", body } = {}) => {
-    const headers = new Headers({ authorization: `Bearer ${TOKEN}` });
-    if (body !== undefined) headers.set("content-type", "application/json");
-    const response = await app.fetch(new Request(`${config.publicOrigin}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    }));
-    const text = await response.text();
-    let data;
-    try { data = text ? JSON.parse(text) : undefined; } catch { data = text; }
-    return { response, data };
-  };
 }
 
 test("启用包入口损坏后重启与冷重建应用仍可启动", async () => {
@@ -69,9 +81,9 @@ test("启用包入口损坏后重启与冷重建应用仍可启动", async () =>
     await ctx.app.close();
     rebuilt = createApp(ctx.config);
     await rebuilt.start();
-    const request = requester(rebuilt, ctx.config);
-    assert.equal((await request("/health")).response.status, 200);
-    const listed = await request("/api/connectors");
+    const cold = createRequester(rebuilt, ctx.config);
+    assert.equal((await cold.request("/health")).status, 200);
+    const listed = await cold.json("/api/connectors");
     assert.equal(listed.response.status, 200, JSON.stringify(listed.data));
     assert.equal(
       listed.data.connectors.find((entry) => entry.service === ECHO_PROVIDER.service)?.status,
@@ -445,6 +457,236 @@ test("失败错误信息脱敏：不泄露绝对路径、堆栈与包外路径",
       .find((item) => item.service === CREDENTIAL_PROVIDER.service);
     assert.equal(normal.status, "not_configured");
     assert.equal(normal.actionCount, 1);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test("失败错误信息脱敏：含空格路径的外部缺失模块不泄露路径片段", async () => {
+  const ctx = await makeApp();
+  const externalRoot = await mkdtemp(join(tmpdir(), "any-connectors-external-"));
+  try {
+    await installBoth(ctx);
+    const service = ECHO_PROVIDER.service;
+    const entry = join(ctx.dataDir, "packages", service, "index.js");
+    const spacedDirectory = join(externalRoot, "John Doe");
+    await mkdir(spacedDirectory, { recursive: true });
+    const missingModule = join(spacedDirectory, "missing-helper.js");
+
+    // 1) 入口静态 import 位于含空格路径的外部缺失模块：Node 的错误消息包含两段绝对路径。
+    await writeFile(
+      entry,
+      `import missing from ${JSON.stringify(missingModule)};\nexport const provider = { definition: {}, load: async () => ({}) };\n`,
+    );
+    await ctx.app.runtime.restart();
+    let failed = (await ctx.json("/api/connectors")).data.connectors.find((item) => item.service === service);
+    assert.equal(failed.status, "load_failed");
+    assert.equal(failed.loadError.code, "package_load_failed");
+    for (const fragment of ["John Doe", "John", "Doe", "missing-helper", externalRoot, ctx.dataDir, process.cwd(), "/tmp", "file://"]) {
+      assert.equal(
+        failed.loadError.message.includes(fragment),
+        false,
+        `加载失败消息不应残留路径片段 ${JSON.stringify(fragment)}：${failed.loadError.message}`,
+      );
+    }
+    assert.equal(/\n\s+at\s/.test(failed.loadError.message), false);
+    assert.match(failed.loadError.message, /加载失败/);
+    assert.match(failed.loadError.message, /[\u4e00-\u9fff]/);
+    assert.match(failed.loadError.message, /<path>/);
+    assert.equal(failed.loadError.message.length <= 300, true);
+
+    // 2) 入口抛错同时携带 POSIX、Windows 盘符与 file:// 的含空格路径：整段替换，不残留片段。
+    const thrown = "boom at /tmp/John Doe/posix-host.js, C:\\Users\\John Doe\\win-host.js and file:///tmp/John Doe/url-host.js";
+    await writeFile(entry, `throw new Error(${JSON.stringify(thrown)});\n`);
+    await ctx.app.runtime.restart();
+    failed = (await ctx.json("/api/connectors")).data.connectors.find((item) => item.service === service);
+    assert.equal(failed.status, "load_failed");
+    for (const fragment of ["John Doe", "John", "Doe", "posix-host", "win-host", "url-host", "Users", "/tmp", "file://", ctx.dataDir, process.cwd()]) {
+      assert.equal(
+        failed.loadError.message.includes(fragment),
+        false,
+        `加载失败消息不应残留路径片段 ${JSON.stringify(fragment)}：${failed.loadError.message}`,
+      );
+    }
+    assert.match(failed.loadError.message, /<path>/);
+    assert.equal(failed.loadError.message.length <= 300, true);
+
+    // 详情与日志同样不泄露。
+    const detail = await ctx.json(`/api/connectors/${service}`);
+    assert.equal(detail.data.loadFailedPackage, true);
+    assert.equal(detail.data.loadError.message.includes("John Doe"), false);
+    assert.equal(detail.data.loadError.message.includes("/tmp"), false);
+    const logText = await readFile(join(ctx.dataDir, "logs", "app.log"), "utf8");
+    assert.equal(logText.includes("John Doe"), false);
+    assert.equal(logText.includes("/tmp"), false);
+    assert.equal(logText.includes(ctx.dataDir), false);
+    const normal = (await ctx.json("/api/connectors")).data.connectors
+      .find((item) => item.service === CREDENTIAL_PROVIDER.service);
+    assert.equal(normal.status, "not_configured");
+    assert.equal(normal.actionCount, 1);
+  } finally {
+    await ctx.cleanup();
+    await rm(externalRoot, { recursive: true, force: true });
+  }
+});
+
+test("外部改坏 Provider 定义为 action 归属错误后重启/冷启动按包降级，失败包可导出，修复后恢复", async () => {
+  const ctx = await makeApp();
+  let rebuilt;
+  try {
+    await installBoth(ctx);
+    const service = ECHO_PROVIDER.service;
+    const credentialService = CREDENTIAL_PROVIDER.service;
+    const saved = await ctx.json(`/api/connections/${credentialService}`, {
+      method: "PUT",
+      body: { authType: "api_key", values: { apiKey: "definition-degrade-probe-secret" } },
+    });
+    assert.equal(saved.response.status, 200, JSON.stringify(saved.data));
+    const executeCredential = (request) => request(`/v1/actions/${credentialService}.whoami`, {
+      method: "POST", body: { input: { message: "still-works" } },
+    });
+    const executeEcho = (request) => request(`/v1/actions/${service}.echo`, {
+      method: "POST", body: { input: { message: "recovered" } },
+    });
+
+    const brokenEntry = brokenDefinitionEntry(service, "other_service");
+    const entryPath = join(ctx.dataDir, "packages", service, "index.js");
+    await writeFile(entryPath, brokenEntry);
+
+    // 1) 重启：仅该包降级为 invalid_package，其他 Provider 仍可执行。
+    await ctx.app.runtime.restart();
+    assert.equal((await ctx.request("/health")).status, 200);
+    const list = await ctx.json("/api/connectors");
+    assert.equal(list.response.status, 200, JSON.stringify(list.data));
+    const failed = list.data.connectors.find((entry) => entry.service === service);
+    assert.equal(failed.status, "load_failed");
+    assert.equal(failed.kind, "custom");
+    assert.equal(failed.actionCount, 0);
+    assert.equal(failed.loadError.code, "invalid_package");
+    assert.match(failed.loadError.message, /加载失败/);
+    assert.match(failed.loadError.message, /[\u4e00-\u9fff]/);
+    assert.match(failed.loadError.message, /actions\[0\].*归属/);
+    assert.equal(failed.loadError.message.includes(ctx.dataDir), false, failed.loadError.message);
+    assert.equal(failed.loadError.message.includes("/tmp"), false, failed.loadError.message);
+    assert.equal(/\n\s+at\s/.test(failed.loadError.message), false);
+    assert.equal(failed.loadError.message.length <= 300, true);
+    const credential = list.data.connectors.find((entry) => entry.service === credentialService);
+    assert.equal(credential.status, "connected");
+    assert.equal(credential.actionCount, 1);
+    const detail = await ctx.json(`/api/connectors/${service}`);
+    assert.equal(detail.response.status, 200, JSON.stringify(detail.data));
+    assert.equal(detail.data.loadFailedPackage, true);
+    assert.equal(detail.data.loadError.code, "invalid_package");
+    const credentialResult = await executeCredential(ctx.json);
+    assert.equal(credentialResult.response.status, 200, JSON.stringify(credentialResult.data));
+    assert.deepEqual(credentialResult.data.data, { hasKey: true, message: "still-works" });
+
+    // 失败状态来自本次加载记录，日志带 invalid_package 错误码且无路径/堆栈。
+    const logs = (await readFile(join(ctx.dataDir, "logs", "app.log"), "utf8"))
+      .trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
+    const failedLogs = logs.filter((event) => event.event === "package_load_failed");
+    assert.equal(failedLogs.length, 1);
+    assert.equal(failedLogs[0].service, service);
+    assert.equal(failedLogs[0].errorCode, "invalid_package");
+    assert.equal(failedLogs[0].message, undefined);
+    const started = logs.filter((event) => event.event === "runtime_started").at(-1);
+    assert.deepEqual(started.failedProviders, [service]);
+    assert.deepEqual(started.loadedProviders, [credentialService]);
+
+    // 失败包仍可导出：zip 保留当前（损坏定义的）入口文件，不含安装元数据。
+    const exportResponse = await ctx.request(`/api/packages/${service}/export`);
+    assert.equal(exportResponse.status, 200);
+    const entries = unzipSync(new Uint8Array(await exportResponse.arrayBuffer()));
+    assert.equal(strFromU8(entries[`${service}/index.js`]), brokenEntry);
+    assert.equal(entries[`${service}/connector.json`] !== undefined, true);
+    assert.equal(Object.keys(entries).some((name) => name.includes(".installed.json")), false);
+
+    // 2) 冷启动：同一 dataDir 新建应用仍可启动，坏定义包继续按包降级。
+    await ctx.app.close();
+    rebuilt = createApp(ctx.config);
+    await rebuilt.start();
+    const cold = createRequester(rebuilt, ctx.config);
+    assert.equal((await cold.request("/health")).status, 200);
+    const coldList = await cold.json("/api/connectors");
+    assert.equal(coldList.response.status, 200, JSON.stringify(coldList.data));
+    const coldFailed = coldList.data.connectors.find((entry) => entry.service === service);
+    assert.equal(coldFailed.status, "load_failed");
+    assert.equal(coldFailed.loadError.code, "invalid_package");
+    assert.equal(coldFailed.loadError.message.includes(ctx.dataDir), false);
+    const coldCredential = await executeCredential(cold.json);
+    assert.equal(coldCredential.response.status, 200, JSON.stringify(coldCredential.data));
+    assert.deepEqual(coldCredential.data.data, { hasKey: true, message: "still-works" });
+
+    // 3) 修复定义后重启：失败状态清除，动作恢复，其他 Provider 不受影响。
+    await writeFile(entryPath, testProviderPackageFiles("echo")["index.js"]);
+    await rebuilt.runtime.restart();
+    const fixedList = await cold.json("/api/connectors");
+    assert.equal(fixedList.response.status, 200, JSON.stringify(fixedList.data));
+    const fixed = fixedList.data.connectors.find((entry) => entry.service === service);
+    assert.notEqual(fixed.status, "load_failed");
+    assert.equal(fixed.loadError, undefined);
+    assert.equal(fixed.actionCount, 1);
+    const fixedDetail = await cold.json(`/api/connectors/${service}`);
+    assert.equal(fixedDetail.response.status, 200, JSON.stringify(fixedDetail.data));
+    assert.equal(fixedDetail.data.loadFailedPackage, undefined);
+    const echoResult = await executeEcho(cold.json);
+    assert.equal(echoResult.response.status, 200, JSON.stringify(echoResult.data));
+    assert.deepEqual(echoResult.data.data, { echo: { message: "recovered" } });
+    const fixedCredential = await executeCredential(cold.json);
+    assert.equal(fixedCredential.response.status, 200, JSON.stringify(fixedCredential.data));
+  } finally {
+    await rebuilt?.close();
+    await ctx.cleanup();
+  }
+});
+
+test("service 冲突保护：重复自定义 Provider 按包降级并跳过，不阻断启动", async () => {
+  const ctx = await makeApp();
+  try {
+    await installTestProvider(ctx, "echo");
+    // 外部构造两个声明同一 service 的启用包（正常安装不会产生此状态）。
+    const duplicateFiles = Object.fromEntries(
+      Object.entries(testProviderPackageFiles("echo"))
+        .map(([name, content]) => [name, content.replaceAll("echo_probe", "dup_service")]),
+    );
+    for (const directory of ["dup_first", "dup_second"]) {
+      const target = join(ctx.dataDir, "packages", directory);
+      await mkdir(target, { recursive: true });
+      for (const [name, content] of Object.entries(duplicateFiles)) await writeFile(join(target, name), content);
+    }
+
+    // 修复前 registerCustomProviders 会因重复 service 抛错并中断启动；现在只跳过冲突包。
+    await ctx.app.runtime.restart();
+    assert.equal((await ctx.request("/health")).status, 200);
+    const echo = await ctx.json("/v1/actions/echo_probe.echo", { method: "POST", body: { input: { message: "still-works" } } });
+    assert.equal(echo.response.status, 200, JSON.stringify(echo.data));
+    assert.deepEqual(echo.data.data, { echo: { message: "still-works" } });
+
+    const logs = (await readFile(join(ctx.dataDir, "logs", "app.log"), "utf8"))
+      .trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
+    const started = logs.filter((event) => event.event === "runtime_started").at(-1);
+    assert.equal(started.loadedProviders.filter((name) => name === "dup_service").length, 1);
+    assert.equal(started.failedProviders.filter((name) => name === "dup_service").length, 1);
+    assert.equal(started.failedProviders.includes("echo_probe"), false);
+
+    const connectors = await ctx.json("/api/connectors");
+    assert.equal(connectors.response.status, 200, JSON.stringify(connectors.data));
+    const conflict = connectors.data.connectors.find((entry) => entry.service === "dup_service");
+    assert.equal(conflict.status, "load_failed");
+    assert.equal(conflict.kind, "custom");
+    assert.equal(conflict.loadError.code, "invalid_package");
+    assert.match(conflict.loadError.message, /重复/);
+    assert.match(conflict.loadError.message, /[\u4e00-\u9fff]/);
+    assert.equal(conflict.loadError.message.includes(ctx.dataDir), false, conflict.loadError.message);
+    assert.equal(conflict.loadError.message.includes("/tmp"), false, conflict.loadError.message);
+    assert.equal(/\n\s+at\s/.test(conflict.loadError.message), false);
+    const detail = await ctx.json("/api/connectors/dup_service");
+    assert.equal(detail.response.status, 200, JSON.stringify(detail.data));
+    assert.equal(detail.data.loadFailedPackage, true);
+    assert.equal(detail.data.loadError.code, "invalid_package");
+    const echoEntry = connectors.data.connectors.find((entry) => entry.service === "echo_probe");
+    assert.equal(echoEntry.status, "connected");
+    assert.equal(echoEntry.actionCount, 1);
   } finally {
     await ctx.cleanup();
   }

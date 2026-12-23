@@ -5,13 +5,13 @@ import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, 
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { strFromU8, unzipSync } from "fflate";
 import { PackageManager } from "../src/package-manager.js";
-import { adminJson, makeApp } from "./helpers.js";
+import { adminJson, installZipBuffer, installZipFiles, listFilesRecursive, makeApp } from "./helpers.js";
 
 const VENDOR = "vendor/open-connector";
 
-function rawProviderSource({ service, marker, credential }) {
+function rawProviderSource({ service, marker, credential, mutateDefinition }) {
   const action = {
     id: `${service}.echo`,
     service,
@@ -47,6 +47,7 @@ function rawProviderSource({ service, marker, credential }) {
       : [{ type: "no_auth" }],
     actions: [action],
   };
+  if (mutateDefinition) mutateDefinition(definition);
   return `
 const action = ${JSON.stringify(action, null, 2)};
 const executors = {
@@ -66,7 +67,7 @@ export const provider = {
 }
 
 function rawPackageFiles({
-  service, version = "1.0.0", marker = "v1", credential = false, manifest = {},
+  service, version = "1.0.0", marker = "v1", credential = false, manifest = {}, mutateDefinition,
 } = {}) {
   const manifestJson = {
     service,
@@ -81,7 +82,7 @@ function rawPackageFiles({
   };
   return {
     "connector.json": `${JSON.stringify(manifestJson, null, 2)}\n`,
-    "index.js": rawProviderSource({ service, marker, credential }),
+    "index.js": rawProviderSource({ service, marker, credential, mutateDefinition }),
   };
 }
 
@@ -179,10 +180,6 @@ async function withTempDirs(fn) {
   }
 }
 
-function zipBuffer(files) {
-  return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([name, content]) => [name, strToU8(content)]))));
-}
-
 // Reads entry order and DOS timestamps straight from the ZIP central directory,
 // independent of fflate's unzip helper (which does not expose metadata).
 function zipCentralDirectory(buffer) {
@@ -235,29 +232,6 @@ async function assertPackageError(promise, status, code, messagePattern) {
     if (messagePattern) assert.match(error.message, messagePattern);
     return true;
   });
-}
-
-async function listFilesRecursive(directory, prefix = "") {
-  const result = [];
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) result.push(...await listFilesRecursive(join(directory, entry.name), relativePath));
-    else if (entry.isFile()) result.push(relativePath);
-    // Symlinks are intentionally skipped: they are not regular files and exports must never follow them.
-  }
-  return result.sort();
-}
-
-async function installZipFiles(ctx, files) {
-  const form = new FormData();
-  form.append("file", new File([zipBuffer(files)], "package.zip", { type: "application/zip" }));
-  return ctx.json("/api/packages/install", { method: "POST", body: form });
-}
-
-async function installZipBuffer(ctx, buffer, name = "package.zip") {
-  const form = new FormData();
-  form.append("file", new File([buffer], name, { type: "application/zip" }));
-  return ctx.json("/api/packages/install", { method: "POST", body: form });
 }
 
 async function executeEcho(ctx, service, text = "hello") {
@@ -798,6 +772,156 @@ test("自定义入口加载失败不替换现有包，runtime 保持可用", asy
       assert.equal(executed.data.data.marker, "stable-v1");
       const leftovers = (await readdir(join(ctx.dataDir, "packages"))).filter((name) => name.startsWith(".install-"));
       assert.deepEqual(leftovers, []);
+    });
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test("安装期校验自定义 Provider 定义契约：归属/重复/保留名/内置冲突被拒绝且不替换现有包", async () => {
+  const ctx = await makeApp();
+  try {
+    await withTempDirs(async (make) => {
+      const service = "definition_guard_test";
+      const v1 = await make(rawPackageFiles({ service, version: "1.0.0", marker: "stable-v1" }));
+      const installed = await ctx.json("/api/packages/install", { method: "POST", body: { path: v1 } });
+      assert.equal(installed.response.status, 200, JSON.stringify(installed.data));
+      const stableChecksum = installed.data.checksum;
+      const executeStable = () => ctx.json(`/v1/actions/${service}.echo`, { method: "POST", body: { input: { text: "still-here" } } });
+      assert.equal((await executeStable()).data.data.marker, "stable-v1");
+      const countRuntimeStarts = async () => {
+        const logText = await readFile(join(ctx.dataDir, "logs", "app.log"), "utf8");
+        return logText.trim().split("\n").filter(Boolean).map((line) => JSON.parse(line))
+          .filter((event) => event.event === "runtime_started").length;
+      };
+      const runtimeStartsBefore = await countRuntimeStarts();
+
+      const assertRejected = async ({ mutateDefinition, label, pattern }) => {
+        const source = await make(rawPackageFiles({ service, version: "9.9.9", marker: "rejected", mutateDefinition }));
+        const result = await ctx.json("/api/packages/install", { method: "POST", body: { path: source } });
+        assert.equal(result.response.status, 400, `${label}: ${JSON.stringify(result.data)}`);
+        assert.equal(result.data.error.code, "invalid_package", label);
+        assert.match(result.data.error.message, /[\u4e00-\u9fff]/, label);
+        assert.match(result.data.error.message, pattern, label);
+        assert.equal(result.data.error.message.includes(ctx.dataDir), false, label);
+        assert.equal(result.data.error.message.includes("/tmp"), false, label);
+        assert.equal(/\n\s+at\s/.test(result.data.error.message), false, label);
+
+        // 拒绝发生在替换之前：现有包版本、校验和与动作保持可用。
+        const packages = await installedPackages(ctx);
+        const current = packages.installed.find((entry) => entry.service === service);
+        assert.equal(current.version, "1.0.0", label);
+        assert.equal(current.checksum, stableChecksum, label);
+        assert.equal(current.enabled, true, label);
+        const executed = await executeStable();
+        assert.equal(executed.response.status, 200, `${label}: ${JSON.stringify(executed.data)}`);
+        assert.equal(executed.data.data.marker, "stable-v1", label);
+      };
+
+      await assertRejected({
+        label: "action.service 归属错误",
+        pattern: /actions\[0\].*归属/,
+        mutateDefinition: (definition) => { definition.actions[0].service = "other_service"; },
+      });
+      await assertRejected({
+        label: "action.id 前缀错误",
+        pattern: /actions\[0\].*归属/,
+        mutateDefinition: (definition) => { definition.actions[0].id = "other_service.echo"; },
+      });
+      await assertRejected({
+        label: "重复 action id",
+        pattern: /actions\[1\].*重复/,
+        mutateDefinition: (definition) => { definition.actions.push({ ...definition.actions[0] }); },
+      });
+      await assertRejected({
+        label: "action 非对象",
+        pattern: /actions\[1\].*对象/,
+        mutateDefinition: (definition) => { definition.actions.push("not-an-object"); },
+      });
+      await assertRejected({
+        label: "triggers 非数组",
+        pattern: /triggers 必须是数组/,
+        mutateDefinition: (definition) => { definition.triggers = {}; },
+      });
+      await assertRejected({
+        label: "trigger 非对象",
+        pattern: /triggers\[0\].*对象/,
+        mutateDefinition: (definition) => { definition.triggers = [null]; },
+      });
+      await assertRejected({
+        label: "trigger.provider 归属错误",
+        pattern: /triggers\[0\].*归属/,
+        mutateDefinition: (definition) => { definition.triggers = [{ provider: "other_service", key: `${service}.changed` }]; },
+      });
+      await assertRejected({
+        label: "trigger.key 前缀错误",
+        pattern: /triggers\[0\].*归属/,
+        mutateDefinition: (definition) => { definition.triggers = [{ provider: service, key: "other_service.changed" }]; },
+      });
+      await assertRejected({
+        label: "triggerPermissions 非数组",
+        pattern: /triggerPermissions 必须是数组/,
+        mutateDefinition: (definition) => { definition.triggerPermissions = "all"; },
+      });
+      await assertRejected({
+        label: "triggerPermission 非对象",
+        pattern: /triggerPermissions\[0\].*对象/,
+        mutateDefinition: (definition) => { definition.triggerPermissions = [null]; },
+      });
+      await assertRejected({
+        label: "triggerPermission 归属错误",
+        pattern: /triggerPermissions\[0\].*归属/,
+        mutateDefinition: (definition) => { definition.triggerPermissions = [{ id: "other_service.read" }]; },
+      });
+
+      // 定义校验失败不触发 runtime 重启，也不残留安装暂存目录。
+      assert.equal(await countRuntimeStarts(), runtimeStartsBefore);
+      assert.deepEqual((await readdir(join(ctx.dataDir, "packages"))).filter((name) => name.startsWith(".install-")), []);
+
+      // 合法 trigger/triggerPermission 归属不误拒。
+      const triggerOk = await make(rawPackageFiles({
+        service: "trigger_ok_test",
+        version: "1.0.0",
+        marker: "trigger-ok",
+        mutateDefinition: (definition) => {
+          definition.triggers = [{ provider: "trigger_ok_test", key: "trigger_ok_test.changed" }];
+          definition.triggerPermissions = [{ id: "trigger_ok_test.read" }];
+        },
+      }));
+      const triggerInstalled = await ctx.json("/api/packages/install", { method: "POST", body: { path: triggerOk } });
+      assert.equal(triggerInstalled.response.status, 200, JSON.stringify(triggerInstalled.data));
+      assert.equal((await executeEcho(ctx, "trigger_ok_test")).data.data.marker, "trigger-ok");
+
+      // 保留 service 名被拒绝：不安装、不触碰现有包、应用继续可用。
+      for (const reserved of ["__proto__", "constructor", "prototype"]) {
+        const source = await make(rawPackageFiles({ service: reserved, version: "1.0.0", marker: "reserved" }));
+        const result = await ctx.json("/api/packages/install", { method: "POST", body: { path: source } });
+        assert.equal(result.response.status, 400, `${reserved}: ${JSON.stringify(result.data)}`);
+        assert.equal(result.data.error.code, "invalid_package", reserved);
+        assert.match(result.data.error.message, /保留名/, reserved);
+        assert.equal(result.data.error.message.includes(ctx.dataDir), false, reserved);
+        await assert.rejects(() => stat(join(ctx.dataDir, "packages", reserved)), `${reserved} 不应安装到包目录`);
+        assert.equal(
+          (await installedPackages(ctx)).installed.some((entry) => entry.service === reserved),
+          false,
+          reserved,
+        );
+      }
+
+      // 自定义入口不能占用运行时内置 Provider 的 service，避免注册冲突打断启动。
+      const builtinConflict = await make(rawPackageFiles({ service: "hackernews", version: "1.0.0", marker: "conflict" }));
+      const conflictResult = await ctx.json("/api/packages/install", { method: "POST", body: { path: builtinConflict } });
+      assert.equal(conflictResult.response.status, 400, JSON.stringify(conflictResult.data));
+      assert.equal(conflictResult.data.error.code, "invalid_package");
+      assert.match(conflictResult.data.error.message, /内置|冲突/);
+      await assert.rejects(() => stat(join(ctx.dataDir, "packages", "hackernews")));
+
+      // 应用继续可用、无残留 staging、旧包仍为稳定版本。
+      assert.equal((await ctx.request("/health")).status, 200);
+      assert.equal((await executeStable()).data.data.marker, "stable-v1");
+      const finalPackages = await installedPackages(ctx);
+      assert.equal(finalPackages.installed.find((entry) => entry.service === service).checksum, stableChecksum);
+      assert.deepEqual((await readdir(join(ctx.dataDir, "packages"))).filter((name) => name.startsWith(".install-")), []);
     });
   } finally {
     await ctx.cleanup();
