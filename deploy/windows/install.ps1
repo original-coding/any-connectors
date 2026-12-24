@@ -126,13 +126,21 @@ try {
   $uninstallShortcut.Description = 'Uninstall Any Connectors'
   $uninstallShortcut.Save()
 
-  $version = '0.2.0'
+  $version = '0.0.0'
   $releasePath = Join-Path $target 'release.json'
   if (Test-Path -LiteralPath $releasePath) {
     try {
       $release = Get-Content -Raw -Encoding UTF8 -LiteralPath $releasePath | ConvertFrom-Json
       if ($release.version) { $version = [string]$release.version }
     } catch { }
+  } else {
+    $appManifestPath = Join-Path $target 'app\package.json'
+    if (Test-Path -LiteralPath $appManifestPath) {
+      try {
+        $appManifest = Get-Content -Raw -Encoding UTF8 -LiteralPath $appManifestPath | ConvertFrom-Json
+        if ($appManifest.version) { $version = [string]$appManifest.version }
+      } catch { }
+    }
   }
   $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AnyConnectors'
   New-Item -Path $uninstallKey -Force | Out-Null

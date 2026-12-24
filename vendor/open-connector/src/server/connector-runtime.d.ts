@@ -43,6 +43,8 @@ export interface ConnectorRuntimeOptions {
     logger?: RuntimeLogger;
     /** Defaults to compatible JSON text. Use compact only with clients that consume structuredContent. */
     mcpOutputMode?: McpOutputMode;
+    /** Host application version reported in MCP initialize serverInfo. */
+    mcpServerVersion?: string;
     /** Seconds the OAuth completion page waits before closing its window. Defaults to 5; `0` closes it as soon as it loads. */
     oauthCloseDelaySeconds?: number;
     /** Exact origins a provider-refusal callback page may post its result to. Never `*`. */

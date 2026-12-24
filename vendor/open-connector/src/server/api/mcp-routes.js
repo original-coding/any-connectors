@@ -15,7 +15,7 @@ function rejectMcpMethod(context) {
     }, 405);
 }
 /** MCP transport and tool discovery routes. */
-export function createMcpRoutes({ catalog, connections, actions, actionSearch, outputMode, getPolicySnapshot, }) {
+export function createMcpRoutes({ catalog, connections, actions, actionSearch, outputMode, getPolicySnapshot, mcpServerVersion, }) {
     const app = new Hono();
     app.post("/mcp", async (context) => {
         const { handleMcpRequest } = await loadMcpModule();
@@ -27,6 +27,7 @@ export function createMcpRoutes({ catalog, connections, actions, actionSearch, o
             outputMode,
             getPolicySnapshot: () => getPolicySnapshot(context),
             signal: context.req.raw.signal,
+            mcpServerVersion,
         });
     });
     app.get("/mcp", (context) => rejectMcpMethod(context));

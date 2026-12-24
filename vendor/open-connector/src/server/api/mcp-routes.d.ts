@@ -16,7 +16,8 @@ interface McpRoutesOptions {
     actionSearch: ActionSearchIndexProvider;
     outputMode?: McpOutputMode;
     getPolicySnapshot: (context: Context) => Promise<ActionPolicySnapshot>;
+    mcpServerVersion?: string;
 }
 /** MCP transport and tool discovery routes. */
-export declare function createMcpRoutes({ catalog, connections, actions, actionSearch, outputMode, getPolicySnapshot, }: McpRoutesOptions): Hono;
+export declare function createMcpRoutes({ catalog, connections, actions, actionSearch, outputMode, getPolicySnapshot, mcpServerVersion, }: McpRoutesOptions): Hono;
 export {};

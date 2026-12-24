@@ -76,7 +76,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 - 单连接：guide/execute 不需要账号参数，始终使用默认连接；工具说明、instructions 与 `/mcp/tools` 同 4 工具一致；移除 `list_connections`、连接名/`redactInputPaths` 与策略/审计/多账号说明；`capability.connection` 不含 `connectionName`/`default` 等命名连接字段。
 - 结果：`list_apps` 返回 `{ok,data:[{service,displayName}],nextCursor}`；`search_actions` 返回紧凑摘要 `{id,description,available}`；guide 的 `capability` 含 `inputSchema`/`outputSchema` 且无 `policy`，markdown 含 `## Input Schema` 与 `## Output Schema`；`execute_action` 成功仅 `{ok:true,data}`、失败 `{ok:false,error}`，无 `executionId`/`auditPersisted`/`connection` 等元数据；错误码沿用 `unknown_action`、`invalid_input`、`authorization_failed` 等，提示脱敏可诊断。
 - MCP 协议约束：工具结果只使用规范字段；`structuredContent` 如提供必须是 JSON 对象（数组放在 `data` 等对象字段中），`content` 文本与之一致；严格客户端（如 WorkBuddy Private Executor）按规范校验；不添加非标准顶层字段或客户端专用绕过。
-- 实现：直接使用裁剪后的 runtime MCP 实现（`vendor/open-connector/src/mcp.js`）；边缘只做鉴权与转发，不缓冲、不改写响应。
+- 实现：直接使用裁剪后的 runtime MCP 实现（`vendor/open-connector/src/mcp.js`）；边缘只做鉴权与转发，不缓冲、不改写响应。`initialize` 的 `serverInfo.name` 沿用 `oomol-connect`，`serverInfo.version` 由宿主传入应用版本（`package.json` → `src/config.js` → runtime），与 `/health`、设置页、`release.json` 使用同一版本来源。
 
 ### 4.2 HTTP 与 OpenAPI
 

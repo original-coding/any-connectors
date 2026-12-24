@@ -79,6 +79,7 @@ export async function createConnectApp(options) {
         actions,
         registerStaticRoutes: options.registerStaticRoutes,
         mcpOutputMode: options.mcpOutputMode,
+        mcpServerVersion: options.mcpServerVersion,
         auth: {
             adminToken: options.adminToken,
             runtimeToken: options.runtimeToken,

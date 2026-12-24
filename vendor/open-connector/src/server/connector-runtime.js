@@ -79,6 +79,7 @@ export async function createConnectorRuntime(options) {
             adminToken: options.adminToken,
             runtimeToken: options.runtimeToken,
             mcpOutputMode,
+            mcpServerVersion: options.mcpServerVersion,
             allowedCustomOAuth: options.allowedCustomOAuth,
             oauthClientEnvironment: options.oauthClientEnvironment,
             logger: options.logger,

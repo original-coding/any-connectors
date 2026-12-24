@@ -51,6 +51,7 @@ export class RuntimeManager {
         network: { allowPrivateNetwork: Boolean(this.config.allowPrivateNetwork), trustedHosts: this.config.trustedHosts || [] },
         runLimit: 0,
         lazySchemas: true,
+        mcpServerVersion: this.config.version,
       });
     } catch (error) {
       await prepared.dispose();

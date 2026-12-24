@@ -44,7 +44,7 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 
 ### 2.3 Agent 访问链路
 
-- **MCP**：`POST /mcp` 无状态 JSON-RPC（Streamable HTTP 兼容）；单一本地 Token；恰 4 个工具：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；`/mcp/tools` 提供工具摘要；支持 `initialize`、`ping`、`tools/list`、`tools/call`，不提供 `resources`/`prompts`。工具名称、描述、输入 schema、结果与错误语义沿用 OpenConnector 已验证的 MCP 实现；`get_action_guide` 返回完整输入/输出 schema，`execute_action` 不返回执行审计或连接元数据。
+- **MCP**：`POST /mcp` 无状态 JSON-RPC（Streamable HTTP 兼容）；单一本地 Token；恰 4 个工具：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；`/mcp/tools` 提供工具摘要；支持 `initialize`、`ping`、`tools/list`、`tools/call`，不提供 `resources`/`prompts`；`initialize` 的 `serverInfo.version` 使用应用版本。工具名称、描述、输入 schema、结果与错误语义沿用 OpenConnector 已验证的 MCP 实现；`get_action_guide` 返回完整输入/输出 schema，`execute_action` 不返回执行审计或连接元数据。
 - **发现顺序**：`list_apps` 找到连接器 → `search_actions` 找到工具 → `get_action_guide` 获取说明与 schema → `execute_action` 调用；搜索只返回摘要，schema 按需获取。
 - **HTTP 等价链路**：`/v1/health`、`/v1/providers`、`/v1/providers/:service/setup`、`/v1/actions`、`/v1/actions/search`、`/v1/actions/:actionId` 等；动作指南可通过 `/api/actions/:actionId/agent.md` 获取，与 MCP guide 同源；Provider OAuth 回调 `/oauth/callback`；成功响应 `meta:{}`、无审计与多连接字段。动作 ID 为 `<service>.<tool>`（service `[a-z0-9_-]{1,100}`，tool `[A-Za-z0-9_.-]{1,128}`），含 `-`/`.` 的合法工具名（如自定义 MCP 的 `get-item`、`sum.v1`）在详情、指南、`/v1` 与调试中可用。
 - **OpenAPI**：`/openapi.json` 是公开发现文档（浏览器可直接打开；边缘注入本地 Token 后转发 runtime，Token 不进入 URL 或响应），内容恰为实际暴露的 23 条路径；`/v1/health` 需 Token，其余 `/v1`、`/mcp`、`/api/*` 均需 Token。
@@ -57,7 +57,7 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 - **导出入口与结果**：已安装 custom entry 包在详情页（正常、已禁用、加载失败）提供「导出资源包」；「安装 Provider 包」弹窗中未安装的随包 custom entry 行提供「导出」；已安装的包不在弹窗重复提供导出，`builtinService` 不提供导出。已安装且自带随包来源的包在弹窗和详情页提供「重新安装」及版本/可更新提示；导出完成后显示结果对话框：文件名、完整 SHA-256（可复制）与关闭；不提供 `.sha256` 下载。
 - **加载失败展示**：连接器列表显示「加载失败」徽章，出现在「全部」筛选中、不计入已禁用；失败详情显示脱敏错误以及导出、禁用、卸载入口，不展示动作与接入表单；其他连接器正常展示与操作。
 - **Agent 接入页**：MCP/HTTP/OpenAPI 地址、Token 查看/复制/轮换、客户端配置片段、4 个工具说明；配置片段与实际 `tools/list` 一致。
-- **设置页**：版本、数据目录、公开地址、遮蔽的运行时 Token（渲染不请求完整 Token；复制时按需读取并写入剪贴板、不展开；轮换、跳转 Agent 页）、备份/恢复/重置与最小脱敏日志。
+- **设置页**：版本（与健康检查、MCP serverInfo、发布元数据共用 `package.json` 单一来源）、数据目录、公开地址、遮蔽的运行时 Token（渲染不请求完整 Token；复制时按需读取并写入剪贴板、不展开；轮换、跳转 Agent 页）、备份/恢复/重置与最小脱敏日志。
 - **可用性**：沿用 OpenConnector 已验证的控制台语言与接入流程——浅色界面、字段引导、官网/帮助链接、状态徽章、失败与空态提示、动作调试、代码块与复制。
 
 ### 2.5 本地运行与安全

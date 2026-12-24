@@ -101,6 +101,7 @@ export class ConnectServer {
             actionSearch: this.actionSearch,
             outputMode: this.options.mcpOutputMode,
             getPolicySnapshot: this.getPolicySnapshot,
+            mcpServerVersion: this.options.mcpServerVersion,
         }));
         // OpenAPI document (the only documentation endpoint in the minimal runtime)
         app.route("/", createDocsRoutes({

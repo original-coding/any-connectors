@@ -33,6 +33,7 @@ interface ConnectAppOptions {
     logger?: RuntimeLogger;
     compressApiResponses?: boolean;
     mcpOutputMode?: McpOutputMode;
+    mcpServerVersion?: string;
     oauthCloseDelaySeconds?: number;
     oauthResultOrigins?: string[];
     /** Name and links Connect sends when it registers its own OAuth client with a custom MCP server. */

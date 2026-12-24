@@ -91,7 +91,7 @@ export function listMcpToolSummaries() {
 export function createMcpServer(options) {
     const server = new McpServer({
         name: "oomol-connect",
-        version: "0.1.0",
+        version: options.mcpServerVersion ?? "0.1.0",
     }, {
         instructions: mcpServerInstructions,
     });

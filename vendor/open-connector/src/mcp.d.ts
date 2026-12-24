@@ -16,6 +16,8 @@ export interface IMcpServerOptions {
     outputMode?: McpOutputMode;
     getPolicySnapshot(): Promise<ActionPolicySnapshot>;
     signal?: AbortSignal;
+    /** Host application version reported in MCP initialize serverInfo. */
+    mcpServerVersion?: string;
 }
 /**
  * Compact tool descriptor used by HTTP previews and docs.

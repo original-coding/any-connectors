@@ -35,6 +35,7 @@ interface IConnectServerOptions {
     logger?: RuntimeLogger;
     compressApiResponses?: boolean;
     mcpOutputMode?: McpOutputMode;
+    mcpServerVersion?: string;
     /** Seconds the OAuth completion page waits before closing its window. `0` closes it as soon as it loads. */
     oauthCloseDelaySeconds?: number;
     /** Origins a provider-refusal page may post its result to (`OOMOL_CONNECT_OAUTH_RESULT_ORIGINS`). */

@@ -31,7 +31,7 @@
 
 补充：
 
-- `initialize` 只声明 `tools`，不注册 resources/prompts；instructions 只描述 4 工具、默认单连接与调用顺序。
+- `initialize` 只声明 `tools`，不注册 resources/prompts；instructions 只描述 4 工具、默认单连接与调用顺序；`serverInfo.name` 沿用 `oomol-connect`，`serverInfo.version` 使用 any-connectors 应用版本（来自 `package.json`）。
 - `/mcp/tools` 恰为 4 项，name/title/description 与 `tools/list` 一致。
 - 失败统一使用规范结果字段；`structuredContent` 为对象，数组结果放在字段中。
 - 当前实现与该适配由 `test/runtime-composition.test.js`、`test/mcp-client.test.js`、`test/agent.test.js` 对照验证。
