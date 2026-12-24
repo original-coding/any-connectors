@@ -7,23 +7,23 @@
 
 | 项 | 值 |
 | --- | --- |
-| 日期 | 2026-12-23（Asia/Shanghai） |
+| 日期 | 2026-12-24（Asia/Shanghai） |
 | 系统 | Linux 6.6.114.1-microsoft-standard-WSL2 x86_64（WSL2） |
 | Node / npm | v24.22.1 / 11.19.1（仓库 `.tools/node24`） |
 | 自动化环境 | `data/acceptance`（端口 4515）、`data/acceptance-ui`（端口 4516）、临时数据目录与端口 |
 | 人工验收环境 | `tmp/acceptance`（端口 4320）；本轮未创建、启动、更新或重置 |
-| 假服务 | 假禅道 REST、假远端 MCP（Streamable HTTP，可切换失败）、浏览器层模拟企业微信扫码、假 GitHub OAuth 配置 |
-| 真实环境 | Windows 10/11 x64 与 Linux 目标机、企业微信机器人、禅道 21.7.9、Hacker News 外网 |
+| 假服务 | 假禅道 REST、假 GitLab REST、假远端 MCP（Streamable HTTP，可切换失败）、浏览器层模拟企业微信扫码、假 GitHub OAuth 配置 |
+| 真实环境 | Windows 10/11 x64 与 Linux 目标机、企业微信机器人、禅道 21.7.9、Hacker News 外网；真实 GitLab 本地实例未验证 |
 
 ## 2. 自动化门禁
 
 | 命令 | 结果 |
 | --- | --- |
-| `npm test` | 93/93 通过，0 失败、0 跳过；覆盖真实 MCP 客户端端到端、`/v1` 等价、鉴权与越界、单连接、无审计、OpenAPI 23 路径、OAuth 配置与回调、自定义 MCP、最小 SQLite schema、Provider 包安装/导出/加载失败降级、禅道假 REST、企业微信扫码、生命周期与备份恢复 |
+| `npm test` | 94/94 通过，0 失败、0 跳过；覆盖真实 MCP 客户端端到端、`/v1` 等价、鉴权与越界、单连接、无审计、OpenAPI 23 路径、OAuth 配置与回调、自定义 MCP、最小 SQLite schema、Provider 包安装/导出/加载失败降级、禅道假 REST、GitLab 假 REST、企业微信扫码、生命周期与备份恢复 |
 | `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` | 通过；执行真实 Hacker News 外网动作 |
 | `node scripts/check-docs.mjs` | 通过；扫描全部 Markdown 文档，无断链 |
 | `node scripts/acceptance.mjs` | 通过；独立端口 4515 / `data/acceptance`，覆盖健康检查、公开 `/openapi.json`、鉴权、Provider 包、`/v1`、MCP 4 工具与越界 404 |
-| `node scripts/ui-check.mjs` | 20 组通过；无 pageerror / JS console 错误；浏览器预期失败请求单独计数；`data/acceptance-ui` 隔离并清理 |
+| `node scripts/ui-check.mjs` | 21 组通过；无 pageerror / JS console 错误；浏览器预期失败请求单独计数；`data/acceptance-ui` 隔离并清理 |
 | `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` | 通过；生成 10 张脱敏截图（68–214KB），逐张检查 |
 | `npm run verify` | 通过；串联测试、文档检查、独立验收与 UI 检查 |
 | `node scripts/baseline.mjs` | 通过；原生 1.12.1 fixture 可复现，SHA-256 不变 |
@@ -41,7 +41,7 @@
 | Guide | 无完整输入/输出 schema | `capability` 含 `inputSchema`/`outputSchema`；markdown 含完整 Schema；MCP 与 HTTP `agent.md` 同源 | `test/mcp-client.test.js`、`test/onboarding.test.js` |
 | 鉴权 | admin/runtime 双 Token、会话、scope、OAuth AS | 单一本地 Token；公开 `/health`、`/oauth/callback*`、静态控制台与 `/openapi.json`；其余需 Token | `test/agent.test.js`、`test/lifecycle.test.js`、`test/runtime-composition.test.js` |
 | 存储 | SQLite 多迁移或 PostgreSQL | 仅 SQLite，最小 `schema.sql` 5 张表；无迁移框架、`runs` 等历史表；不兼容旧数据目录 | `test/lifecycle.test.js`、`test/runtime-composition.test.js` |
-| Provider 行为 | OpenConnector 内置 Provider | KEEP Provider 源码与 catalog 与上游逐字节一致；禅道为同格式自定义包 | `test/provider-list.test.js`、`test/zentao.test.js` |
+| Provider 行为 | OpenConnector 内置 Provider | KEEP Provider 源码与 catalog 与上游逐字节一致（含 GitLab）；禅道为同格式自定义包 | `test/provider-list.test.js`、`test/zentao.test.js` |
 
 结论：差异均来自目标组成收敛（4 工具、23 路径、单 Token/单连接、无审计、无目标外能力）与明确的 guide 完整 schema、`/openapi.json` 公开发现适配；Provider 执行逻辑未被改写。
 
@@ -53,7 +53,7 @@
 
 ### 4.2 Provider 包与人工分发
 
-- 内置可选包 `github`、`hackernews`、`wecom_bot`、`wecom_mcp` 与禅道自定义包 `zentao` 均可加载、启用、禁用、卸载。
+- 内置可选包 `github`、`gitlab`、`hackernews`、`wecom_bot`、`wecom_mcp` 与禅道自定义包 `zentao` 均可加载、启用、禁用、卸载。
 - 支持仓库内置包、本机目录与 zip 安装；重复安装即更新；包自带依赖与宿主 runtime 共享同一模块实例（Windows junction，其他平台符号链接）。
 - 已安装包与未安装随包 custom entry 包均可导出资源包；导出含包自身文件，排除 `.installed.json`、安装临时目录、宿主 `node_modules` 链接、凭据与数据；不生成 `.sha256`。
 - 启用包加载失败不阻断启动；失败包装包记录、不进入目录/MCP/`/v1`，可查看脱敏错误、导出、禁用、卸载；修复、重装或重新启用后恢复。
@@ -75,11 +75,11 @@
 
 | 项 | 实测 |
 | --- | --- |
-| `vendor/open-connector/` | 1,665,698 bytes（1.59 MiB）、321 文件、11 个直接依赖；KEEP Provider 源码 40 个、catalog 4 个 |
-| `packages/` | 21,520 bytes、7 文件；内置 4 包 + 禅道自定义包 |
+| `vendor/open-connector/` | 1,853,004 bytes（1.77 MiB）、328 文件、11 个直接依赖；KEEP Provider 源码 46 个、catalog 5 个 |
+| `packages/` | 22,277 bytes、8 文件；内置 5 包 + 禅道自定义包 |
 | 根直接依赖 | 3 个：`@oomol-lab/open-connector`（`file:vendor`）、`fflate`、`qrcode-svg`；`@modelcontextprotocol/client` 为开发依赖 |
 | `node_modules` | 92 个包、29,639,067 bytes（28.3 MiB） |
-| 启动（4 内置 Provider） | `startMs` 11；RSS 78.6 → 83.2 → 89.5 MB；4 Provider / 217 动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2） |
+| 启动（5 内置 Provider） | `startMs` 10；RSS 79 → 84.3 → 89.9 MB；5 Provider / 237 动作（GitHub 147、GitLab 20、Hacker News 14、企业微信机器人 54、企业微信 MCP 2） |
 
 资源包导出复用 `fflate` 与 Node `crypto`，未新增运行时依赖；构建不强制生成 Provider zip 或 `.sha256`。
 
@@ -93,6 +93,7 @@
 | 真实禅道 21.7.9 | URL + 账号密码登录、凭据校验、10 个只读动作、MCP `list_apps`/`search_actions`/`execute_action` | 通过（内网真实实例；证据见第 7 节边界） |
 | 真实 Hacker News | 真实 MCP 客户端经本地服务执行 `hackernews.get_item` | 通过 |
 | 真实 GitHub OAuth | 授权跳转、`/oauth/callback`、token 交换与真实 GitHub 动作 | 未验证 |
+| 真实 GitLab 本地实例 | 自建 URL + Personal access token 保存校验、动作与 MCP 调用；OAuth 授权 | 未验证（自动化使用假 GitLab REST） |
 | 真实企业微信 MCP | 私密 `wecom_mcp` URL 的校验、工具发现与调用 | 未验证（扫码与机器人路径已验证） |
 | 真实外部 MCP | 公网 Streamable HTTP / SSE、Headers、OAuth 自动发现/授权 | 未验证 |
 
@@ -100,7 +101,7 @@
 
 ## 7. 已知边界与未验证项
 
-- 真实 GitHub OAuth 与真实外部 MCP 的公网 OAuth 自动发现/SSE 尚未验证；后续按 [实施计划](implementation-plan.md) 补齐。
+- 真实 GitHub OAuth、真实 GitLab 本地实例与真实外部 MCP 的公网 OAuth 自动发现/SSE 尚未验证；后续按 [实施计划](implementation-plan.md) 补齐。
 - 真实禅道已验证选定只读接口与 v1 `/tokens` 登录；Token TTL 到期、字段完整类型/分页边界、真实 404/500/403、独立只读账号 ACL、多人任务 `team[]`、经典项目 `executionID` 与站点安全策略差异待补充。
 - 依赖 transit files 的 Provider 动作不可用（Provider 代码不改，错误提示明确）；触发器专用元数据不暴露。
 - 自定义 MCP 的更新范围与上游一致：仅显示名/启停可更新，端点、传输与鉴权创建后固定；SSE 真实端点未验证。

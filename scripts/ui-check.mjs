@@ -59,9 +59,12 @@ const fakeToken = `ui-fake-token-${randomBytes(8).toString("hex")}`;
 const fakeAccount = "ui-zentao-account";
 const fakePassword = `ui-fake-password-${randomBytes(8).toString("hex")}`;
 const wrongPassword = `ui-wrong-password-${randomBytes(8).toString("hex")}`;
-addSensitive(fakeToken, fakePassword, wrongPassword);
+const fakeGitlabToken = `ui-fake-gitlab-token-${randomBytes(8).toString("hex")}`;
+const fakeGitlabWrongToken = `ui-wrong-gitlab-token-${randomBytes(8).toString("hex")}`;
+addSensitive(fakeToken, fakePassword, wrongPassword, fakeGitlabToken, fakeGitlabWrongToken);
 const zentaoCalls = [];
 const zentaoAuthAttempts = [];
+const gitlabCalls = [];
 const fakeServer = createServer(async (request, response) => {
   const url = new URL(request.url, "http://x");
   const chunks = [];
@@ -79,6 +82,24 @@ const fakeServer = createServer(async (request, response) => {
     zentaoAuthAttempts.push({ account: auth.account, ok });
     if (!ok) return send(400, { error: "login failed" });
     return send(201, { token: fakeToken });
+  }
+  if (url.pathname.startsWith("/api/v4/")) {
+    gitlabCalls.push({ method: request.method, path: url.pathname, query: Object.fromEntries(url.searchParams), authorization: request.headers.authorization });
+    if (request.headers.authorization !== `Bearer ${fakeGitlabToken}`) return send(401, { message: "401 Unauthorized" });
+    if (url.pathname === "/api/v4/user" && request.method === "GET") {
+      return send(200, { id: 9001, username: "ui-gitlab-bot", name: "UI GitLab Bot", web_url: "http://gitlab.example.test/ui-gitlab-bot" });
+    }
+    if (url.pathname === "/api/v4/projects" && request.method === "GET") {
+      response.writeHead(200, { "content-type": "application/json", "x-total": "1", "x-next-page": "" });
+      response.end(JSON.stringify([{ id: 7, path_with_namespace: "ui-team/app", name: "UI 假项目" }]));
+      return;
+    }
+    if (url.pathname === "/api/v4/projects/7/issues" && request.method === "GET") {
+      response.writeHead(200, { "content-type": "application/json", "x-total": "0", "x-next-page": "" });
+      response.end("[]");
+      return;
+    }
+    return send(404, { message: "404 Not Found" });
   }
   if (request.headers.token !== fakeToken) return send(401, { status: "error", message: "Not allowed" });
   if (url.pathname === "/api.php/v2/projects") {
@@ -448,6 +469,46 @@ try {
   await page.waitForSelector(".detail-head .badge.connected");
   await waitText("无需凭据");
   pass("Hacker News 安装、官网、no-auth 免凭据、动作搜索空态、包启停保留连接、链接可点");
+
+  // -------------------------------------------------------------------------
+  // 2.1 GitLab：自建实例 URL + Personal access token 的字段引导、校验与动作
+  // -------------------------------------------------------------------------
+  await backToList();
+  await installBundledViaUi("gitlab", "GitLab");
+  await page.waitForSelector('a[href="https://gitlab.com"]');
+  await switchAuth("api_key");
+  await page.waitForSelector("#cred-apiKey");
+  if ((await page.getAttribute("#cred-apiKey", "type")) !== "password") throw new Error("GitLab Personal access token 字段应为 password。");
+  await waitText("Personal access token");
+  await waitText("Instance URL");
+  await waitText("保存前会测试，失败不会覆盖旧连接");
+  await page.fill("#cred-apiKey", fakeGitlabWrongToken);
+  await page.fill("#cred-baseUrl", fakeBaseUrl);
+  await page.click("#save-connection");
+  await page.waitForSelector("#connection-error:not([hidden])");
+  const gitlabError = await page.textContent("#connection-error");
+  if (!/gitlab|GitLab|认证失败|检查|令牌|Token/i.test(gitlabError)) throw new Error(`GitLab 校验失败提示不明确：${gitlabError}`);
+  await assertNoText([fakeGitlabWrongToken, fakeGitlabToken], "GitLab 校验失败后");
+  await page.fill("#cred-apiKey", fakeGitlabToken);
+  await page.fill("#cred-baseUrl", fakeBaseUrl);
+  await page.click("#save-connection");
+  await page.waitForSelector(".detail-head .badge.connected");
+  await waitText("已校验");
+  await waitText("当前已保存一份本机连接");
+  await assertNoText([fakeGitlabToken, fakeGitlabWrongToken], "GitLab 已连接详情");
+  if (!gitlabCalls.some((call) => call.path === "/api/v4/user")) throw new Error("假 GitLab 未收到 /api/v4/user 校验请求。");
+  await runAction({ search: "get_current_user", actionId: "gitlab.get_current_user", input: {} });
+  await page.waitForFunction(() => document.querySelector("#action-output")?.textContent?.includes("ui-gitlab-bot"), undefined, { timeout: 30_000 });
+  await waitText("执行成功");
+  await assertNoAuditIds("GitLab 动作调试成功结果");
+  await clearModal();
+  await checkLinks("GitLab 详情");
+  pass("GitLab 自建实例 URL + PAT 字段引导、校验失败脱敏、校验保存与真实动作执行");
+  await page.click("#uninstall");
+  await page.click(".modal [data-ok]");
+  await page.waitForSelector("#install-package");
+  if (await page.$('[data-service="gitlab"]')) throw new Error("卸载后 GitLab 卡片应消失。");
+  await backToList();
 
   // -------------------------------------------------------------------------
   // 3. 禅道：字段引导、校验成功/失败保留旧连接、真实调试、指南 schema、启停/卸载
@@ -1312,7 +1373,7 @@ try {
   await page.click("#install-package");
   await page.waitForSelector(".modal [data-bundled]");
   const packageModalListText = await page.textContent("#modal-root .modal");
-  for (const service of ["github", "hackernews", "wecom_bot", "wecom_mcp", "zentao"]) {
+  for (const service of ["github", "gitlab", "hackernews", "wecom_bot", "wecom_mcp", "zentao"]) {
     if (!packageModalListText.includes(service)) throw new Error(`安装 Provider 包弹窗缺少内置可选包 ${service}。`);
   }
   if (!packageModalListText.includes("已安装") || !packageModalListText.includes("内置可选包") || !packageModalListText.includes("v1.0.0")) throw new Error("安装 Provider 包弹窗应显示已安装状态、版本与内置可选包分区。");

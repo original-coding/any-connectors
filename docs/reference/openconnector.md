@@ -13,6 +13,7 @@
 - Provider 执行器直接依赖 OpenConnector 的 provider-facing API（`ProviderDefinition`、`ActionDefinition`、execution context、fetcher、凭据/OAuth、`ProviderRequestError` 等）。
 - 目录中包含多个 `*_mcp` Provider（含 `wecom_mcp`）。
 - 支持管理员添加自定义远端 MCP 服务，并把工具同步为动作。
+- 1.12.1 已包含 `gitlab` Provider（OAuth / Personal access token；通过 `baseUrl`/`instanceUrl` 支持自建实例），但不提供账号密码认证；本项目复用该 Provider。
 - 不存在名为 `zentao` 的现成 Provider；禅道由本项目以 OpenConnector REST Provider 包实现。
 - 自定义 MCP 使用远端 HTTP，不提供本地 stdio MCP。
 
@@ -57,10 +58,10 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 ### 体积观察与 vendored 事实
 
 - 完整 npm 包：tarball 14,663,299 bytes；解包约 175M（`du -sh`）、9,949 个文件。
-- 本项目 vendored（KEEP：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`）：`vendor/open-connector/` 1,665,698 bytes（1.59 MiB，含 `UPSTREAM.md`）、321 个文件（154 个 `.js`、155 个 `.d.ts`、6 个 JSON（4 个 catalog + `apps-index.json` + `package.json`）、`schema.sql`、5 个许可证/README/`UPSTREAM.md`；KEEP Provider 源码 40 个）；`du -sh` 约 2.8M。KEEP Provider 源码与 catalog 与上游逐字节一致，SHA-256 清单见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。原生基线脚本使用完整上游 1.12.1（含其迁移）；本项目运行时使用最小 `schema.sql`。
-- 内置可选包（`packages/`）合计 21,520 bytes（0.02 MiB）、7 个文件：5 个 `connector.json` 与禅道入口/Provider 文件；Provider 行为代码全部来自 vendor 或自定义包自身。
+- 本项目 vendored（KEEP：`github`、`gitlab`、`hackernews`、`wecom_bot`、`wecom_mcp`）：`vendor/open-connector/` 1,853,004 bytes（1.77 MiB，含 `UPSTREAM.md`）、328 个文件（157 个 `.js`、158 个 `.d.ts`、7 个 JSON（5 个 catalog + `apps-index.json` + `package.json`）、`schema.sql`、5 个许可证/README/`UPSTREAM.md`；KEEP Provider 源码 46 个）；`du -sh` 约 2.8M。KEEP Provider 源码与 catalog 与上游逐字节一致，SHA-256 清单见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。原生基线脚本使用完整上游 1.12.1（含其迁移）；本项目运行时使用最小 `schema.sql`。
+- 内置可选包（`packages/`）合计 22,277 bytes（0.02 MiB）、8 个文件：6 个 `connector.json` 与禅道入口/Provider 文件；Provider 行为代码全部来自 vendor 或自定义包自身。
 - 依赖：根 `package.json` 直接依赖 3 个（`@oomol-lab/open-connector` 的 `file:vendor/open-connector`、`fflate`、`qrcode-svg`）；vendor `package.json` 声明 11 个直接依赖；安装后 `node_modules` 92 个包（含传递依赖）、29,639,067 bytes（28.3 MiB）、`du -sh` 40M。
-- 启动（Node v24.22.1，默认 4 个内置 Provider，`node scripts/measure-runtime.mjs`）：冷启动约 11ms、RSS 约 78.6 → 83.2 → 89.5MB、217 个动作（GitHub 147、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）；单次实测，随机器负载波动。
+- 启动（Node v24.22.1，默认 5 个内置 Provider，`node scripts/measure-runtime.mjs`）：冷启动约 10ms、RSS 约 79 → 84.3 → 89.9MB、237 个动作（GitHub 147、GitLab 20、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）；单次实测，随机器负载波动。
 - 复测：`node scripts/measure-runtime.mjs` 输出 vendor 体积/文件数/Provider 文件数/catalog 数、`packages/` 体积与包清单、依赖数量/体积与启动数据；`--providers=a,b` 可测子集，`--providers=` 测空 Provider 集。
 - 完整 Docker 镜像约 445MB；因此运行时按选定 Provider 裁剪/打包，不带入全量 Provider 生态。
 - 详细数据、校验和、清理结论与复现步骤见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。
@@ -72,12 +73,12 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 - 自定义凭据保存在保存前调用 `credentialValidators.customCredential`（`api_key` / `oauth2` 对应 `apiKey` / `oauth2`）；没有校验器时 runtime 仍保存连接，控制面显示“未验证”。控制台“已校验/未验证”以 `connector.json` 的 `credentialValidation` 显式声明为准；setup 不暴露 `testAction`。
 - 包入口加载契约、清单校验、目录/zip 安装、启停/卸载与依赖解析见 [Provider 包规范](../connector-packages.md)。安装后的自定义包在未自带 `node_modules` 时获得指向宿主 `node_modules` 的链接（Windows 目录 junction，其他平台符号链接），因此 `@oomol-lab/open-connector/provider` 解析到 vendored runtime（`vendor/open-connector/src/provider.js`）；包自带的 `node_modules` 保留。不能复制运行库，否则会破坏与宿主的模块实例一致性。
 - 安装器使用 `getConnectorAssetDirectory()` 检查内置 Provider 是否存在于当前裁剪后的 catalog；不在 KEEP 中的内置 Provider 与不一致的 `builtinService` 会被拒绝。
-- 内置可选 Provider（GitHub、Hacker News、企业微信 `wecom_bot`、`wecom_mcp`）由 `vendor/open-connector/` 的裁剪与 `scripts/prune-runtime.mjs` 限定，随 runtime 提供；Provider 文件与上游逐字节一致，包装偏差记录在 `connector.json` 的 `providerReference`。
+- 内置可选 Provider（GitHub、GitLab、Hacker News、企业微信 `wecom_bot`、`wecom_mcp`）由 `vendor/open-connector/` 的裁剪与 `scripts/prune-runtime.mjs` 限定，随 runtime 提供；Provider 文件与上游逐字节一致，包装偏差记录在 `connector.json` 的 `providerReference`。
 - 选择 Provider 的构建可减少随包带入的 Provider 与依赖；Provider 代码使用 Node/Bun API 与 npm 依赖，按需选择和审计。
 
 ## 6. 复用范围与限制
 
-- OpenConnector 内置 Provider（GitHub、Hacker News、企业微信 `wecom_bot`、`wecom_mcp`）直接复用；通用远端 MCP 复用其自定义 MCP 服务；禅道按同一 Provider 包格式实现。
+- OpenConnector 内置 Provider（GitHub、GitLab、Hacker News、企业微信 `wecom_bot`、`wecom_mcp`）直接复用；通用远端 MCP 复用其自定义 MCP 服务；禅道按同一 Provider 包格式实现。
 - 核心链路（目录/setup、连接与凭据、OAuth、自定义 MCP、动作搜索/指南/执行、MCP、`/v1`、OpenAPI）沿用其已验证的实现与契约；按目标组成做最小适配（4 工具、单连接、单 Token、无审计、guide schema、23 条路径、OAuth 配置安全回显与保留、自定义 MCP 更新仅显示名/启停）。
 - 目标外能力与模块已移除，当前 vendor 差异记录在 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)；清理不改变上述 Provider 与核心链路契约；路径语法、OpenAPI 方法集与单连接拒绝语义在边缘与 runtime 保持一致。
 - 移除能力：多连接/apps、策略/令牌/scope、runs 审计、transit files、触发器、marketplace、代理、入站 OAuth AS/SaaS、MCP resources、`/docs`、PostgreSQL。依赖 transit files 的 Provider 动作不可用；KEEP Provider 引用的 trigger 公共模块与签名模块保留但不暴露触发器能力。

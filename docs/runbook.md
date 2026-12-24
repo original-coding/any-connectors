@@ -63,7 +63,7 @@ ANY_CONNECTORS_PORT=4410 ANY_CONNECTORS_DATA_DIR=data/dev ./scripts/run.sh npm r
 
 ## 4. Provider 包与人工分发
 
-仓库内置可选包：`github`、`hackernews`、`wecom_bot`、`wecom_mcp`、`zentao`。通过控制台「连接器」→「安装 Provider 包」导入，或调用 API：
+仓库内置可选包：`github`、`gitlab`、`hackernews`、`wecom_bot`、`wecom_mcp`、`zentao`。通过控制台「连接器」→「安装 Provider 包」导入，或调用 API：
 
 ```sh
 # 安装仓库内置可选包
@@ -174,11 +174,11 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 该环境 Token
 ### 6.2 自动化测试与验收
 
 ```sh
-./scripts/run.sh npm test                                  # 离线自动化测试（93 项）
+./scripts/run.sh npm test                                  # 离线自动化测试（94 项）
 ANY_CONNECTORS_NETWORK_TESTS=1 ./scripts/run.sh npm test   # 额外执行未修改 Hacker News 外网动作
 ./scripts/run.sh node scripts/check-docs.mjs               # 文档相对链接检查
 ./scripts/run.sh node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）
-./scripts/run.sh node scripts/ui-check.mjs                 # 20 组无头 Chrome UI 检查（data/acceptance-ui、4516；需 Chrome + playwright-core）
+./scripts/run.sh node scripts/ui-check.mjs                 # 21 组无头 Chrome UI 检查（data/acceptance-ui、4516；需 Chrome + playwright-core）
 UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs   # 重新生成 10 张脱敏截图到 docs/acceptance/ui/
 ./scripts/run.sh npm run verify                            # 测试 + 文档检查 + 独立验收 + UI 检查
 ./scripts/run.sh node scripts/measure-runtime.mjs          # 复测 vendor/依赖体积与启动数据
@@ -195,11 +195,11 @@ UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs 
 
 - 启动失败：确认 Node 版本、端口是否被占用、数据目录是否可写；查看 `<dataDir>/logs/app.log`（脱敏）。单个 Provider 包加载失败不再导致启动失败（见「Provider 包加载失败」）。
 - 401：运行 `./scripts/run.sh npm run token` 重新获取 Token；Token 轮换后旧值立即失效。
-- 连接保存失败：检查 Provider 的 URL/账号/密码/权限；错误只显示脱敏状态；禅道可先确认账号密码能通过 `/api.php/v1/tokens` 登录且具备 `projects_list` 所需 REST 权限。
+- 连接保存失败：检查 Provider 的 URL/账号/密码/访问 Token/权限；错误只显示脱敏状态；GitLab 自建实例使用 `baseUrl` + Personal access token，并确认 Token 具备 `api` 或所需 scope；禅道可先确认账号密码能通过 `/api.php/v1/tokens` 登录且具备 `projects_list` 所需 REST 权限。
 - 禅道/内网 MCP 连接失败：确认服务监听在内网地址/主机名而非回环（默认可访问内网；若显式设置了 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 请移除），且 DNS 解析为局域网地址；OpenConnector 始终阻止 `127.0.0.1` 与解析到回环的域名。企业微信内置 `wecom_mcp` 校验器不接受私有/回环地址，内网测试使用自定义 MCP 服务。
-- 内置 Provider 不可安装：默认构建只保留 GitHub、Hacker News、企业微信机器人、企业微信 MCP 四个内置可选 Provider；自定义 Provider 通过目录/zip 人工导入。
+- 内置 Provider 不可安装：默认构建只保留 GitHub、GitLab、Hacker News、企业微信机器人、企业微信 MCP 五个内置可选 Provider；自定义 Provider 通过目录/zip 人工导入。
 - Provider 包加载失败：启动或重建时单个启用包加载失败不会阻断服务；连接器列表显示「加载失败」，日志记录 `package_load_failed`（含 `service` 与错误码，不含凭据或正文）。在失败详情查看脱敏错误（入口语法错误、导出形状不符、`definition.service` 与 `connector.json` 不一致等）；修复包入口后重新启用/重启，或重装有效包，或禁用后再启用；修复前可从详情导出当前包文件。其他连接器不受影响，无需重置数据目录。
-- 资源包导出：仅 custom entry Provider 包可导出；GitHub、Hacker News、企业微信机器人、企业微信 MCP 为 `builtinService`，请求导出返回 400 `package_not_exportable`。已安装目录或清单不存在、或随包目录不存在返回 404 `package_not_found`；清单存在但损坏/非法或 `service` 不一致返回 400 `invalid_package`（随包目录存在但清单缺失亦为 400）；不提供 `.sha256` 下载路由（访问返回 404），导出响应头 `X-Package-SHA256` 即整份 zip 的 SHA-256；导出不加载 Provider、不访问 runtime，禁用包与加载失败包仍可导出。
+- 资源包导出：仅 custom entry Provider 包可导出；GitHub、GitLab、Hacker News、企业微信机器人、企业微信 MCP 为 `builtinService`，请求导出返回 400 `package_not_exportable`。已安装目录或清单不存在、或随包目录不存在返回 404 `package_not_found`；清单存在但损坏/非法或 `service` 不一致返回 400 `invalid_package`（随包目录存在但清单缺失亦为 400）；不提供 `.sha256` 下载路由（访问返回 404），导出响应头 `X-Package-SHA256` 即整份 zip 的 SHA-256；导出不加载 Provider、不访问 runtime，禁用包与加载失败包仍可导出。
 - 数据：重置时停止服务并删除数据目录；备份/恢复按第 3 节复制/还原数据目录。
 - `/api/runs`（或 `/api/runs/:id`）返回 404：目标运行时无执行审计/runs，属预期；动作执行响应不含 `executionId`/`auditPersisted`。
 - 文件类动作失败：transit files 已移除；依赖文件转存的 Provider 动作（如 GitHub workflow artifact 下载、企业微信智能机器人媒体上传）会返回“transit file storage is not enabled / 未启用本地 transit file 存储”类错误，属已知限制（Provider 代码未改写）。

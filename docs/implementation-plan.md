@@ -9,11 +9,11 @@
 | 核心链路：连接器接入 → 确认连接与动作 → Agent 接入 → 找到工具 → 取说明并调用 | 已打通，7 个环节通过 |
 | Agent 访问 | `/mcp` 提供 `list_apps`、`search_actions`、`get_action_guide`、`execute_action` 4 个工具；`/v1` 与 `/openapi.json` 等价可用 |
 | 连接器接入 | API Key、自定义凭据、OAuth、no-auth、企业微信机器人扫码、自定义远端 MCP 均可用 |
-| Provider 包 | 内置可选包 `github`、`hackernews`、`wecom_bot`、`wecom_mcp`；禅道 `zentao` 自定义包；支持本机目录、zip 安装，启停、卸载、导出与加载失败降级 |
+| Provider 包 | 内置可选包 `github`、`gitlab`、`hackernews`、`wecom_bot`、`wecom_mcp`；禅道 `zentao` 自定义包；支持本机目录、zip 安装，启停、卸载、导出与加载失败降级 |
 | 控制台 | 连接器、Agent 接入、设置三页；接入引导、字段说明、动作浏览与调试、Provider 包管理、备份恢复与重置 |
 | 平台发布 | Linux Docker Compose 与 Windows 托盘安装包均已验证；Windows 10/11 x64 与 Linux 部署通过 |
 | 真实环境 | 企业微信机器人扫码与消息/文档接口通过；真实禅道 21.7.9 只读接口与账号密码自动登录通过；真实 MCP 客户端经本地服务完成 Hacker News 外网动作 |
-| 自动化门禁 | `npm test` 93 项、UI 检查 20 组、脱敏截图 10 张；`npm run verify` 通过 |
+| 自动化门禁 | `npm test` 94 项、UI 检查 21 组、脱敏截图 10 张；`npm run verify` 通过 |
 
 当前实现的职责边界、单 Token/单连接、本地加密、最小 SQLite schema 与能力边界以 [technical-design.md](technical-design.md) 为准。
 
@@ -40,6 +40,7 @@
 当前尚未用真实外部环境覆盖的路径：
 
 - 真实 GitHub OAuth：授权页跳转、`/oauth/callback` 换取 token、连接刷新与真实 GitHub 动作；
+- 真实 GitLab 本地实例：自建 URL + Personal access token 校验、动作、MCP 调用；真实 OAuth 授权与 Token 过期/权限差异；
 - 真实企业微信 MCP：私密 `wecom_mcp` URL 的校验、工具发现与调用；
 - 真实外部 MCP：公网 Streamable HTTP / SSE、Headers 与 OAuth 自动发现/授权流程；
 - 真实禅道边界补充：Token 过期与自动重登、分页/筛选/字段类型、权限差异。

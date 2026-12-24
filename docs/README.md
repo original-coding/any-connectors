@@ -8,7 +8,7 @@
 - [功能设计](functional-design.md) — 核心目标、功能清单、核心链路与验收标准；
 - [技术设计](technical-design.md) — 运行时组成、核心链路实现、Provider 包与安全边界；
 - [实施计划](implementation-plan.md) — 当前基线、后续连接器生态目标、真实环境验证与发布收口；
-- [Provider 包规范](connector-packages.md) — 包形态、人工分发、加载规则与禅道 Provider；
+- [Provider 包规范](connector-packages.md) — 包形态、人工分发、加载规则与 GitLab/禅道 Provider；
 - [连接器接入实施标准](connector-onboarding-standard.md) — 接入体验、官方引导、扫码/OAuth 与清单一致性的强制标准。
 
 ## 运维与验收

@@ -6,7 +6,7 @@
 // the agent-facing surface.
 
 /** Built-in optional providers shipped with the trimmed runtime. */
-export const KEEP_PROVIDERS = ["github", "hackernews", "wecom_bot", "wecom_mcp"];
+export const KEEP_PROVIDERS = ["github", "gitlab", "hackernews", "wecom_bot", "wecom_mcp"];
 
 /** MCP tools exposed by the minimal runtime, in tool-list order. */
 export const MCP_TOOLS = ["list_apps", "search_actions", "get_action_guide", "execute_action"];

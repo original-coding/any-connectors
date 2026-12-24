@@ -140,7 +140,7 @@ async function fakeMcp() {
 }
 
 async function installOnboardingProviders(ctx) {
-  for (const service of ["github", "hackernews", "wecom_bot", "wecom_mcp"]) {
+  for (const service of ["github", "gitlab", "hackernews", "wecom_bot", "wecom_mcp"]) {
     await installBundled(ctx.app, ctx.request, service);
   }
   await installPath(ctx.app, ctx.request, "packages/zentao");
@@ -216,6 +216,19 @@ test("接入引导：目标 Provider 的 setup 字段、官网/帮助、回调�
     assert.equal(zentao.data.authMethods[0].fields.find((field) => field.key === "account").secret, false);
     assert.equal(zentao.data.authMethods[0].fields.find((field) => field.key === "password").secret, true);
     assert.equal(zentao.data.credentialValidation, true);
+
+    // GitLab：自建实例 URL 与访问 Token，OAuth 客户端额外包含 instanceUrl；无 connector.json help。
+    const gitlab = await ctx.json("/api/connectors/gitlab");
+    assert.equal(gitlab.data.homepageUrl, "https://gitlab.com");
+    assert.equal(gitlab.data.credentialValidation, true);
+    assert.equal(gitlab.data.help, undefined);
+    assert.deepEqual(gitlab.data.authMethods.map((method) => method.type), ["oauth2", "api_key"]);
+    const gitlabApiKey = gitlab.data.authMethods.find((method) => method.type === "api_key");
+    assert.equal(gitlabApiKey.label, "Personal access token");
+    assert.deepEqual(gitlabApiKey.fields.map((field) => field.key), ["apiKey", "baseUrl"]);
+    assert.equal(gitlabApiKey.fields.find((field) => field.key === "apiKey").secret, true);
+    const gitlabOAuth = gitlab.data.authMethods.find((method) => method.type === "oauth2");
+    assert.equal(gitlabOAuth.clientFields.some((field) => field.key === "instanceUrl"), true);
 
     // Hacker News：no-auth 虚拟连接与无需校验。
     const hackernews = await ctx.json("/api/connectors/hackernews");

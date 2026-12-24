@@ -1,6 +1,6 @@
 # 控制台脱敏截图存档
 
-> 本目录保存 10 张控制台脱敏截图。截图来自自动化隔离环境（`data/acceptance-ui`、端口 4516、假禅道 REST、假远端 MCP、浏览器层模拟企业微信扫码），**不是真实外部环境验证**。真实环境验证状态见 [验收记录](../../acceptance-record.md) 第 6 节与 [核心链路实施与验收清单](../../core-chain-checklist.md) 第 4 节。
+> 本目录保存 10 张控制台脱敏截图。截图来自自动化隔离环境（`data/acceptance-ui`、端口 4516、假禅道 REST、假 GitLab REST、假远端 MCP、浏览器层模拟企业微信扫码），**不是真实外部环境验证**。真实环境验证状态见 [验收记录](../../acceptance-record.md) 第 6 节与 [核心链路实施与验收清单](../../core-chain-checklist.md) 第 4 节。
 
 ## 截图与覆盖
 
@@ -40,7 +40,7 @@ bash scripts/setup-env.sh
 UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs
 ```
 
-`scripts/ui-check.mjs` 完成 20 组 UI 检查后会清理 `data/acceptance-ui` 与备份临时文件；成功后输出截图文件名与大小。截图与 [核心链路实施与验收清单](../../core-chain-checklist.md) 第 5 节对应。
+`scripts/ui-check.mjs` 完成 21 组 UI 检查后会清理 `data/acceptance-ui` 与备份临时文件；成功后输出截图文件名与大小。截图与 [核心链路实施与验收清单](../../core-chain-checklist.md) 第 5 节对应。
 
 ## 说明与边界
 

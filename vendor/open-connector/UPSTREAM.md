@@ -25,13 +25,14 @@
 | `hackernews` | `src/providers/hackernews/**` | `assets/open-connector/catalog/apps/hackernews.json` | 2 |
 | `wecom_bot` | `src/providers/wecom_bot/**` | `assets/open-connector/catalog/apps/wecom_bot.json` | 6 |
 | `wecom_mcp` | `src/providers/wecom_mcp/**` | `assets/open-connector/catalog/apps/wecom_mcp.json` | 4 |
+| `gitlab` | `src/providers/gitlab/**` | `assets/open-connector/catalog/apps/gitlab.json` | 6 |
 
 裁剪方式（由 `scripts/prune-runtime.mjs` 执行，幂等，可重复运行）：
 
 1. 从完整 tarball 解包并整体复制到 `vendor/open-connector/`。
-2. 删除非 KEEP 的 `src/providers/<service>/` 目录（1,784 个）与 `assets/open-connector/catalog/apps/<service>.json`（1,784 个）。
+2. 删除非 KEEP 的 `src/providers/<service>/` 目录（1,783 个）与 `assets/open-connector/catalog/apps/<service>.json`（1,783 个）。
 3. 重建 `src/providers/registry.generated.js`：只保留 KEEP 的 executor 懒加载导入。
-4. 用上游 `src/catalog-index.js` 的 `createCatalogIndex` 重建 `assets/open-connector/catalog/apps-index.json`，只索引 KEEP 的 4 个 catalog 文件；保留 `apps/empty`（若存在）。
+4. 用上游 `src/catalog-index.js` 的 `createCatalogIndex` 重建 `assets/open-connector/catalog/apps-index.json`，只索引 KEEP 的 5 个 catalog 文件；保留 `apps/empty`（若存在）。
 5. 目标运行时模块按 [技术设计](../../docs/technical-design.md) 第 3 节收敛：非 KEEP Provider、目标外路由/能力目录、未引用模块、上游迁移框架与历史表删除；当前 SQLite 只保留 `assets/open-connector/schema.sql` 的 5 表最小 schema 与最小运行时实际构造的 store；`package.json`、exports 与许可证文件随依赖收敛更新；`README.md` 已替换为目标 runtime 说明（逐项登记在“修改记录”）。
 
 除 `src/providers/registry.generated.js` 与 `assets/open-connector/catalog/apps-index.json` 两个生成文件及“修改记录”登记的运行时文件外，`vendor/open-connector/` 中其余文件与上游 1.12.1 解包内容逐字节一致；KEEP Provider 源码与 catalog 文件始终与上游逐字节一致（见第 4 节校验和）。目标外模块的删除与保留清单见“修改记录”。
@@ -67,17 +68,17 @@ git checkout -- vendor/open-connector/UPSTREAM.md   # 恢复仓库维护的来�
 | 项 | 实测值 |
 | --- | --- |
 | 裁剪后 `du -sh vendor/open-connector` | 2.8M（随文件系统块分配浮动；以文件内容合计为准） |
-| 裁剪后文件数 | 321 个文件：154 个 `.js`、155 个 `.d.ts`、6 个 JSON（4 个 catalog、`apps-index.json`、`package.json`）、`schema.sql`、5 个许可证/README/本文件 |
-| 上游保留文件内容合计 | 约 1.59M（实测 1,665,698 bytes / 1.59 MiB，含本文件；以 `measure-runtime` 为准） |
-| KEEP Provider 源码文件 / catalog 文件 | 40 / 4 |
+| 裁剪后文件数 | 328 个文件：157 个 `.js`、158 个 `.d.ts`、7 个 JSON（5 个 catalog、`apps-index.json`、`package.json`）、`schema.sql`、5 个许可证/README/本文件 |
+| 上游保留文件内容合计 | 约 1.77M（实测 1,853,004 bytes / 1.77 MiB，含本文件；以 `measure-runtime` 为准） |
+| KEEP Provider 源码文件 / catalog 文件 | 46 / 5 |
 | 数据库 schema | 1 个 `assets/open-connector/schema.sql`（5 张表：connections、connection_retirements、oauth_client_configs、oauth_states、custom_mcp）；无迁移框架、无 PostgreSQL/`runs` 等历史表 |
 | vendor `package.json` 声明的直接依赖 | 11 个 |
 | 安装后 `node_modules` | 92 个包（含嵌套 `package.json`）、`du -sh node_modules` 40M、内容合计 29,639,067 bytes（28.3 MiB） |
-| 启动（`node scripts/measure-runtime.mjs`，默认 KEEP 4 个 Provider） | `startMs` 11；RSS 78.6 → 83.2 → 89.5 MB；`providerCount` 4；`actionCount` 217 |
+| 启动（`node scripts/measure-runtime.mjs`，默认 KEEP 5 个 Provider） | `startMs` 10；RSS 79 → 84.3 → 89.9 MB；`providerCount` 5；`actionCount` 237 |
 
 说明：
 
-- 体积对比基线：完整 1.12.1 解包 175M / 9,949 文件；当前裁剪后 `du -sh` 约 2.8M / 321 文件（KEEP Provider 源码 40 个、catalog 4 个、`schema.sql` 1 个、`UPSTREAM.md` 与其他许可证/README 文件）。
+- 体积对比基线：完整 1.12.1 解包 175M / 9,949 文件；当前裁剪后 `du -sh` 约 2.8M / 328 文件（KEEP Provider 源码 46 个、catalog 5 个、`schema.sql` 1 个、`UPSTREAM.md` 与其他许可证/README 文件）。
 - 依赖：vendor `package.json` 声明 11 个直接依赖；安装后 `node_modules` 92 个包 / 28.3 MiB。运行时只用 SQLite（`dataDir/runtime/connect.sqlite`），不包含 PostgreSQL 后端、`pg` 或 `postgresql/*.sql`。
 - 启动耗时与 RSS 为单次实测，会随机型负载波动；依赖树与 `node_modules` 大小由锁文件决定。
 - 运行 `node scripts/measure-runtime.mjs` 可重放上述数据；`--providers=a,b` 可测指定 Provider 子集，`--providers=` 测空 Provider 集。
@@ -89,6 +90,7 @@ git checkout -- vendor/open-connector/UPSTREAM.md   # 恢复仓库维护的来�
 | 文件 | SHA-256 |
 | --- | --- |
 | `assets/open-connector/catalog/apps/github.json` | `23b8966d839da6ff21907ed6d34e6024efff209d763b5063be679d1a94c797d7` |
+| `assets/open-connector/catalog/apps/gitlab.json` | `266d23fdb9c6c3dca5115e5a6c799ad6e3f7bd890adaf3c35951e4467528b980` |
 | `assets/open-connector/catalog/apps/hackernews.json` | `bdc6753fd7be1b083d3c036a67ba87e229abc15d1b3c462b261095ab928df6e9` |
 | `assets/open-connector/catalog/apps/wecom_bot.json` | `fd2fac5944f017cf2022e49f7f1b55554a70825ab700fa921235f04f1de26acf` |
 | `assets/open-connector/catalog/apps/wecom_mcp.json` | `c738f5cbe879b64d5ea9413dbe7cf426706317e0664404c612c1272b3791c4d9` |
@@ -120,6 +122,12 @@ git checkout -- vendor/open-connector/UPSTREAM.md   # 恢复仓库维护的来�
 | `src/providers/github/trigger-watch-pull-request.definition.d.ts` | `7124795649cd88e86dce21946b2b616ae239eb4f7e4aadba6ea5620bf667b1a4` |
 | `src/providers/github/trigger-watch-pull-request.definition.js` | `24fd561bc7f082008fd888d224473655731526987b6cd81db32522c3134729f1` |
 | `src/providers/github/trigger-watch-pull-request.js` | `e2ef3037cd5ab24548eb5b45da0128488cffccb14e00f8024a3c08ceccde4c11` |
+| `src/providers/gitlab/executors.d.ts` | `34bb2af650461141123888d088e5a6ad802278e33444cd0abc2916015de9f9b8` |
+| `src/providers/gitlab/executors.js` | `8809a1877bac56fa2b6cd2ce7c5a3f6dfbc4468416cce30ec4cc0a1e0bd12972` |
+| `src/providers/gitlab/trigger-on-project-event.d.ts` | `2834909a2d06b9b3110b1a5ee0fb739368e5dacd9c6c01c054c458f478f497c0` |
+| `src/providers/gitlab/trigger-on-project-event.definition.d.ts` | `88d5c1a350d73656268faaf9fd8f80ff3ce86d69e8561682980299f5aeed0371` |
+| `src/providers/gitlab/trigger-on-project-event.definition.js` | `de888aa5089131a3165994df5ec59691bdcd4483fc248b92b68a7cebd6baf093` |
+| `src/providers/gitlab/trigger-on-project-event.js` | `dee67c9eb828e6e04486ff40a3865f8e01d9b2f86f86de8be07797ce39de9d50` |
 | `src/providers/hackernews/executors.d.ts` | `b400489e47e60a63b457c7eb38026282eab73c2b48933d5bb5202f07db997478` |
 | `src/providers/hackernews/executors.js` | `0eb325a9c14943acea22f4d37d9b2307b2bc80ddbc9d705116d087e915a842b9` |
 | `src/providers/wecom_bot/executors.d.ts` | `af0db59a35bedb681feb521cf20bd902045ec1f0a5be36c1fd3acf4426c3f6f9` |

@@ -338,6 +338,7 @@ test("内置可选包：安装、元数据可见，启停与卸载即时重建 r
   try {
     const expected = {
       github: { actions: 147, credentialValidation: true },
+      gitlab: { actions: 20, credentialValidation: true },
       hackernews: { actions: 14, credentialValidation: false },
       wecom_bot: { actions: 54, credentialValidation: true },
       wecom_mcp: { actions: 2, credentialValidation: true },
@@ -367,7 +368,7 @@ test("内置可选包：安装、元数据可见，启停与卸载即时重建 r
     const listed = await installedPackages(ctx);
     assert.deepEqual(listed.installed.map((entry) => entry.service).sort(), Object.keys(expected).sort());
     assert.equal(listed.installed.every((entry) => entry.enabled && /^[0-9a-f]{64}$/.test(entry.checksum)), true);
-    assert.deepEqual(listed.available.map((entry) => entry.service).sort(), ["github", "hackernews", "wecom_bot", "wecom_mcp", "zentao"]);
+    assert.deepEqual(listed.available.map((entry) => entry.service).sort(), ["github", "gitlab", "hackernews", "wecom_bot", "wecom_mcp", "zentao"]);
 
     for (const [service, facts] of Object.entries(expected)) {
       const detail = await ctx.json(`/api/connectors/${service}`);
@@ -382,7 +383,7 @@ test("内置可选包：安装、元数据可见，启停与卸载即时重建 r
       }
     }
     const connectors = await ctx.json("/api/connectors");
-    assert.equal(connectors.data.connectors.length, 4);
+    assert.equal(connectors.data.connectors.length, 5);
 
     // Reinstalling the same built-in package is an update with a deterministic checksum.
     const reinstalled = await ctx.json("/api/packages/install", { method: "POST", body: { service: "hackernews" } });
@@ -422,7 +423,7 @@ test("内置可选包：安装、元数据可见，启停与卸载即时重建 r
     assert.equal((await installedPackages(ctx)).installed.some((entry) => entry.service === "hackernews"), false);
     const afterRemoval = await ctx.json("/v1/actions/hackernews.get_item", { method: "POST", body: { input: { id: 1 } } });
     assert.equal(afterRemoval.response.status, 404);
-    assert.equal((await ctx.json("/api/connectors")).data.connectors.length, 3);
+    assert.equal((await ctx.json("/api/connectors")).data.connectors.length, 4);
 
     // Missing built-in selection is reported as not found by the bundled-package request path.
     const unknownBuiltin = await ctx.json("/api/packages/install", { method: "POST", body: { service: "slack" } });

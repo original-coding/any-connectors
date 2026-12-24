@@ -336,6 +336,7 @@ test("MCP：恰 4 工具，指南含完整 schema，执行无审计/多连接元
       data: [
         { service: "echo_probe", displayName: "Echo Probe" },
         { service: "github", displayName: "GitHub" },
+        { service: "gitlab", displayName: "GitLab" },
         { service: "hackernews", displayName: "Hacker News" },
         { service: "probe_cred", displayName: "Probe Cred" },
         { service: "wecom_bot", displayName: "WeCom Bot" },
@@ -833,14 +834,14 @@ test("单连接：连接名/别名/连接 ID 等选择器被忽略，只读写�
   }
 });
 
-test("Provider 目录与 setup：4 内置 + 自定义，裁剪触发器元数据；OAuth 配置与授权 URL", async () => {
+test("Provider 目录与 setup：5 内置 + 自定义，裁剪触发器元数据；OAuth 配置与授权 URL", async () => {
   const ctx = await startRuntime();
   try {
     const providers = await ctx.json("/api/providers?locale=zh-CN");
     assert.equal(providers.response.status, 200);
     assert.ok(Array.isArray(providers.data));
     const services = providers.data.map((provider) => provider.service).sort();
-    assert.deepEqual(services, ["echo_probe", "github", "hackernews", "probe_cred", "wecom_bot", "wecom_mcp"]);
+    assert.deepEqual(services, ["echo_probe", "github", "gitlab", "hackernews", "probe_cred", "wecom_bot", "wecom_mcp"]);
     for (const provider of providers.data) {
       assert.equal("triggers" in provider, false, `${provider.service} 不应暴露 triggers`);
       assert.equal("triggerPermissions" in provider, false, `${provider.service} 不应暴露 triggerPermissions`);
@@ -850,6 +851,9 @@ test("Provider 目录与 setup：4 内置 + 自定义，裁剪触发器元数据
 
     const githubSummary = providers.data.find((provider) => provider.service === "github");
     assert.equal(githubSummary.actions.length, 147);
+    const gitlabSummary = providers.data.find((provider) => provider.service === "gitlab");
+    assert.equal(gitlabSummary.actions.length, 20);
+    assert.equal(gitlabSummary.setup.some((auth) => auth.type === "api_key"), true);
     assert.equal(githubSummary.setup.some((auth) => auth.type === "oauth2"), true);
 
     const githubDetail = await ctx.json("/api/providers/github?locale=zh-CN");
@@ -913,9 +917,10 @@ test("Provider 目录与 setup：4 内置 + 自定义，裁剪触发器元数据
 
     const configs = await ctx.json("/api/oauth/configs");
     assert.equal(configs.response.status, 200);
-    assert.equal(configs.data.length, 1);
-    assert.equal(configs.data[0].service, "github");
-    assert.deepEqual(configs.data[0].oauthSource, { mode: "local" });
+    assert.equal(configs.data.length, 2);
+    const githubConfig = configs.data.find((entry) => entry.service === "github");
+    assert.ok(githubConfig, "应包含 GitHub OAuth 配置");
+    assert.deepEqual(githubConfig.oauthSource, { mode: "local" });
     assert.equal(configs.text.includes("composition-secret"), false);
 
     const setupAfter = await ctx.json("/v1/providers/github/setup?locale=zh-CN");

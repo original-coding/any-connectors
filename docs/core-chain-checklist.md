@@ -9,12 +9,12 @@
 | --- | --- |
 | Node | v24.22.1（`.tools/node24`） |
 | 自动化数据目录 / 端口 | `data/acceptance`（4515）、`data/acceptance-ui`（4516）、临时目录；不触碰 `tmp/acceptance` |
-| 假服务 | 假禅道 REST、假远端 MCP、浏览器层模拟企业微信扫码、假 GitHub OAuth 配置 |
-| 自动化测试 | `npm test`：**93/93 通过**；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`：通过（真实 Hacker News 动作） |
-| 文档 / 验收 / UI | `check-docs` 通过；`scripts/acceptance.mjs` 通过；`ui-check` **20 组通过**；`npm run verify` 通过 |
-| Provider 包与体积 | `measure-runtime` 通过；vendor 321 文件 / 1,665,698 bytes；`packages/` 7 文件；4 Provider / 217 动作 |
+| 假服务 | 假禅道 REST、假 GitLab REST、假远端 MCP、浏览器层模拟企业微信扫码、假 GitHub OAuth 配置 |
+| 自动化测试 | `npm test`：**94/94 通过**；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`：通过（真实 Hacker News 动作） |
+| 文档 / 验收 / UI | `check-docs` 通过；`scripts/acceptance.mjs` 通过；`ui-check` **21 组通过**；`npm run verify` 通过 |
+| Provider 包与体积 | `measure-runtime` 通过；vendor 328 文件 / 1,853,004 bytes；`packages/` 8 文件；5 Provider / 237 动作 |
 | 脱敏截图 | [docs/acceptance/ui/](acceptance/ui/README.md)：**10 张** PNG；由 `UI_SCREENSHOT_DIR=docs/acceptance/ui` 显式生成 |
-| 真实环境 | Windows 10/11 与 Linux 部署通过；企业微信机器人扫码与消息/文档通过；禅道 21.7.9 选定只读接口通过；真实 GitHub OAuth、企业微信 MCP URL、外部公网 MCP 未验证（第 4 节） |
+| 真实环境 | Windows 10/11 与 Linux 部署通过；企业微信机器人扫码与消息/文档通过；禅道 21.7.9 选定只读接口通过；真实 GitLab 本地实例、真实 GitHub OAuth、企业微信 MCP URL、外部公网 MCP 未验证（第 4 节） |
 
 ## 1. 七环节逐项清单
 
@@ -147,6 +147,7 @@
 
 | 项 | 验证步骤 | 通过标准 | 状态 |
 | --- | --- | --- | --- |
+| 真实 GitLab 本地实例 | `gitlab` 详情填写真实实例 URL 与 Personal access token → 保存校验 → 动作 → MCP 发现与执行 | 校验通过、本地实例动作返回真实数据、Token 不回显、失败不覆盖旧连接 | 未验证（自动化使用假 GitLab REST；OAuth 授权亦未验证） |
 | 真实 GitHub OAuth | 创建 GitHub OAuth App，登记 `${publicOrigin}/oauth/callback`；保存 clientId/clientSecret → 发起授权 → 完成授权 → 刷新连接 → 执行 `github.get_current_user` | 授权页可打开、回调完成、连接显示已授权、动作成功、clientSecret 不回显 | 未验证（需外网与真实 GitHub OAuth App） |
 | 真实企业微信机器人 | `wecom_bot` 详情生成二维码 → 企业微信扫码创建/绑定机器人 → 验证过期/失败手动填写 → 消息与文档接口 | 本地二维码有效；扫码后自动保存连接；Secret 不出服务端；消息/文档接口可用 | 已验证（用户确认扫码、消息通知与文档相关接口） |
 | 真实企业微信 MCP | `wecom_mcp` 详情粘贴真实 `qyapi.weixin.qq.com` 私密 MCP URL → 保存 → 调试 `list_tools`/`call_tool` | 校验通过、工具发现与调用成功、URL 不回显、与机器人扫码不混用 | 未验证（需真实企业微信权限与 MCP URL） |
@@ -157,7 +158,7 @@
 ## 5. 控制台与 UI 证据
 
 - 页面：连接器、Agent 接入、设置；连接器页包含列表、搜索/筛选、详情、接入表单、连接与动作调试、Provider 包管理。
-- 无头检查：20 组，覆盖导航/hash、列表与筛选、各接入表单、OAuth、扫码回退、自定义 MCP、动作调试/指南、Provider 安装/启停/卸载/导出/加载失败、Agent 页、设置页、备份恢复与重置、错误重试。
+- 无头检查：21 组，覆盖导航/hash、列表与筛选、各接入表单、GitLab 自建 URL + PAT、OAuth、扫码回退、自定义 MCP、动作调试/指南、Provider 安装/启停/卸载/导出/加载失败、Agent 页、设置页、备份恢复与重置、错误重试。
 - 截图：10 张脱敏 PNG，覆盖连接器列表、安装弹窗、禅道详情、GitHub OAuth、动作调试、动作指南、Agent 页、设置页、导出结果与加载失败详情；说明与重生成命令见 [acceptance/ui/README.md](acceptance/ui/README.md)。
 
 ## 6. 状态汇总
@@ -166,10 +167,10 @@
 | --- | --- |
 | 7 个核心链路环节（自动化可覆盖部分） | 全部通过 |
 | 连接器接入实施标准（自动化可覆盖部分） | 全部通过 |
-| Provider：GitHub / Hacker News / 企业微信机器人 / 企业微信 MCP（假服务） | 通过 |
+| Provider：GitHub / GitLab / Hacker News / 企业微信机器人 / 企业微信 MCP（假服务） | 通过 |
 | 自定义 Provider：禅道（假服务与真实 21.7.9 只读主流程） | 通过；边界项见第 4 节 |
 | 自定义远端 MCP（LAN 假服务；no-auth / headers / 手动 OAuth） | 通过；公网服务未验证 |
 | Provider 包安装/导出/加载失败降级/往返安装 | 通过 |
 | Windows 与 Linux 部署、企业微信机器人、真实禅道主流程 | 通过（用户确认） |
-| 真实 GitHub OAuth、真实企业微信 MCP、真实外部 MCP | 待验证（第 4 节） |
-| `npm test` / `npm run verify` / UI 20 组 / 截图 10 张 | 通过 |
+| 真实 GitLab 本地实例、真实 GitHub OAuth、真实企业微信 MCP、真实外部 MCP | 待验证（第 4 节） |
+| `npm test` / `npm run verify` / UI 21 组 / 截图 10 张 | 通过 |
