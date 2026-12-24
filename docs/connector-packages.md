@@ -32,7 +32,7 @@ Provider definition 中的认证方式、字段、action schema、读写提示�
 | `packages/hackernews` | `hackernews` | `builtinService` | `vendor/open-connector/src/providers/hackernews/**` + `assets/open-connector/catalog/apps/hackernews.json` | 否 | 复用公开 Hacker News Provider（no-auth） |
 | `packages/wecom_bot` | `wecom_bot` | `builtinService` | `vendor/open-connector/src/providers/wecom_bot/**` + `assets/open-connector/catalog/apps/wecom_bot.json` | 是 | 复用企业微信机器人（群 webhook + API 模式智能机器人）；包装提供 `help` 官方文档入口；本地扫码创建（`src/wecom-scan-service.js`）为控制面薄包装，保存走 runtime 连接流程 |
 | `packages/wecom_mcp` | `wecom_mcp` | `builtinService` | `vendor/open-connector/src/providers/wecom_mcp/**` + `assets/open-connector/catalog/apps/wecom_mcp.json` | 是 | 复用企业微信单 MCP URL Provider；包装提供 `help` 官方文档入口；扫码创建仅属于 `wecom_bot`，两者不混用 |
-| `packages/zentao` | `zentao` | `entry` | 本项目 OpenConnector 兼容自定义包（`packages/zentao/{index.js,provider.js}`），使用 vendored `@oomol-lab/open-connector/provider` | 是 | 无上游 zentao Provider；URL + 账号密码自动登录、只读 10 个动作、v2 主路径 + v1 成员/工时、校验器先登录再调用 `projects_list`；详见第 5 节 |
+| `packages/zentao` | `zentao` | `entry` | 本项目 OpenConnector 兼容自定义包（`packages/zentao/{index.js,provider.js}`），使用 vendored `@oomol-lab/open-connector/provider` | 是 | 无上游 zentao Provider；URL + 账号密码自动登录、只读 54 个动作、v2 全量读接口 + v1 成员/工时补充、校验器先登录再调用 `projects_list`；详见第 5 节 |
 
 上游 Provider 文件保持逐字节一致，SHA-256 清单记录在 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)；每个包的 `providerReference` 记录具体来源与偏差。除 `vendor/open-connector/` 的许可证文件外，内置包装沿用其 NOTICE 与 Modified Apache-2.0 约定。
 
@@ -102,11 +102,11 @@ export const provider = {
 ## 5. 禅道 Provider 包
 
 - `service: zentao`；`entry: index.js`；`authTypes: ["custom_credential"]`；字段 `baseUrl`（非 secret）、`account`（非 secret）与 `password`（secret）；校验器先登录再调用 `projects_list`。
-- 只读动作（10 个）：`projects_list`、`project_get`、`project_executions_list`、`execution_tasks_list`、`task_get`、`users_list`、`project_team_workhour`、`execution_get`、`task_detail`、`task_effort_list`。
+- 只读动作（54 个）：v2 全量读接口覆盖项目集、产品、需求/业务需求/用户需求、产品计划、发布、项目、执行、任务、版本、Bug、测试用例、测试单、测试报告、应用与部门/用户，以及其父子资源关联列表与详情；v1 补充项目成员/工时、执行成员、任务逐人 `team[]` 与任务工时日志。完整动作与接口对照见 [禅道接口参考](reference/zentao/api/zentao-21.7.9-read-only.md) §1.2。
 - 直接调用禅道 21.7.9 REST（v2 主路径 + v1 成员/工时），不依赖外部 MCP 服务、本地进程或 `zentao-mcp`。
 - 认证：用账号密码调用 v1 `/api.php/v1/tokens` 换取 session Token，内存缓存并在 401 时自动重登；Token 不持久化、不回显，密码不写日志；不采用页面 Cookie/UID、HTTP Basic 或第三方应用凭据。
-- 偏差原因：OpenConnector 没有现成 zentao Provider；禅道接入采用官方 REST 与账号密码自动登录，只暴露只读 10 个动作，成员/工时等字段落在 v1 接口；这些偏差记录在 `packages/zentao/connector.json` 的 `providerReference`。
-- 输出为原始字段/对象；不做汇总、指标或成本计算。真实 21.7.9 选定只读接口已验证；Token 到期、字段类型/分页边界与独立只读账号权限仍为人工验证项，见 [禅道接口参考](reference/zentao/api/zentao-21.7.9-read-only.md)。
+- 偏差原因：OpenConnector 没有现成 zentao Provider；禅道接入采用官方 REST 与账号密码自动登录，不提供写入动作，成员/工时等字段落在 v1 接口；这些偏差记录在 `packages/zentao/connector.json` 的 `providerReference`。
+- 输出为原始字段/对象；不做汇总、指标或成本计算。首轮 10 个只读动作已在真实 21.7.9 验证；补齐的 44 个动作按 21.7.9 源码路由/控制方法核对，真实实例验证、Token 到期、字段类型/分页边界与独立只读账号权限仍为人工验证项，见 [禅道接口参考](reference/zentao/api/zentao-21.7.9-read-only.md)。
 
 ## 6. 依赖与体积
 
@@ -114,7 +114,7 @@ export const provider = {
 - vendored runtime 的 `package.json` 声明 11 个直接依赖（目标运行时与 Provider 实际使用；PostgreSQL 可选后端与 `pg` 已移除）；运行时按选定 Provider 裁剪，不加载全量 Provider 目录；目标外路由/能力模块已清理（见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)）。
 - 实测记录（Node v24.22.1，`node scripts/measure-runtime.mjs` 可复测；完整数据见 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md) 与 [OpenConnector 参考](reference/openconnector.md)）：
   - `vendor/open-connector/`：1,853,004 bytes（1.77 MiB，含 `UPSTREAM.md`）、328 个文件（157 个 `.js`、158 个 `.d.ts`、7 个 JSON、`schema.sql` 与 5 个许可证/README/`UPSTREAM.md`）；KEEP Provider 源码 46 个、catalog 5 个、`schema.sql` 1 个；完整上游 1.12.1 解包 175M、9,949 个文件。
-  - `packages/`：22,277 bytes（0.02 MiB）、8 个文件（6 个包装清单 + 禅道入口/Provider）。
+  - `packages/`：44,387 bytes（0.04 MiB）、8 个文件（6 个包装清单 + 禅道入口/Provider）。
   - 安装后 `node_modules`：92 个包、29,639,067 bytes（28.3 MiB，含传递依赖）、`du -sh` 40M。
   - 默认 5 个内置 Provider 启动：约 10ms、RSS 约 79 → 84.3 → 89.9MB、237 个动作（GitHub 147、GitLab 20、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）。
 - 新增依赖须说明用途、替代方案与体积代价。

@@ -11,6 +11,55 @@ async function fakeZentao() {
   let activeToken = null;
   const account = "acct_a";
   const password = "secret-zentao-password";
+  const pager = { pageID: 1, recTotal: 1, recPerPage: 100, pageTotal: 1 };
+  const listFixtures = {
+    "/api.php/v2/programs": { status: "success", programs: [{ id: "1", name: "示例项目集" }], pager },
+    "/api.php/v2/programs/1/projects": { status: "success", projects: [{ id: "101", name: "示例项目 A" }], pager },
+    "/api.php/v2/programs/1/products": { status: "success", products: [{ id: "11", name: "示例产品" }], pager },
+    "/api.php/v2/products": { status: "success", products: [{ id: "11", name: "示例产品" }], pager },
+    "/api.php/v2/products/101/stories": { status: "success", stories: [{ id: "3001", title: "示例需求" }], pager },
+    "/api.php/v2/projects/101/stories": { status: "success", stories: [{ id: "3001", title: "示例需求" }], pager },
+    "/api.php/v2/executions/201/stories": { status: "success", stories: [{ id: "3001", title: "示例需求" }], pager },
+    "/api.php/v2/products/101/epics": { status: "success", epics: [{ id: "4001", title: "示例业务需求" }], pager },
+    "/api.php/v2/products/101/requirements": { status: "success", requirements: [{ id: "4002", title: "示例用户需求" }], pager },
+    "/api.php/v2/products/101/productplans": { status: "success", productplans: [{ id: "401", title: "示例计划" }], pager },
+    "/api.php/v2/products/101/releases": { status: "success", releases: [{ id: "501", name: "示例发布" }], pager },
+    "/api.php/v2/projects/101/releases": { status: "success", releases: [{ id: "501", name: "示例发布" }], pager },
+    "/api.php/v2/executions": { status: "success", executions: [{ id: "201", name: "示例迭代 1" }], pager },
+    "/api.php/v2/executions/201/builds": { status: "success", builds: [{ id: "601", name: "示例版本" }], pager },
+    "/api.php/v2/executions/201/bugs": { status: "success", bugs: [{ id: "701", title: "示例 Bug" }], pager },
+    "/api.php/v2/executions/201/testcases": { status: "success", testcases: [{ id: "801", title: "示例用例" }], pager },
+    "/api.php/v2/executions/201/testtasks": { status: "success", testtasks: [{ id: "901", name: "示例测试单" }], pager },
+    "/api.php/v2/executions/201/testreports": { status: "success", testreports: [{ id: "1001", title: "示例报告" }], pager },
+    "/api.php/v2/projects/101/builds": { status: "success", builds: [{ id: "601", name: "示例版本" }], pager },
+    "/api.php/v2/projects/101/bugs": { status: "success", bugs: [{ id: "701", title: "示例 Bug" }], pager },
+    "/api.php/v2/projects/101/testcases": { status: "success", testcases: [{ id: "801", title: "示例用例" }], pager },
+    "/api.php/v2/projects/101/testtasks": { status: "success", testtasks: [{ id: "901", name: "示例测试单" }], pager },
+    "/api.php/v2/projects/101/testreports": { status: "success", testreports: [{ id: "1001", title: "示例报告" }], pager },
+    "/api.php/v2/products/101/bugs": { status: "success", bugs: [{ id: "701", title: "示例 Bug" }], pager },
+    "/api.php/v2/products/101/testcases": { status: "success", testcases: [{ id: "801", title: "示例用例" }], pager },
+    "/api.php/v2/products/101/testtasks": { status: "success", testtasks: [{ id: "901", name: "示例测试单" }], pager },
+    "/api.php/v2/products/101/testreports": { status: "success", testreports: [{ id: "1001", title: "示例报告" }], pager },
+    "/api.php/v2/products/101/systems": { status: "success", systems: [{ id: "1101", name: "示例应用" }], pager },
+    "/api.php/v2/depts": { status: "success", depts: [{ id: "1", name: "示例部门" }] },
+  };
+  const detailFixtures = {
+    "/api.php/v2/programs/1": { status: "success", program: { id: "1", name: "示例项目集" } },
+    "/api.php/v2/products/101": { status: "success", product: { id: "101", name: "示例产品" } },
+    "/api.php/v2/executions/201": { status: "success", execution: { id: "201", name: "示例迭代 1" } },
+    "/api.php/v2/stories/3001": { status: "success", story: { id: "3001", title: "示例需求" }, actions: [{ id: "1" }] },
+    "/api.php/v2/epics/3001": { status: "success", epic: { id: "3001", title: "示例业务需求" }, actions: [{ id: "1" }] },
+    "/api.php/v2/requirements/3001": { status: "success", requirement: { id: "3001", title: "示例用户需求" }, actions: [{ id: "1" }] },
+    "/api.php/v2/productplans/401": { status: "success", productplan: { id: "401", title: "示例计划" }, actions: [{ id: "1" }] },
+    "/api.php/v2/releases/501": { status: "success", release: { id: "501", name: "示例发布" }, actions: [{ id: "1" }] },
+    "/api.php/v2/builds/601": { status: "success", build: { id: "601", name: "示例版本" }, actions: [{ id: "1" }] },
+    "/api.php/v2/bugs/701": { status: "success", bug: { id: "701", title: "示例 Bug" }, actions: [{ id: "1" }] },
+    "/api.php/v2/testcases/801": { status: "success", testcase: { id: "801", title: "示例用例" }, actions: [{ id: "1" }] },
+    "/api.php/v2/testtasks/901": { status: "success", testtask: { id: "901", name: "示例测试单" }, actions: [{ id: "1" }] },
+    "/api.php/v2/testreports/1001": { status: "success", testreport: { id: "1001", title: "示例报告" }, actions: [{ id: "1" }] },
+    "/api.php/v2/systems/1101": { status: "success", system: { id: "1101", name: "示例应用" }, actions: [{ id: "1" }] },
+    "/api.php/v2/users/11": { status: "success", user: { id: "11", account: "acct_a", realname: "示例成员A" } },
+  };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://x");
     const chunks = [];
@@ -62,6 +111,8 @@ async function fakeZentao() {
     if (url.pathname === "/api.php/v1/tasks/3001/estimate") {
       return send(200, { effort: { 501: { id: "501", objectID: "3001", account: "acct_a", date: "2026-01-08", consumed: 4 } } });
     }
+    if (listFixtures[url.pathname]) return send(200, listFixtures[url.pathname]);
+    if (detailFixtures[url.pathname]) return send(200, detailFixtures[url.pathname]);
     return send(404, { status: "fail", message: "not found" });
   });
   await new Promise((resolve) => server.listen(0, address, resolve));
@@ -80,6 +131,16 @@ async function fakeZentao() {
 const expectedActions = [
   "project_executions_list", "project_get", "projects_list", "task_detail", "task_effort_list",
   "task_get", "execution_get", "execution_tasks_list", "users_list", "project_team_workhour",
+  "programs_list", "program_projects_list", "program_products_list", "products_list",
+  "product_stories_list", "project_stories_list", "execution_stories_list", "product_epics_list",
+  "product_requirements_list", "product_plans_list", "product_releases_list", "project_releases_list",
+  "executions_list", "execution_builds_list", "execution_bugs_list", "execution_testcases_list",
+  "execution_testtasks_list", "execution_testreports_list", "project_builds_list", "project_bugs_list",
+  "project_testcases_list", "project_testtasks_list", "project_testreports_list", "product_bugs_list",
+  "product_testcases_list", "product_testtasks_list", "product_testreports_list", "product_systems_list",
+  "departments_list", "program_get", "product_get", "execution_basic_get", "story_get", "epic_get", "requirement_get",
+  "product_plan_get", "release_get", "build_get", "bug_get", "testcase_get", "testtask_get",
+  "testreport_get", "system_get", "user_get",
 ];
 
 test("禅道 Provider 包：只读动作集合、假 REST、凭据不回显", async (t) => {
@@ -98,7 +159,7 @@ test("禅道 Provider 包：只读动作集合、假 REST、凭据不回显", as
     assert.equal(detail.data.credentialValidation, true);
     assert.equal(detail.data.homepageUrl, "https://www.zentao.net");
     assert.match(detail.data.package.providerReference, /OpenConnector-compatible custom Provider/);
-    assert.match(detail.data.package.providerReference, /read-only 10 actions/);
+    assert.match(detail.data.package.providerReference, /read-only 54 actions/);
     assert.match(detail.data.package.providerReference, /URL \+ account\/password/);
     assert.match(detail.data.package.providerReference, /auto-login/);
 
@@ -126,6 +187,50 @@ test("禅道 Provider 包：只读动作集合、假 REST、凭据不回显", as
       ["execution_get", { id: "201" }],
       ["task_detail", { id: "3001" }],
       ["task_effort_list", { id: "3001" }],
+      ["programs_list", {}],
+      ["program_projects_list", { id: "1" }],
+      ["program_products_list", { id: "1" }],
+      ["products_list", {}],
+      ["product_stories_list", { id: "101" }],
+      ["project_stories_list", { id: "101" }],
+      ["execution_stories_list", { id: "201" }],
+      ["product_epics_list", { id: "101" }],
+      ["product_requirements_list", { id: "101" }],
+      ["product_plans_list", { id: "101" }],
+      ["product_releases_list", { id: "101" }],
+      ["project_releases_list", { id: "101" }],
+      ["executions_list", {}],
+      ["execution_builds_list", { id: "201" }],
+      ["execution_bugs_list", { id: "201" }],
+      ["execution_testcases_list", { id: "201" }],
+      ["execution_testtasks_list", { id: "201" }],
+      ["execution_testreports_list", { id: "201" }],
+      ["project_builds_list", { id: "101" }],
+      ["project_bugs_list", { id: "101" }],
+      ["project_testcases_list", { id: "101" }],
+      ["project_testtasks_list", { id: "101" }],
+      ["project_testreports_list", { id: "101" }],
+      ["product_bugs_list", { id: "101" }],
+      ["product_testcases_list", { id: "101" }],
+      ["product_testtasks_list", { id: "101" }],
+      ["product_testreports_list", { id: "101" }],
+      ["product_systems_list", { id: "101" }],
+      ["departments_list", {}],
+      ["program_get", { id: "1" }],
+      ["product_get", { id: "101" }],
+      ["execution_basic_get", { id: "201" }],
+      ["story_get", { id: "3001" }],
+      ["epic_get", { id: "3001" }],
+      ["requirement_get", { id: "3001" }],
+      ["product_plan_get", { id: "401" }],
+      ["release_get", { id: "501" }],
+      ["build_get", { id: "601" }],
+      ["bug_get", { id: "701" }],
+      ["testcase_get", { id: "801" }],
+      ["testtask_get", { id: "901" }],
+      ["testreport_get", { id: "1001" }],
+      ["system_get", { id: "1101" }],
+      ["user_get", { id: "11" }],
     ];
     for (const [name, input] of actions) {
       const result = await ctx.json("/v1/actions/zentao." + name, { method: "POST", body: { input } });
@@ -138,6 +243,20 @@ test("禅道 Provider 包：只读动作集合、假 REST、凭据不回显", as
     assert.equal(effort.data.data.effort["501"].consumed, 4);
     assert.equal(fake.calls.some((call) => call.path === "/api.php/v2/executions/task" && call.query.executionID === "201"), true);
     assert.equal(fake.calls.filter((call) => call.path === "/api.php/v1/tokens").length, 1);
+
+    const stories = await ctx.json("/v1/actions/zentao.product_stories_list", { method: "POST", body: { input: { id: "101" } } });
+    assert.equal(stories.data.data.stories[0].id, "3001");
+    assert.equal(stories.data.data.pager.recTotal, 1);
+    assert.equal(fake.calls.some((call) => call.path === "/api.php/v2/products/101/stories" && call.query.browseType === "allstory"), true);
+    const bug = await ctx.json("/v1/actions/zentao.bug_get", { method: "POST", body: { input: { id: "701" } } });
+    assert.equal(bug.data.data.bug.title, "示例 Bug");
+    assert.equal(bug.data.data.actions.length, 1);
+    const departments = await ctx.json("/v1/actions/zentao.departments_list", { method: "POST", body: { input: {} } });
+    assert.equal(departments.data.data.departments[0].id, "1");
+    assert.equal("pager" in departments.data.data, false);
+    const executions = await ctx.json("/v1/actions/zentao.executions_list", { method: "POST", body: { input: {} } });
+    assert.equal(executions.data.data.executions[0].id, "201");
+    assert.equal(fake.calls.some((call) => call.path === "/api.php/v2/executions" && call.query.status === "all"), true);
 
     fake.invalidateToken();
     const refreshed = await ctx.json("/v1/actions/zentao.projects_list", { method: "POST", body: { input: {} } });

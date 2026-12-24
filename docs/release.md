@@ -94,4 +94,4 @@ cd <资源包>
 - Windows 安装入口为包内 `Install Any Connectors.cmd` + `install.ps1`；托盘脚本为 `tray.ps1`，启动脚本为 `Any Connectors.vbs` 与 `start.cmd`；如果执行策略或安全软件拦截，按 INSTALL.md 的排障说明处理。
 - 干净 `ubuntu:22.04` 容器验证：默认 `setup-env.sh` 在缺少 curl 时明确拒绝；`--full` 通过 apt 安装 curl、git、docker.io、docker-compose-v2 等系统依赖并准备项目 Node，随后 `npm ci`、`npm test` 与 `bash scripts/release.sh --platform linux` 构建成功。容器无 systemd，Docker 构建通过挂载宿主 Docker socket 验证；真实设备上 Docker daemon 由 `systemctl enable --now docker` 启动。
 - 生产部署默认端口已与开发/人工验收/自动化验收分离：Linux 发布包默认 `4330`，与开发 `4310` 同时运行的健康检查通过；Windows 托盘默认 `4331`，与所有 Linux 默认端口区分。
-- Linux 已通过 `wecom_bot` 连接器包完成消息通知与文档相关接口测试；真实禅道 21.7.9 选定只读接口已验证；Windows 与 Linux 部署验证均通过（见 [验收记录](acceptance-record.md) 第 6 节）。
+- Linux 已通过 `wecom_bot` 连接器包完成消息通知与文档相关接口测试；真实禅道 21.7.9 首轮选定只读接口已验证（补齐读接口待真实验证）；Windows 与 Linux 部署验证均通过（见 [验收记录](acceptance-record.md) 第 6 节）。

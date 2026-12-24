@@ -101,7 +101,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 - 包格式与加载见 [connector-packages.md](connector-packages.md)。
 - 内置可选 Provider 集：`github`、`gitlab`、`hackernews`、`wecom_bot`、`wecom_mcp`；由 `vendor/open-connector/` 的裁剪与 `scripts/prune-runtime.mjs` 限定，随 runtime 提供。
 - 人工分发：仓库内置可选包、本机目录、zip；安装到 `dataDir/packages/<service>/`，写入 `.installed.json`（启用状态、校验和、时间）；启用/禁用/卸载后重建 runtime 并加载。
-- 自定义 Provider（禅道）：`packages/zentao` 以 OpenConnector 兼容入口导出 `CustomProvider`，通过 `customProviders` 注册；只读 10 个动作，URL + 账号密码，Provider 用 v1 `/api.php/v1/tokens` 自动换 session Token 并在 401 重登；凭据校验器先登录再调用 `projects_list`；不采用页面 Cookie/UID、HTTP Basic 或第三方应用凭据。
+- 自定义 Provider（禅道）：`packages/zentao` 以 OpenConnector 兼容入口导出 `CustomProvider`，通过 `customProviders` 注册；只读 54 个动作（v2 全量读接口 + v1 成员/工时补充），URL + 账号密码，Provider 用 v1 `/api.php/v1/tokens` 自动换 session Token 并在 401 重登；凭据校验器先登录再调用 `projects_list`；不采用页面 Cookie/UID、HTTP Basic 或第三方应用凭据。
 - 包自带依赖保留；未自带时使用宿主运行时解析 `@oomol-lab/open-connector/provider`。
 - **资源包导出**：已安装包与随包包共用同一导出核心，由边缘直接读取包目录生成 zip，不经过 runtime。
   - 路由：`GET /api/packages/:service/export`（已安装）与 `GET /api/packages/bundled/:service/export`（随包）；`service` 先解码再经 `isServiceId` 校验（`[a-z0-9_-]{1,100}`），非法或编码穿越路径返回 404；不提供 `.sha256` 下载路由（`/api/packages/:service/export.sha256` 等返回 404），导出不生成 `.sha256` 或临时文件。

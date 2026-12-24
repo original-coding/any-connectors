@@ -76,7 +76,7 @@
 | 项 | 实测 |
 | --- | --- |
 | `vendor/open-connector/` | 1,853,004 bytes（1.77 MiB）、328 文件、11 个直接依赖；KEEP Provider 源码 46 个、catalog 5 个 |
-| `packages/` | 22,277 bytes、8 文件；内置 5 包 + 禅道自定义包 |
+| `packages/` | 44,387 bytes、8 文件；内置 5 包 + 禅道自定义包 |
 | 根直接依赖 | 3 个：`@oomol-lab/open-connector`（`file:vendor`）、`fflate`、`qrcode-svg`；`@modelcontextprotocol/client` 为开发依赖 |
 | `node_modules` | 92 个包、29,639,067 bytes（28.3 MiB） |
 | 启动（5 内置 Provider） | `startMs` 10；RSS 79 → 84.3 → 89.9 MB；5 Provider / 237 动作（GitHub 147、GitLab 20、Hacker News 14、企业微信机器人 54、企业微信 MCP 2） |
@@ -90,7 +90,7 @@
 | Windows 10/11 x64 | 发布包安装、托盘、默认端口 4331、开机自启、退出与卸载 | 通过（用户真机确认） |
 | Linux | Docker Compose 部署、默认端口 4330、通过 `wecom_bot` 连接器包完成消息通知与文档相关接口 | 通过（用户确认） |
 | 真实企业微信机器人 | 扫码创建/绑定机器人、连接保存、消息与文档接口 | 通过（用户确认） |
-| 真实禅道 21.7.9 | URL + 账号密码登录、凭据校验、10 个只读动作、MCP `list_apps`/`search_actions`/`execute_action` | 通过（内网真实实例；证据见第 7 节边界） |
+| 真实禅道 21.7.9 | URL + 账号密码登录、凭据校验、54 个只读动作（首轮 10 个真实已验、补齐 44 个按源码核对）、MCP `list_apps`/`search_actions`/`execute_action` | 首轮主流程通过（内网真实实例）；补齐读接口待真实验证，边界见第 7 节 |
 | 真实 Hacker News | 真实 MCP 客户端经本地服务执行 `hackernews.get_item` | 通过 |
 | 真实 GitHub OAuth | 授权跳转、`/oauth/callback`、token 交换与真实 GitHub 动作 | 未验证 |
 | 真实 GitLab 本地实例 | 自建 URL + Personal access token 保存校验、动作与 MCP 调用；OAuth 授权 | 未验证（自动化使用假 GitLab REST） |
@@ -102,7 +102,7 @@
 ## 7. 已知边界与未验证项
 
 - 真实 GitHub OAuth、真实 GitLab 本地实例与真实外部 MCP 的公网 OAuth 自动发现/SSE 尚未验证；后续按 [实施计划](implementation-plan.md) 补齐。
-- 真实禅道已验证选定只读接口与 v1 `/tokens` 登录；Token TTL 到期、字段完整类型/分页边界、真实 404/500/403、独立只读账号 ACL、多人任务 `team[]`、经典项目 `executionID` 与站点安全策略差异待补充。
+- 真实禅道已验证首轮 10 个只读接口与 v1 `/tokens` 登录；补齐的 44 个只读动作已按 21.7.9 源码核对、待真实实例验证；Token TTL 到期、字段完整类型/分页边界、真实 404/500/403、独立只读账号 ACL、多人任务 `team[]`、经典项目 `executionID` 与站点安全策略差异待补充。
 - 依赖 transit files 的 Provider 动作不可用（Provider 代码不改，错误提示明确）；触发器专用元数据不暴露。
 - 自定义 MCP 的更新范围与上游一致：仅显示名/启停可更新，端点、传输与鉴权创建后固定；SSE 真实端点未验证。
 - 旧版本数据目录与备份不兼容当前最小 schema；升级需重置数据目录并重新接入。

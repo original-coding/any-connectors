@@ -59,7 +59,7 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 
 - 完整 npm 包：tarball 14,663,299 bytes；解包约 175M（`du -sh`）、9,949 个文件。
 - 本项目 vendored（KEEP：`github`、`gitlab`、`hackernews`、`wecom_bot`、`wecom_mcp`）：`vendor/open-connector/` 1,853,004 bytes（1.77 MiB，含 `UPSTREAM.md`）、328 个文件（157 个 `.js`、158 个 `.d.ts`、7 个 JSON（5 个 catalog + `apps-index.json` + `package.json`）、`schema.sql`、5 个许可证/README/`UPSTREAM.md`；KEEP Provider 源码 46 个）；`du -sh` 约 2.8M。KEEP Provider 源码与 catalog 与上游逐字节一致，SHA-256 清单见 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)。原生基线脚本使用完整上游 1.12.1（含其迁移）；本项目运行时使用最小 `schema.sql`。
-- 内置可选包（`packages/`）合计 22,277 bytes（0.02 MiB）、8 个文件：6 个 `connector.json` 与禅道入口/Provider 文件；Provider 行为代码全部来自 vendor 或自定义包自身。
+- 内置可选包（`packages/`）合计 44,387 bytes（0.04 MiB）、8 个文件：6 个 `connector.json` 与禅道入口/Provider 文件；Provider 行为代码全部来自 vendor 或自定义包自身。
 - 依赖：根 `package.json` 直接依赖 3 个（`@oomol-lab/open-connector` 的 `file:vendor/open-connector`、`fflate`、`qrcode-svg`）；vendor `package.json` 声明 11 个直接依赖；安装后 `node_modules` 92 个包（含传递依赖）、29,639,067 bytes（28.3 MiB）、`du -sh` 40M。
 - 启动（Node v24.22.1，默认 5 个内置 Provider，`node scripts/measure-runtime.mjs`）：冷启动约 10ms、RSS 约 79 → 84.3 → 89.9MB、237 个动作（GitHub 147、GitLab 20、Hacker News 14、企业微信机器人 54、企业微信 MCP 2）；单次实测，随机器负载波动。
 - 复测：`node scripts/measure-runtime.mjs` 输出 vendor 体积/文件数/Provider 文件数/catalog 数、`packages/` 体积与包清单、依赖数量/体积与启动数据；`--providers=a,b` 可测子集，`--providers=` 测空 Provider 集。

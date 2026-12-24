@@ -14,7 +14,7 @@
 | 文档 / 验收 / UI | `check-docs` 通过；`scripts/acceptance.mjs` 通过；`ui-check` **21 组通过**；`npm run verify` 通过 |
 | Provider 包与体积 | `measure-runtime` 通过；vendor 328 文件 / 1,853,004 bytes；`packages/` 8 文件；5 Provider / 237 动作 |
 | 脱敏截图 | [docs/acceptance/ui/](acceptance/ui/README.md)：**10 张** PNG；由 `UI_SCREENSHOT_DIR=docs/acceptance/ui` 显式生成 |
-| 真实环境 | Windows 10/11 与 Linux 部署通过；企业微信机器人扫码与消息/文档通过；禅道 21.7.9 选定只读接口通过；真实 GitLab 本地实例、真实 GitHub OAuth、企业微信 MCP URL、外部公网 MCP 未验证（第 4 节） |
+| 真实环境 | Windows 10/11 与 Linux 部署通过；企业微信机器人扫码与消息/文档通过；禅道 21.7.9 首轮选定只读接口通过（补齐读接口待真实验证）；真实 GitLab 本地实例、真实 GitHub OAuth、企业微信 MCP URL、外部公网 MCP 未验证（第 4 节） |
 
 ## 1. 七环节逐项清单
 
@@ -80,7 +80,7 @@
 | --- | --- |
 | 目标行为 | 连接状态、已校验/未验证/无需凭据/OAuth 已授权与运行时一致；启停/删除/卸载规则正确；动作列表/搜索、指南、真实调试、成功/失败/未知动作/无效输入提示脱敏；不展示审计字段。 |
 | 实现 | `publicConnection()`/`listConnectors()`；`public/app.js` 的动作页签、调试弹窗、指南弹窗与错误展示。 |
-| 验证证据 | `test/onboarding.test.js`（指南与 MCP 同源、完整输入/输出 schema、调试执行、Action ID 边缘、`/api/runs` 404）；`test/zentao.test.js`（10 动作与错误）；`test/package.test.js`（启停/卸载）；UI 检查（状态徽章、动作搜索空态、调试成功/失败、无审计 ID）；截图 05、06、10。 |
+| 验证证据 | `test/onboarding.test.js`（指南与 MCP 同源、完整输入/输出 schema、调试执行、Action ID 边缘、`/api/runs` 404）；`test/zentao.test.js`（54 动作与错误）；`test/package.test.js`（启停/卸载）；UI 检查（状态徽章、动作搜索空态、调试成功/失败、无审计 ID）；截图 05、06、10。 |
 | 状态 | 通过（自动化）；真实 Provider 执行见第 4 节。 |
 
 ### 环节 5：Agent 接入
@@ -151,7 +151,7 @@
 | 真实 GitHub OAuth | 创建 GitHub OAuth App，登记 `${publicOrigin}/oauth/callback`；保存 clientId/clientSecret → 发起授权 → 完成授权 → 刷新连接 → 执行 `github.get_current_user` | 授权页可打开、回调完成、连接显示已授权、动作成功、clientSecret 不回显 | 未验证（需外网与真实 GitHub OAuth App） |
 | 真实企业微信机器人 | `wecom_bot` 详情生成二维码 → 企业微信扫码创建/绑定机器人 → 验证过期/失败手动填写 → 消息与文档接口 | 本地二维码有效；扫码后自动保存连接；Secret 不出服务端；消息/文档接口可用 | 已验证（用户确认扫码、消息通知与文档相关接口） |
 | 真实企业微信 MCP | `wecom_mcp` 详情粘贴真实 `qyapi.weixin.qq.com` 私密 MCP URL → 保存 → 调试 `list_tools`/`call_tool` | 校验通过、工具发现与调用成功、URL 不回显、与机器人扫码不混用 | 未验证（需真实企业微信权限与 MCP URL） |
-| 真实禅道 21.7.9 | `zentao` 详情填写真实 URL、账号与密码 → 保存校验 → 10 个只读动作 → MCP 发现与执行 | 校验通过、只读动作返回真实数据、密码/Token 不泄露、401 自动重登、失败不覆盖旧连接 | 已验证主流程（内网真实实例，v1 `/tokens` 登录、选定只读接口与 MCP）；Token TTL、分页/字段边界、权限差异待补充 |
+| 真实禅道 21.7.9 | `zentao` 详情填写真实 URL、账号与密码 → 保存校验 → 54 个只读动作 → MCP 发现与执行 | 校验通过、只读动作返回真实数据、密码/Token 不泄露、401 自动重登、失败不覆盖旧连接 | 首轮主流程已验证（内网真实实例，v1 `/tokens` 登录、10 个只读接口与 MCP）；补齐 44 个读接口按源码核对、待真实实例验证；Token TTL、分页/字段边界、权限差异待补充 |
 | 真实外部 MCP | 添加公网 Streamable HTTP / SSE 服务，验证 Headers 与 OAuth 自动发现/授权 | 工具同步、调用与错误提示符合预期、错误脱敏 | 未验证（自动化仅 LAN 假服务与手动 OAuth 端点） |
 | Windows / Linux 部署 | Windows 10/11 安装/卸载/托盘/开机自启；Linux Docker Compose 安装与升级 | 安装入口可用、服务运行、数据目录与端口符合发布文档 | 通过（用户真机确认） |
 

@@ -77,7 +77,7 @@
 - `/v1/providers` 返回摘要；`/api/providers` 含 setup，`/api/providers/:service` 含完整动作与原始 auth 定义。
 - GitHub：`oauth2`、`api_key`、`custom_credential` 三种鉴权；OAuth 配置不回显 secret；授权 URL 含 `client_id`、`redirect_uri`、`response_type=code`、`state`、`scope`。
 - 企业微信机器人：`api_key` 与 `custom_credential`，字段说明带官方帮助链接；企业微信 MCP：单 `mcpUrl` 自定义凭据。
-- Hacker News：no-auth；禅道：自定义 Provider 包，URL + 账号密码，10 个只读动作。
+- Hacker News：no-auth；禅道：自定义 Provider 包，URL + 账号密码，54 个只读动作。
 - 自定义 MCP：创建/同步/失败保留工具/执行/删除；工具名映射为 `<service>.<tool>`，读取提示映射为 `read`，否则 `destructive`。
 - 接入流程的字段、错误与引导以 Provider 当前返回值为准；本项目不补造 Provider 未提供的信息。
 

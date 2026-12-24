@@ -1,10 +1,10 @@
-# 禅道 21.7.9 只读 REST API 对接文档（选定接口）
+# 禅道 21.7.9 只读 REST API 对接文档（全量读接口）
 
 [返回参考资料说明](../../README.md)
 
 > 目标版本：**禅道开源版 21.7.9**（发布 2026-03-03，源码 tag `zentaopms_21.7.9_20260303`）。
-> 用途：**本项目 ZenTao REST Provider 包的实现依据**（21.7.9 只读、原始数据接口子集）；由网关的 Provider 直接调用禅道 REST，Agent 不直接访问禅道。不做数据处理/指标/成本金额/EVM。
-> 核对状态：本文路径、字段、参数基于 **21.7.9 源码 + 官方文档**核对；**已在本项目可访问的真实禅道开源版 21.7.9 实例完成选定只读接口连通验证**，涉及字段类型、分页边界等未覆盖项仍标记为 `[待验证]`，详见 §8。
+> 用途：**本项目 ZenTao REST Provider 包的实现依据**（21.7.9 只读、原始数据接口）；由网关的 Provider 直接调用禅道 REST，Agent 不直接访问禅道。不做数据处理/指标/成本金额/EVM。
+> 核对状态：本文路径、字段、参数基于 **21.7.9 源码 + 官方文档**核对；**已在本项目可访问的真实禅道开源版 21.7.9 实例完成首轮选定只读接口连通验证**；补齐的 44 个只读动作按 21.7.9 源码路由与控制方法核对，真实实例验证与字段类型、分页边界等未覆盖项仍标记为 `[待验证]`，详见 §8。
 > 不使用 `zentao-cli` 或现成禅道 MCP（原因见 §1）；本项目不实现 `zentao-mcp` 服务、外部 MCP 服务或本地进程。
 
 ## 1. 范围、版本与实现选择
@@ -15,37 +15,93 @@
 - 官方新版禅道 MCP 随 `zentao-cli` 提供，同样受 22.0/22.5+ 门槛限制。
 - 不升级禅道、不使用现成 CLI/MCP，因此本项目 ZenTao REST Provider 直接调用 21.7.9 的 REST：**读接口 v2 为主 + v1 补成员/逐人 team/工时日志；认证用 v1 `/tokens` 换 session Token**。
 
-### 1.2 选定接口
+### 1.2 暴露的只读接口与全部动作
 
-**认证**
+Provider 暴露 54 个只读动作：v2 全量读接口（列表/详情与父子资源关联列表）为主，v1 只补充 v2 缺失的成员、逐人 `team[]` 与工时日志。除登录的 `POST /api.php/v1/tokens` 外，Provider 只发送 `GET`。
+
+**认证（v1）**
 
 - `POST /api.php/v1/tokens` — 账号密码换 Token（Provider 登录入口；真实 21.7.9 实例实测）
-- `POST /api.php/v2/users/login` — 也可换 Token；本项目真实实例上会触发改密 302，不作为 Provider 登录入口（见 §2.2、§8）
 
-**v2（主路径）**
+**项目集 / 产品 / 需求**
 
-- `GET /api.php/v2/projects` — 项目列表
-- `GET /api.php/v2/projects/{id}` — 项目详情
-- `GET /api.php/v2/projects/{id}/executions` — 项目下执行列表
-- `GET /api.php/v2/executions/task?executionID={id}` 或 `GET /api.php/v2/executions/{id}/tasks` — 执行下任务列表
-- `GET /api.php/v2/tasks/{id}` — 任务详情
-- `GET /api.php/v2/users` — 用户列表
+| 动作 | 接口 |
+| --- | --- |
+| `programs_list` | `GET /api.php/v2/programs` |
+| `program_get` | `GET /api.php/v2/programs/{id}` |
+| `program_projects_list` | `GET /api.php/v2/programs/{id}/projects` |
+| `program_products_list` | `GET /api.php/v2/programs/{id}/products` |
+| `products_list` | `GET /api.php/v2/products` |
+| `product_get` | `GET /api.php/v2/products/{id}` |
+| `product_stories_list` | `GET /api.php/v2/products/{id}/stories` |
+| `project_stories_list` | `GET /api.php/v2/projects/{id}/stories` |
+| `execution_stories_list` | `GET /api.php/v2/executions/{id}/stories` |
+| `story_get` | `GET /api.php/v2/stories/{id}` |
+| `product_epics_list` | `GET /api.php/v2/products/{id}/epics` |
+| `epic_get` | `GET /api.php/v2/epics/{id}` |
+| `product_requirements_list` | `GET /api.php/v2/products/{id}/requirements` |
+| `requirement_get` | `GET /api.php/v2/requirements/{id}` |
+| `product_plans_list` | `GET /api.php/v2/products/{id}/productplans` |
+| `product_plan_get` | `GET /api.php/v2/productplans/{id}` |
+| `product_releases_list` | `GET /api.php/v2/products/{id}/releases` |
+| `project_releases_list` | `GET /api.php/v2/projects/{id}/releases` |
+| `release_get` | `GET /api.php/v2/releases/{id}` |
 
-**v1（补成员/工时）**
+**项目 / 执行 / 任务**
 
-- `GET /api.php/v1/projects/{id}?fields=team,workhour` — 项目成员 + 项目工时汇总
-- `GET /api.php/v1/executions/{id}` — 执行详情（执行成员 `teamMembers`）
-- `GET /api.php/v1/tasks/{id}` — 任务详情（逐人 `team[]`）
-- `GET /api.php/v1/tasks/{id}/estimate` — 任务工时日志
+| 动作 | 接口 |
+| --- | --- |
+| `projects_list` | `GET /api.php/v2/projects` |
+| `project_get` | `GET /api.php/v2/projects/{id}` |
+| `project_executions_list` | `GET /api.php/v2/projects/{id}/executions` |
+| `executions_list` | `GET /api.php/v2/executions` |
+| `execution_get` | `GET /api.php/v1/executions/{id}?fields=members` |
+| `execution_basic_get` | `GET /api.php/v2/executions/{id}` |
+| `execution_tasks_list` | `GET /api.php/v2/executions/task?executionID={id}` |
+| `task_get` | `GET /api.php/v2/tasks/{id}` |
+| `task_detail` | `GET /api.php/v1/tasks/{id}` |
+| `task_effort_list` | `GET /api.php/v1/tasks/{id}/estimate` |
+| `project_team_workhour` | `GET /api.php/v1/projects/{id}?fields=team,workhour` |
+| `project_builds_list` | `GET /api.php/v2/projects/{id}/builds` |
+| `project_bugs_list` | `GET /api.php/v2/projects/{id}/bugs` |
+| `project_testcases_list` | `GET /api.php/v2/projects/{id}/testcases` |
+| `project_testtasks_list` | `GET /api.php/v2/projects/{id}/testtasks` |
+| `project_testreports_list` | `GET /api.php/v2/projects/{id}/testreports` |
+| `execution_builds_list` | `GET /api.php/v2/executions/{id}/builds` |
+| `execution_bugs_list` | `GET /api.php/v2/executions/{id}/bugs` |
+| `execution_testcases_list` | `GET /api.php/v2/executions/{id}/testcases` |
+| `execution_testtasks_list` | `GET /api.php/v2/executions/{id}/testtasks` |
+| `execution_testreports_list` | `GET /api.php/v2/executions/{id}/testreports` |
 
-除登录的 POST 外，本方案只调用只读 GET。
+**版本 / Bug / 测试 / 应用 / 组织**
 
-### 1.3 不在本轮范围
+| 动作 | 接口 |
+| --- | --- |
+| `build_get` | `GET /api.php/v2/builds/{id}` |
+| `product_bugs_list` | `GET /api.php/v2/products/{id}/bugs` |
+| `bug_get` | `GET /api.php/v2/bugs/{id}` |
+| `product_testcases_list` | `GET /api.php/v2/products/{id}/testcases` |
+| `testcase_get` | `GET /api.php/v2/testcases/{id}` |
+| `product_testtasks_list` | `GET /api.php/v2/products/{id}/testtasks` |
+| `testtask_get` | `GET /api.php/v2/testtasks/{id}` |
+| `product_testreports_list` | `GET /api.php/v2/products/{id}/testreports` |
+| `testreport_get` | `GET /api.php/v2/testreports/{id}` |
+| `product_systems_list` | `GET /api.php/v2/products/{id}/systems` |
+| `system_get` | `GET /api.php/v2/systems/{id}` |
+| `departments_list` | `GET /api.php/v2/depts`（可选 `deptID`） |
+| `users_list` | `GET /api.php/v2/users` |
+| `user_get` | `GET /api.php/v2/users/{id}` |
 
-- 全部 API 的完整验证；本轮只验证 §1.2 选定接口。
-- 写入/流转：创建/修改/删除/关闭任务、需求、Bug、工时、项目等；DB 查询（`/api.php/v2/db/query`）。
-- 风险/问题（22.5+、旗舰版/IPD）、项目报告/EVM/单价人工成本（旗舰版/IPD）、周报（22.7+、旗舰版/IPD）、项目/执行成员端点（22.5+）。
+列表动作统一支持 `recPerPage`（默认 100）与 `pageID`（默认 1）；按接口能力提供 `browseType`/`status`/`type`/`productID`/`orderBy` 等可选筛选。`departments_list` 不分页，可选 `id` 表示父部门并映射为 `deptID`。详情动作返回 `{ <资源>: ... }`，服务端返回 `actions` 时同时返回 `{ actions: [...] }`。分页响应返回 `{ <列表>: [...], pager }`。
+
+### 1.3 不在本范围
+
+- 写入/流转/删除与修改：任务、需求、Bug、工时、项目、产品、计划、发布、测试单、应用等；DB 查询（`/api.php/v2/db/query`）。
+- v1 中与 v2 等价的列表/详情接口不重复暴露；v1 只用于 v2 缺失的成员、逐人 `team[]` 与工时日志。
+- 21.7.9 开源版没有可用实现的端点：反馈（`feedback` 无控制器）、工单（`ticket` 模块不存在）、问题/风险/机会/审计计划（`issue`/`risk`/`opportunity`/`auditplan` 模块不存在）、项目/执行成员独立端点（22.5+）、v2 工时日志、全局工时列表、项目级任务列表。经典项目的隐藏执行仍用 v1 项目详情 `executionID` 继续取任务。
+- 风险/问题、项目报告/EVM/单价人工成本、周报等 22.5+/旗舰版/IPD 能力。
 - 数据清洗、聚合、指标口径、成本金额、人天折算、风险评分。只返回源字段/原值。
+- v1 的文档、仓库、测试套件、会议、待办、CI 结果等非项目/任务/测试主数据接口。
 
 ## 2. 基础约定
 
@@ -181,7 +237,7 @@
 - 不需要等待一个统一的“快照”调用；按 ID 组装，注意分页漂移。
 - 逐人当前工时：优先 v1 任务详情 `team[]`（多任务）；单人任务 `team=false`，看 `assignedTo`。日期级明细：v1 任务日志。不要用执行任务列表里多人任务的 `assignedTo` 判断负责人。
 
-## 4. 选定接口详解
+## 4. 核心接口详解
 
 > 以下示例均为**合成占位数据**（项目 `101`、执行 `201`、任务 `3001/3002`、账号 `readonly_bot/acct_a/acct_b`）；选定接口已在真实 21.7.9 实例验证可读，字段类型/边界等仍以实际响应与 §8 为准。
 
@@ -632,14 +688,14 @@
 
 ## 8. 核对状态与真实环境验证
 
-当前状态：**21.7.9 源码/官方文档核对 + 真实 21.7.9 开源版实例只读验证**。验证未修改测试账号密码、未调用写接口；不记录实例地址、账号、项目/用户业务数据或响应正文。
+当前状态：**21.7.9 源码/官方文档核对**。原有 10 个动作已完成真实 21.7.9 开源版实例只读验证；补齐的 44 个动作已按 21.7.9 路由表（`config/apiv2.php`）与模块控制器/模型源码核对，尚未在真实实例逐一执行。验证未修改测试账号密码、未调用写接口；不记录实例地址、账号、项目/用户业务数据或响应正文。
 
 已验证：
 
 - 认证主路径 `POST /api.php/v1/tokens`：HTTP 201 返回 token；token 可同时访问 v2 与 v1；无效 token 返回 401。
 - token 与 `zentaosid` 相同、每次登录变化；无 refresh token。TTL 未直接测量，官方社区默认约 1440s。
 - v2 `/users/login` 也可换 token；但在本次测试账号上，后续 v2 请求返回 302 到 `my/changePassword`，响应体仍为 JSON。源码推断与站点密码强度策略有关；v1 `/tokens` 路径不触发。
-- 选定 10 个只读接口全部返回可读数据：v2 项目列表/详情、项目执行、执行任务、任务详情、用户列表；v1 项目成员/工时、执行详情/成员、任务详情、任务工时日志。
+- 首轮选定的 10 个只读接口全部返回可读数据：v2 项目列表/详情、项目执行、执行任务、任务详情、用户列表；v1 项目成员/工时、执行详情/成员、任务详情、任务工时日志。
 - 观察到的结构：v2 列表带 `pager`，v1 列表带 `page/total/limit`；v1 任务详情 `team` 在单人任务上为 `false`；v1 工时日志返回 `effort` 对象；v1 项目详情返回 `teams`/`workhour`。
 - v2 接口另实测接受 HTTP Basic；v1 不接受。未采用：v1 不支持、非官方文档化路径，且源码上每次请求都会走一次登录逻辑。
 - 使用 v1 `/tokens` 的 token 后，v2 选定接口返回 200；Provider 因此不跟随 3xx。
@@ -652,6 +708,7 @@
 4. 独立只读账号权限、项目/执行 ACL、公司浏览范围（本次为 Developer 测试账号）。
 5. 多人任务 `team[]` 与 `assignedTo` 的完整形态、经典项目 `executionID` 路径。
 6. 站点安全策略差异（首次登录改密/弱口令/密码强度）对登录入口的影响。
+7. 补齐的 44 个只读动作在真实实例上的返回字段、筛选参数、权限与分页边界。
 
 不测试写入接口（按只读设计）。
 

@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "entry": "index.js",
   "source": "本项目 OpenConnector 兼容 REST Provider 包；禅道 21.7.9 只读接口",
-  "providerReference": "OpenConnector-compatible custom Provider package (entry index.js) using @oomol-lab/open-connector/provider exported by vendored runtime vendor/open-connector/ (upstream @oomol-lab/open-connector@1.12.1); no direct upstream zentao provider exists; deviations: URL + account/password with v1 /api.php/v1/tokens auto-login and 401 re-login (no manual token field), read-only 10 actions (projects/project/execution/task/user/workhour), v2 main + v1 member/workhour endpoints per docs/reference/zentao/api/zentao-21.7.9-read-only.md, credential validator logs in then calls projects_list",
+  "providerReference": "OpenConnector-compatible custom Provider package (entry index.js) using @oomol-lab/open-connector/provider exported by vendored runtime vendor/open-connector/ (upstream @oomol-lab/open-connector@1.12.1); no direct upstream zentao provider exists; deviations: URL + account/password with v1 /api.php/v1/tokens auto-login and 401 re-login (no manual token field), read-only 54 actions (projects/programs/products/stories/epics/requirements/plans/releases/executions/tasks/builds/bugs/testcases/testtasks/testreports/systems/departments/users plus v1 members/workhour/team/effort), full v2 read endpoints plus v1 member/workhour/team/effort gaps per docs/reference/zentao/api/zentao-21.7.9-read-only.md, credential validator logs in then calls projects_list",
   "credentialValidation": true,
   "license": "MIT"
 }
