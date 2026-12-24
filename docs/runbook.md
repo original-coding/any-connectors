@@ -79,6 +79,8 @@ curl -sS -X POST http://127.0.0.1:4310/api/packages/install \
 - 安装后在连接器详情配置单连接；Provider 提供凭据校验器时保存前运行校验，失败不覆盖已有连接且提示脱敏；控制台“已校验/未验证”按 `connector.json` 的 `credentialValidation` 显式声明（未声明即“未验证”，不按 `testAction` 推断；实际校验由 Provider 的 `credentialValidators` 执行）。setup 不暴露 `testAction`。
 - 禁用/启用/卸载：控制台连接器详情，或 `/api/connectors/:service/{enable,disable}`、`DELETE /api/packages/:service`。禁用保留连接；卸载删除包与对应本地连接；远端账号授权不自动撤销。
 - 包可以自带 `node_modules`；未自带时解析宿主 `node_modules`（Windows 目录 junction，其他平台符号链接；`@oomol-lab/open-connector/provider` → `vendor/open-connector/src/provider.js`）。安装/更新/启停/卸载均重建 runtime。
+- 重新安装/同步随包版本：控制台「安装 Provider 包」弹窗在已安装行点击「重新安装」，或在连接器详情页点击「重新安装」；也可调用 `POST /api/packages/install` 并传 `{"service":"<service>"}`。该操作覆盖本机包文件与旧代码，保留本地连接与凭据；已安装版本、随包版本与 `updateAvailable` 可在 `/api/packages` 查看。
+- 包版本：`connector.json` 的 `version` 是包独立版本，不随应用版本变化；包内容更新后必须递增。运行时每次重建都从独立加载副本导入自定义入口，重新安装后无需重启进程即可加载新的本地模块。
 - 安装相关错误码：`invalid_package`、`unsafe_zip`、`invalid_zip`、`unknown_bundled_provider`、`package_load_failed`（400，不触碰现有包）；校验和、来源、版本可见。目录/zip 布局与入口契约详见 [Provider 包规范](connector-packages.md)。
 
 ### 4.1 资源包导出
@@ -89,19 +91,19 @@ API 示例（`-D -` 打印响应头；`-o` 按文件名保存 zip；`X-Package-S
 
 ```sh
 # 导出已安装版本（已安装 custom entry 包，含已禁用/加载失败）
-curl -sS -D - -o zentao-1.0.0.zip \
+curl -sS -D - -o zentao-1.1.0.zip \
   http://127.0.0.1:4310/api/packages/zentao/export \
   -H "Authorization: Bearer $TOKEN"
 # 导出随包版本（未安装的 custom entry 包，从安装弹窗导出的同一来源）
-curl -sS -D - -o zentao-1.0.0.zip \
+curl -sS -D - -o zentao-1.1.0.zip \
   http://127.0.0.1:4310/api/packages/bundled/zentao/export \
   -H "Authorization: Bearer $TOKEN"
-sha256sum zentao-1.0.0.zip   # 与响应头 X-Package-SHA256 及界面显示的 SHA-256 一致
+sha256sum zentao-1.1.0.zip   # 与响应头 X-Package-SHA256 及界面显示的 SHA-256 一致
 ```
 
 - 导出响应为二进制 zip：`Content-Type: application/zip`、`Content-Disposition: attachment; filename="<service>-<version>.zip"`、`Content-Length`、`X-Package-SHA256`；不提供 `.sha256` 下载路由，也不在数据目录或包目录生成 `.sha256` 文件。
 - 导出只含包自身文件（`connector.json`、入口/Provider 代码、资源文件与包自带真实 `node_modules`），不含 `.installed.json`、安装临时目录、宿主 `node_modules` 链接/junction、凭据与数据；不加载 Provider 入口、不访问 runtime，禁用包与加载失败包也可导出；已安装目录或清单不存在返回 404 `package_not_found`，清单存在但损坏/非法返回 400 `invalid_package`；随包目录不存在返回 404 `package_not_found`，随包目录存在但清单缺失/损坏/非法返回 400 `invalid_package`。
-- 导出 zip 可直接在另一 any-connectors 实例通过控制台「安装 Provider 包」上传，或 `curl -sS -X POST http://<host>:<port>/api/packages/install -H "Authorization: Bearer $TOKEN" -F file=@zentao-1.0.0.zip` 安装并加载动作。分发仍以人工 zip/本机目录为主，不建 registry 或自动更新；构建期不强制生成 Provider zip 或 `.sha256`。
+- 导出 zip 可直接在另一 any-connectors 实例通过控制台「安装 Provider 包」上传，或 `curl -sS -X POST http://<host>:<port>/api/packages/install -H "Authorization: Bearer $TOKEN" -F file=@zentao-1.1.0.zip` 安装并加载动作。分发仍以人工 zip/本机目录为主，不建 registry 或自动更新；构建期不强制生成 Provider zip 或 `.sha256`。
 - 导出错误码：`package_not_exportable`（400，`builtinService` 包不可导出）、`package_not_found`（404，已安装目录或清单不存在，或随包目录不存在）、`invalid_package`（400，清单存在但损坏/非法或 `service` 不一致；随包目录存在但清单缺失亦为 400）；非法 `service` 路径返回 404，错误均为管理面 JSON 信封。
 
 ### 4.2 加载失败降级
@@ -117,6 +119,15 @@ sha256sum zentao-1.0.0.zip   # 与响应头 X-Package-SHA256 及界面显示的 
 - **企业微信机器人**：详情页可扫码创建并绑定 API 模式智能机器人（二维码 5 分钟有效，扫码结果只读取一次，Secret 不返回浏览器）；也可按官网/字段链接手动填写 webhook 密钥，或选择自定义凭据填写 Bot ID 与 Secret。扫码失败/过期时可回退手动填写。
 - **企业微信 MCP**：按详情页的官网/接入帮助链接填写 MCP URL；内置路径使用真实 URL 验证；内网/本地测试可使用「添加远端 MCP」。
 - **自定义远端 MCP**：控制台「添加远端 MCP」或 `POST /api/mcp-services`；支持 Streamable HTTP / SSE 与 no-auth/headers/OAuth；保存后自动发现工具，后续可“测试并同步工具”、重命名或启停（`PATCH /api/custom-mcp/:service` 仅更新显示名与启停；端点、传输与鉴权创建后固定，与 OpenConnector 上游一致）。
+
+### 4.4 运行实例验证与重启
+
+- 仓库代码与部署实例分离：`npm test`、`npm run verify` 或包文件在仓库中更新，不代表某个已部署实例已经生效。以实例的 `/api/connectors/:service`（动作数量、包版本/校验和）或实际 MCP `search_actions` 结果为准。检查时不要把运行时 Token 写进命令输出或文档；实例 Token 来自该实例数据目录的 `settings.json`（开发环境可用 `./scripts/run.sh npm run token`）。
+- Provider 包更新：先在实例的「安装 Provider 包」弹窗或连接器详情点击「重新安装」，或调用 `POST /api/packages/install` 并传 `{"service":"<service>"}`；当前实现会在重建 runtime 时从独立加载副本导入自定义入口，无需重启应用进程。若实例仍运行旧构建（包安装后动作仍不更新），再重启应用进程。
+- 应用代码更新（`src/`、`public/`、`scripts/` 等）：必须重新构建并部署到实例，或重启实例应用进程；仅重新安装 Provider 包不会更新应用代码。
+- Linux Docker Compose：在部署目录执行 `docker compose restart any-connectors`；容器名为 `<compose-project>-any-connectors-1`，数据目录由 `compose.yaml` 挂载。
+- Windows 托盘安装：数据目录为 `%LOCALAPPDATA%\AnyConnectors`，程序目录为 `%LOCALAPPDATA%\Programs\AnyConnectors`；重启时退出托盘后重新运行 `Any Connectors.vbs` 或 `start.cmd`，等待 `/health` 返回 200。运行实例的包安装在数据目录的 `packages/<service>/` 下。
+- 包版本检查：`npm run check:packages`（也在 `npm run verify` 中）会阻止 `packages/<service>/` 内容变化但未递增 `connector.json` 独立版本号的改动；包版本写入导入导出文件名，验收与排障时优先比对包版本与校验和。
 
 ## 5. Agent 接入
 
@@ -174,18 +185,19 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 该环境 Token
 ### 6.2 自动化测试与验收
 
 ```sh
-./scripts/run.sh npm test                                  # 离线自动化测试（94 项）
+./scripts/run.sh npm test                                  # 离线自动化测试
 ANY_CONNECTORS_NETWORK_TESTS=1 ./scripts/run.sh npm test   # 额外执行未修改 Hacker News 外网动作
+./scripts/run.sh npm run check:packages                    # 包内容变化必须递增独立版本号
 ./scripts/run.sh node scripts/check-docs.mjs               # 文档相对链接检查
 ./scripts/run.sh node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）
-./scripts/run.sh node scripts/ui-check.mjs                 # 21 组无头 Chrome UI 检查（data/acceptance-ui、4516；需 Chrome + playwright-core）
-UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs   # 重新生成 10 张脱敏截图到 docs/acceptance/ui/
+./scripts/run.sh node scripts/ui-check.mjs                 # 无头 Chrome UI 检查（data/acceptance-ui、4516；需 Chrome + playwright-core）
+UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs   # 重新生成脱敏截图到 docs/acceptance/ui/
 ./scripts/run.sh npm run verify                            # 测试 + 文档检查 + 独立验收 + UI 检查
 ./scripts/run.sh node scripts/measure-runtime.mjs          # 复测 vendor/依赖体积与启动数据
 ./scripts/run.sh node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网安装原生依赖，见第 7 节）
 ```
 
-`npm run verify` 运行测试、文档检查、独立验收环境（`data/acceptance`、端口 `4515`）与无头 UI 检查；完成后清理自动化验收数据，不读取/覆盖 `data/default` 与人工验收环境。UI 检查使用 `data/acceptance-ui` 与端口 `4516`；缺少本机 Chrome 与 `playwright-core` 时明确跳过。普通 `ui-check` 只写被忽略的 `data/acceptance-ui-result.png`；仅当设置 `UI_SCREENSHOT_DIR` 时写入 `docs/acceptance/ui/`（10 张脱敏 PNG + README，见 [docs/acceptance/ui/](acceptance/ui/README.md)）。
+`npm run verify` 运行包版本检查、测试、文档检查、独立验收环境（`data/acceptance`、端口 `4515`）与无头 UI 检查；完成后清理自动化验收数据，不读取/覆盖 `data/default` 与人工验收环境。UI 检查使用 `data/acceptance-ui` 与端口 `4516`；缺少本机 Chrome 与 `playwright-core` 时明确跳过。普通 `ui-check` 只写被忽略的 `data/acceptance-ui-result.png`；仅当设置 `UI_SCREENSHOT_DIR` 时写入 `docs/acceptance/ui/`（脱敏 PNG + README，完整清单见 [docs/acceptance/ui/](acceptance/ui/README.md)）；自动化数量以 [acceptance-record.md](acceptance-record.md) 为准。
 
 `./scripts/run.sh node scripts/baseline.mjs` 从完整 1.12.1 tarball 解出原生包到 `tmp/baseline/native/package`，首次或依赖缺失时在解出目录内执行 `npm install --omit=dev --ignore-scripts --no-audit --no-fund`（使用可写 `npm_config_cache`，默认仓库 `tmp/npm-cache`；需网络）；之后复用已装依赖。输出 `test/fixtures/native-baseline-1.12.1.json` 与 `tmp/baseline/samples.json`，自检失败或依赖安装失败以非 0 退出。复现与基线事实见 [baseline-comparison.md](reference/baseline-comparison.md)。
 

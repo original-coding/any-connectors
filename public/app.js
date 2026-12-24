@@ -388,12 +388,13 @@ async function renderDetail() {
       <button class="back" id="back">← 返回连接器</button>
       ${pageHead(detail.displayName, "Provider 包已禁用，连接与凭据仍保留。")}
       <div class="panel"><p class="panel-sub">重新启用后，连接器和动作会恢复；卸载包会同时删除本地连接。禁用/卸载都不会影响远端账号。</p>
-        <div class="row">${exportButtonHtml(packageInfo)}<button class="button primary" id="enable">启用</button><button class="button danger" id="uninstall">卸载包</button></div>
+        <div class="row">${exportButtonHtml(packageInfo)}${reinstallButtonHtml(packageInfo)}<button class="button primary" id="enable">启用</button><button class="button danger" id="uninstall">卸载包</button></div>
       </div>`;
     $("#back").addEventListener("click", goBackToList);
     $("#enable").addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/enable`, "启用"));
     $("#uninstall").addEventListener("click", () => uninstallPackage(service));
     bindExportButton(service);
+    bindReinstallButton(service);
     return;
   }
   if (detail.loadFailedPackage) {
@@ -406,11 +407,12 @@ async function renderDetail() {
           <div class="detail-meta">
             <span class="badge load_failed">加载失败</span>
             <span class="tag">${esc(kindText("custom"))}</span><span>${esc(detail.service)}</span>
-            ${packageInfo?.version ? `<span>v${esc(packageInfo.version)}</span>` : ""}
+            ${packageInfo?.version ? `<span>${esc(packageVersionLabel(packageInfo))}</span>` : ""}
           </div>
         </div>
         <div class="page-actions">
           ${exportButtonHtml(packageInfo)}
+          ${reinstallButtonHtml(packageInfo)}
           <button class="button" id="disable-package">禁用包</button>
           <button class="button danger" id="uninstall">卸载包</button>
         </div>
@@ -428,6 +430,7 @@ async function renderDetail() {
     $("#disable-package").addEventListener("click", () => runSimple(`/api/connectors/${encodeURIComponent(service)}/disable`, "禁用包"));
     $("#uninstall").addEventListener("click", () => uninstallPackage(service));
     bindExportButton(service);
+    bindReinstallButton(service);
     return;
   }
   const connected = detail.connection?.configured;
@@ -442,7 +445,7 @@ async function renderDetail() {
         <div class="detail-meta">
           <span class="badge ${disabled ? "disabled" : connected ? "connected" : "not_configured"}">${disabled ? "已禁用" : connected ? "已连接" : "待配置"}</span>
           <span class="tag">${esc(kindText(detail.kind))}</span><span>${esc(detail.service)}</span>
-          ${packageInfo ? `<span>v${esc(packageInfo.version)}</span>` : ""}
+          ${packageInfo ? `<span>${esc(packageVersionLabel(packageInfo))}</span>` : ""}
           ${detail.actionCount ? `<span>${detail.actionCount} 个动作</span>` : ""}
           ${(detail.categories || []).map((category) => `<span class="tag">${esc(category)}</span>`).join("")}
         </div>
@@ -450,7 +453,7 @@ async function renderDetail() {
       <div class="page-actions">
         ${homepage ? `<a class="button ghost" href="${esc(homepage)}" target="_blank" rel="noopener noreferrer">官网 ↗</a>` : ""}
         ${mcpInfo ? `<button class="button" id="disable">${disabled ? "启用服务" : "禁用服务"}</button><button class="button danger" id="delete-mcp">删除服务</button>` : ""}
-        ${packageInfo ? `${exportButtonHtml(packageInfo)}<button class="button" id="disable-package">${packageInfo.enabled ? "禁用包" : "启用包"}</button><button class="button danger" id="uninstall">卸载包</button>` : ""}
+        ${packageInfo ? `${exportButtonHtml(packageInfo)}${reinstallButtonHtml(packageInfo)}<button class="button" id="disable-package">${packageInfo.enabled ? "禁用包" : "启用包"}</button><button class="button danger" id="uninstall">卸载包</button>` : ""}
       </div>
     </div>
     ${detail.description || detail.help ? `<div class="panel intro-panel" id="provider-intro">
@@ -476,6 +479,7 @@ async function renderDetail() {
   $("#delete-mcp")?.addEventListener("click", () => deleteMcpService(service));
   $("#uninstall")?.addEventListener("click", () => uninstallPackage(service));
   bindExportButton(service);
+  bindReinstallButton(service);
   await refreshDetailBody();
 }
 
@@ -1178,20 +1182,61 @@ function logHtml(entry) {
   return `<div class="log-line"><span class="log-time">${esc(formatTime(time))}</span><span class="log-level ${esc(level)}">${esc(level)}</span><span class="log-event">${esc(event)}</span>${esc(JSON.stringify(rest))}</div>`;
 }
 
+function packageVersionLabel(packageInfo) {
+  if (!packageInfo?.version) return "";
+  if (packageInfo.updateAvailable && packageInfo.bundledVersion) {
+    return `v${packageInfo.version} → v${packageInfo.bundledVersion}`;
+  }
+  return `v${packageInfo.version}`;
+}
+
+function reinstallButtonHtml(packageInfo) {
+  return packageInfo?.bundledVersion ? `<button class="button" id="reinstall-package" type="button">重新安装</button>` : "";
+}
+
+async function reinstallBundledPackage(service, { confirm = true } = {}) {
+  if (confirm) {
+    const ok = await confirmDialog({
+      title: "重新安装 Provider 包",
+      message: "将用当前随包版本覆盖本机包文件；本地连接与凭据保留。",
+      confirmLabel: "重新安装",
+    });
+    if (!ok) return false;
+  }
+  try {
+    await api("/api/packages/install", { method: "POST", body: { service } });
+    toast("Provider 包已重新安装。", "ok");
+    return true;
+  } catch (error) {
+    toast(error.message, "error");
+    return false;
+  }
+}
+
+function bindReinstallButton(service) {
+  $("#reinstall-package")?.addEventListener("click", async () => {
+    if (await reinstallBundledPackage(service)) await route();
+  });
+}
+
 async function openPackageModal() {
   let packages;
   try { packages = await api("/api/packages"); }
   catch (error) { toast(error.message, "error"); return; }
-  const installedServices = new Set((packages.installed || []).map((item) => item.service));
+  const installedByService = new Map((packages.installed || []).map((item) => [item.service, item]));
   const modal = openModal(`
     <h2>安装 Provider 包</h2>
     <p class="modal-sub">人工分发：从本机目录、zip 或仓库内置的可选包安装。安装第三方 Provider 代码即表示信任其来源。</p>
     <h3 class="small-text">内置可选包</h3>
+    <p class="help">已安装的包可点「重新安装」，用当前随包版本覆盖本机包文件；本地连接与凭据保留。</p>
     <div class="package-grid mt">${(packages.available || []).map((item) => {
-      const installed = installedServices.has(item.service);
+      const installed = installedByService.get(item.service);
       const exportable = !installed && !item.builtinService && item.entry;
-      return `<div class="package-row"><div><strong>${esc(item.displayName)}</strong><div class="meta">${esc(item.service)} · v${esc(item.version)}</div></div>
-      ${installed ? `<span class="badge connected">已安装</span>` : `<div class="row package-row-actions"><button class="button small primary" data-bundled="${esc(item.service)}">安装</button>${exportable ? `<button class="button small" type="button" data-export-bundled="${esc(item.service)}">导出</button>` : ""}</div>`}</div>`;
+      const versionText = installed
+        ? `已安装 v${esc(installed.version)}${installed.updateAvailable ? ` · 随包 v${esc(item.version)} 可更新` : ""}`
+        : `v${esc(item.version)}`;
+      return `<div class="package-row"><div><strong>${esc(item.displayName)}</strong><div class="meta">${esc(item.service)} · ${versionText}</div></div>
+      ${installed ? `<div class="row package-row-actions"><span class="badge connected">已安装</span><button class="button small" type="button" data-reinstall-bundled="${esc(item.service)}">重新安装</button></div>` : `<div class="row package-row-actions"><button class="button small primary" data-bundled="${esc(item.service)}">安装</button>${exportable ? `<button class="button small" type="button" data-export-bundled="${esc(item.service)}">导出</button>` : ""}</div>`}</div>`;
     }).join("")}</div>
     <div class="divider"></div>
     <div class="field"><label for="package-path">本地目录路径</label><input id="package-path" class="input" placeholder="/path/to/provider-package" autocomplete="off"><p class="help">目录必须包含 connector.json 与 OpenConnector 兼容入口。</p></div>
@@ -1208,6 +1253,12 @@ async function openPackageModal() {
       await api("/api/packages/install", { method: "POST", body: { service: button.dataset.bundled } });
       closeModal(); toast("Provider 包已安装。", "ok"); await renderConnectors(); await openConnectorAfterInstall(button.dataset.bundled);
     } catch (error) { toast(error.message, "error"); }
+  }));
+  $$("[data-reinstall-bundled]", modal).forEach((button) => button.addEventListener("click", async () => {
+    if (await reinstallBundledPackage(button.dataset.reinstallBundled, { confirm: false })) {
+      closeModal();
+      await openConnectorAfterInstall(button.dataset.reinstallBundled);
+    }
   }));
   $$("[data-export-bundled]", modal).forEach((button) => button.addEventListener("click", (event) => {
     exportProviderPackage(button.dataset.exportBundled, "bundled", event.currentTarget);

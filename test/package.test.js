@@ -86,6 +86,15 @@ function rawPackageFiles({
   };
 }
 
+function nestedModulePackageFiles({ service, version = "1.0.0", marker = "v1" }) {
+  const files = rawPackageFiles({ service, version, marker });
+  return {
+    ...files,
+    "index.js": 'export { provider } from "./provider.js";\n',
+    "provider.js": files["index.js"],
+  };
+}
+
 function builtinPackageFiles({ service, builtinService, extra = {} }) {
   const manifest = {
     service,
@@ -695,6 +704,68 @@ test("启停与卸载：runtime 即时生效，卸载删除包与本地连接", 
   }
 });
 
+test("重新安装嵌套模块包时重新加载本地模块，不使用 Node ESM 旧缓存", async () => {
+  const ctx = await makeApp();
+  try {
+    await withTempDirs(async (make) => {
+      const v1 = await make(nestedModulePackageFiles({ service: "nested_cache_test", version: "1.0.0", marker: "nested-v1" }));
+      const first = await ctx.json("/api/packages/install", { method: "POST", body: { path: v1 } });
+      assert.equal(first.response.status, 200, JSON.stringify(first.data));
+      assert.equal((await executeEcho(ctx, "nested_cache_test")).data.data.marker, "nested-v1");
+
+      const v2 = await make(nestedModulePackageFiles({ service: "nested_cache_test", version: "1.1.0", marker: "nested-v2" }));
+      const second = await ctx.json("/api/packages/install", { method: "POST", body: { path: v2 } });
+      assert.equal(second.response.status, 200, JSON.stringify(second.data));
+      assert.equal(second.data.version, "1.1.0");
+      const updated = await executeEcho(ctx, "nested_cache_test");
+      assert.equal(updated.response.status, 200, JSON.stringify(updated.data));
+      assert.equal(updated.data.data.marker, "nested-v2", "嵌套模块必须随重新安装切换，不能命中 Node 模块缓存");
+    });
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test("包列表暴露随包版本/校验和与可更新状态，重新安装随包版本后清除更新提示", async () => {
+  const ctx = await makeApp();
+  try {
+    await withTempDirs(async (make) => {
+      const old = await make(rawPackageFiles({ service: "zentao", version: "1.0.0", marker: "old-zentao" }));
+      const installedOld = await ctx.json("/api/packages/install", { method: "POST", body: { path: old } });
+      assert.equal(installedOld.response.status, 200, JSON.stringify(installedOld.data));
+
+      const before = await installedPackages(ctx);
+      const installedBefore = before.installed.find((entry) => entry.service === "zentao");
+      assert.equal(installedBefore.version, "1.0.0");
+      assert.equal(installedBefore.bundledVersion, "1.1.0");
+      assert.match(installedBefore.bundledChecksum, /^[0-9a-f]{64}$/);
+      assert.equal(installedBefore.updateAvailable, true);
+      assert.equal(before.available.every((entry) => /^[0-9a-f]{64}$/.test(entry.checksum)), true);
+
+      const detailBefore = await ctx.json("/api/connectors/zentao");
+      assert.equal(detailBefore.data.package.bundledVersion, "1.1.0");
+      assert.equal(detailBefore.data.package.updateAvailable, true);
+
+      const synced = await ctx.json("/api/packages/install", { method: "POST", body: { service: "zentao" } });
+      assert.equal(synced.response.status, 200, JSON.stringify(synced.data));
+      assert.equal(synced.data.version, "1.1.0");
+
+      const after = await installedPackages(ctx);
+      const installedAfter = after.installed.find((entry) => entry.service === "zentao");
+      assert.equal(installedAfter.version, "1.1.0");
+      assert.equal(installedAfter.bundledVersion, "1.1.0");
+      assert.equal(installedAfter.bundledChecksum, installedAfter.checksum);
+      assert.equal(installedAfter.updateAvailable, false);
+
+      const detailAfter = await ctx.json("/api/connectors/zentao");
+      assert.equal(detailAfter.data.actionCount, 54);
+      assert.equal(detailAfter.data.package.updateAvailable, false);
+    });
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
 test("未自带依赖时链接宿主 node_modules，Provider 解析到 vendored API", async () => {
   const ctx = await makeApp();
   try {
@@ -1021,9 +1092,9 @@ test("导出随包 custom entry：zentao 含清单与 Provider 入口、无安�
   try {
     const exported = await ctx.app.packages.exportPackage("zentao", "bundled");
     assert.equal(Buffer.isBuffer(exported.buffer), true);
-    assert.equal(exported.filename, "zentao-1.0.0.zip");
+    assert.equal(exported.filename, "zentao-1.1.0.zip");
     assert.equal(exported.service, "zentao");
-    assert.equal(exported.version, "1.0.0");
+    assert.equal(exported.version, "1.1.0");
     assert.equal(exported.sha256, createHash("sha256").update(exported.buffer).digest("hex"));
 
     const entries = unzipSync(new Uint8Array(exported.buffer));

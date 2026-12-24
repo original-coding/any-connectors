@@ -156,6 +156,10 @@ export class ConnectorService {
     const packageEntry = installed.find((entry) => entry.service === service || entry.builtinService === service);
     const mcp = customMcp.find((entry) => entry.service === service);
     if (!source && !packageEntry && !mcp) throw this.httpError(404, "connector_not_found", "连接器不存在。");
+    const packageSource = packageEntry
+      ? (await this.packages.listBundled()).find((entry) => entry.service === packageEntry.service)
+      : undefined;
+    const packageDetail = packageEntry ? this.withBundled(packageEntry, packageSource) : undefined;
     // Enabled custom entry package that failed to load in this runtime generation:
     // return package-only detail instead of depending on a runtime provider.
     const loadFailure = packageEntry && packageEntry.service === service && !packageEntry.builtinService && packageEntry.enabled
@@ -167,7 +171,7 @@ export class ConnectorService {
         displayName: packageEntry.displayName,
         loadFailedPackage: true,
         loadError: loadFailure,
-        package: this.publicPackage(packageEntry),
+        package: packageDetail,
       };
     }
     let provider;
@@ -179,7 +183,7 @@ export class ConnectorService {
           service,
           displayName: packageEntry.displayName,
           disabledPackage: true,
-          package: this.publicPackage(packageEntry),
+          package: packageDetail,
         };
       }
       throw error;
@@ -249,10 +253,20 @@ export class ConnectorService {
       })),
       actionCount: (provider.actions || []).length,
       connection: connection ? this.publicConnection(connection) : undefined,
-      package: packageEntry ? this.publicPackage(packageEntry) : undefined,
+      package: packageDetail,
       customMcp: mcp ? this.publicMcp(mcp) : undefined,
       kind: source?.kind || (packageEntry ? (packageEntry.builtinService ? "builtin" : "custom") : "mcp"),
     };
+  }
+
+  withBundled(entry, bundled) {
+    if (!bundled) return this.publicPackage(entry);
+    return this.publicPackage({
+      ...entry,
+      bundledVersion: bundled.version,
+      bundledChecksum: bundled.checksum,
+      updateAvailable: bundled.version !== entry.version || bundled.checksum !== entry.checksum,
+    });
   }
 
   publicPackage(entry) {
@@ -270,6 +284,9 @@ export class ConnectorService {
       enabled: entry.enabled,
       checksum: entry.checksum,
       installedAt: entry.installedAt,
+      bundledVersion: entry.bundledVersion,
+      bundledChecksum: entry.bundledChecksum,
+      updateAvailable: entry.updateAvailable,
     };
   }
 
@@ -464,8 +481,9 @@ export class ConnectorService {
 
   async packageList() {
     const [installed, bundled] = await Promise.all([this.packages.list(), this.packages.listBundled()]);
+    const bundledByService = new Map(bundled.map((entry) => [entry.service, entry]));
     return {
-      installed: installed.map((entry) => this.publicPackage(entry)),
+      installed: installed.map((entry) => this.withBundled(entry, bundledByService.get(entry.service))),
       available: bundled.map((entry) => this.publicPackage({ ...entry, enabled: undefined })),
     };
   }

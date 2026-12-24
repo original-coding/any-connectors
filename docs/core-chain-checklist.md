@@ -10,7 +10,7 @@
 | Node | v24.22.1（`.tools/node24`） |
 | 自动化数据目录 / 端口 | `data/acceptance`（4515）、`data/acceptance-ui`（4516）、临时目录；不触碰 `tmp/acceptance` |
 | 假服务 | 假禅道 REST、假 GitLab REST、假远端 MCP、浏览器层模拟企业微信扫码、假 GitHub OAuth 配置 |
-| 自动化测试 | `npm test`：**94/94 通过**；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`：通过（真实 Hacker News 动作） |
+| 自动化测试 | `npm test`：**96/96 通过**；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`：通过（真实 Hacker News 动作） |
 | 文档 / 验收 / UI | `check-docs` 通过；`scripts/acceptance.mjs` 通过；`ui-check` **21 组通过**；`npm run verify` 通过 |
 | Provider 包与体积 | `measure-runtime` 通过；vendor 328 文件 / 1,853,004 bytes；`packages/` 8 文件；5 Provider / 237 动作 |
 | 脱敏截图 | [docs/acceptance/ui/](acceptance/ui/README.md)：**10 张** PNG；由 `UI_SCREENSHOT_DIR=docs/acceptance/ui` 显式生成 |
@@ -80,7 +80,7 @@
 | --- | --- |
 | 目标行为 | 连接状态、已校验/未验证/无需凭据/OAuth 已授权与运行时一致；启停/删除/卸载规则正确；动作列表/搜索、指南、真实调试、成功/失败/未知动作/无效输入提示脱敏；不展示审计字段。 |
 | 实现 | `publicConnection()`/`listConnectors()`；`public/app.js` 的动作页签、调试弹窗、指南弹窗与错误展示。 |
-| 验证证据 | `test/onboarding.test.js`（指南与 MCP 同源、完整输入/输出 schema、调试执行、Action ID 边缘、`/api/runs` 404）；`test/zentao.test.js`（54 动作与错误）；`test/package.test.js`（启停/卸载）；UI 检查（状态徽章、动作搜索空态、调试成功/失败、无审计 ID）；截图 05、06、10。 |
+| 验证证据 | `test/onboarding.test.js`（指南与 MCP 同源、完整输入/输出 schema、调试执行、Action ID 边缘、`/api/runs` 404）；`test/zentao.test.js`（54 动作与错误）；`test/package.test.js`（启停/卸载/重新安装/版本与更新状态/嵌套模块缓存）；UI 检查（状态徽章、动作搜索空态、调试成功/失败、无审计 ID）；截图 05、06、10。 |
 | 状态 | 通过（自动化）；真实 Provider 执行见第 4 节。 |
 
 ### 环节 5：Agent 接入
@@ -158,7 +158,7 @@
 ## 5. 控制台与 UI 证据
 
 - 页面：连接器、Agent 接入、设置；连接器页包含列表、搜索/筛选、详情、接入表单、连接与动作调试、Provider 包管理。
-- 无头检查：21 组，覆盖导航/hash、列表与筛选、各接入表单、GitLab 自建 URL + PAT、OAuth、扫码回退、自定义 MCP、动作调试/指南、Provider 安装/启停/卸载/导出/加载失败、Agent 页、设置页、备份恢复与重置、错误重试。
+- 无头检查：21 组，覆盖导航/hash、列表与筛选、各接入表单、GitLab 自建 URL + PAT、OAuth、扫码回退、自定义 MCP、动作调试/指南、Provider 安装/重新安装/启停/卸载/导出/加载失败、Agent 页、设置页、备份恢复与重置、错误重试。
 - 截图：10 张脱敏 PNG，覆盖连接器列表、安装弹窗、禅道详情、GitHub OAuth、动作调试、动作指南、Agent 页、设置页、导出结果与加载失败详情；说明与重生成命令见 [acceptance/ui/README.md](acceptance/ui/README.md)。
 
 ## 6. 状态汇总
@@ -170,7 +170,7 @@
 | Provider：GitHub / GitLab / Hacker News / 企业微信机器人 / 企业微信 MCP（假服务） | 通过 |
 | 自定义 Provider：禅道（假服务与真实 21.7.9 只读主流程） | 通过；边界项见第 4 节 |
 | 自定义远端 MCP（LAN 假服务；no-auth / headers / 手动 OAuth） | 通过；公网服务未验证 |
-| Provider 包安装/导出/加载失败降级/往返安装 | 通过 |
+| Provider 包安装/重新安装/版本与更新提示/导出/加载失败降级/往返安装/本地模块缓存刷新 | 通过 |
 | Windows 与 Linux 部署、企业微信机器人、真实禅道主流程 | 通过（用户确认） |
 | 真实 GitLab 本地实例、真实 GitHub OAuth、真实企业微信 MCP、真实外部 MCP | 待验证（第 4 节） |
 | `npm test` / `npm run verify` / UI 21 组 / 截图 10 张 | 通过 |

@@ -41,7 +41,7 @@ bash scripts/setup-env.sh                  # 默认：仅项目 Node
 主要命令（`./scripts/run.sh <命令>` 使用项目 Node/npm；项目脚本和 npm 脚本会自动使用它）：
 
 ```sh
-./scripts/run.sh npm test                  # 自动化测试（94 项；离线部分，禅道/GitLab/远端 MCP 使用假服务）
+./scripts/run.sh npm test                  # 自动化测试（96 项；离线部分，禅道/GitLab/远端 MCP 使用假服务）
 ANY_CONNECTORS_NETWORK_TESTS=1 ./scripts/run.sh npm test   # 额外执行未修改 Hacker News Provider 的外网动作
 ./scripts/run.sh node scripts/check-docs.mjs               # 文档相对链接检查
 ./scripts/run.sh node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）
@@ -53,7 +53,7 @@ bash scripts/release.sh                   # 基于当前项目状态：发布前
 ./scripts/run.sh node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网在临时目录安装原生依赖）
 ```
 
-测试基线：`npm test` 94 项；`ui-check` 21 组；脱敏截图 10 张；原生基线 fixture `test/fixtures/native-baseline-1.12.1.json` 对照 5→4 工具、58→23 条路径与无审计/guide schema 适配。验收记录与人工验证项见 [验收记录](docs/acceptance-record.md)、[核心链路清单](docs/core-chain-checklist.md) 与 [UI 截图](docs/acceptance/ui/README.md)。
+测试基线：`npm test` 96 项；`ui-check` 21 组；脱敏截图 10 张；原生基线 fixture `test/fixtures/native-baseline-1.12.1.json` 对照 5→4 工具、58→23 条路径与无审计/guide schema 适配。验收记录与人工验证项见 [验收记录](docs/acceptance-record.md)、[核心链路清单](docs/core-chain-checklist.md) 与 [UI 截图](docs/acceptance/ui/README.md)。
 
 开发与自动化验收使用仓库工作区：开发 `data/default`（端口 4310），`npm run verify` / `scripts/acceptance.mjs` 的 `data/acceptance`（端口 4515），`npm run test:ui` 的 `data/acceptance-ui`（端口 4516）。人工验收环境为独立部署，默认 `tmp/acceptance`（端口 4320），从提交快照部署，不随开发提交自动更新，且仅在明确要求时创建/启动/更新/重置。生产部署默认端口为 Linux `4330`、Windows `4331`，与开发 `4310`、人工验收 `4320`、自动化验收 `4515/4516` 区分，可在同一环境共存：
 

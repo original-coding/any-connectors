@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import {
-  access, cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, symlink, writeFile,
+  access, cp, link, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, symlink, writeFile,
 } from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join, resolve, sep } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { unzipSync, zipSync } from "fflate";
 import { getConnectorAssetDirectory } from "@oomol-lab/open-connector";
@@ -37,9 +37,20 @@ function invalidPackage(message) {
 // (e.g. "Cannot find module '/data/packages/x/missing.js' imported from ...").
 // Keep the console message actionable while never exposing stack traces,
 // credentials or absolute paths outside the package directory.
-function loadFailureMessage(error, { service, installedPath }) {
+function loadFailureMessage(error, { service, installedPath }, importRoot) {
   const raw = typeof error?.message === "string" ? error.message : "";
   let message = raw.split(/\r?\n\s+at\s/)[0];
+  if (importRoot) {
+    // The runtime imports custom entries from a per-generation copy. Map that
+    // internal copy back to the package marker so diagnostics stay actionable
+    // without exposing either the copy path or the installed host path.
+    const escaped = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const copyRoot = resolve(importRoot);
+    for (const prefix of [copyRoot, pathToFileURL(copyRoot).href]) {
+      const pattern = new RegExp(`${escaped(prefix)}(?:[\\\\/][^\\\\/\\s"'\`]+)?[\\\\/]package`, "g");
+      message = message.replace(pattern, "<package>");
+    }
+  }
   const root = resolve(installedPath);
   message = message.split(pathToFileURL(root).href).join("<package>");
   message = message.split(root).join("<package>");
@@ -248,6 +259,7 @@ export class PackageManager {
     this.logger = logger;
     this.bundledDir = bundledDir;
     this.runtimeNodeModules = join(REPO_ROOT, "node_modules");
+    this.importRoot = join(dataDir, "runtime", "provider-imports");
   }
 
   installedDir(service) {
@@ -294,8 +306,9 @@ export class PackageManager {
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       try {
-        const manifest = await readManifest(join(this.bundledDir, entry.name));
-        packages.push({ ...manifest, bundled: true });
+        const directory = join(this.bundledDir, entry.name);
+        const manifest = await readManifest(directory);
+        packages.push({ ...manifest, bundled: true, checksum: await treeChecksum(directory) });
       } catch {
         this.logger.warn("bundled_package_unreadable", { package: entry.name });
       }
@@ -341,11 +354,12 @@ export class PackageManager {
     };
   }
 
-  async prepareImport(service, directory) {
+  async prepareImport(service, directory, { keepImport = true } = {}) {
     const manifest = await readManifest(directory);
     if (manifest.service !== service) throw invalidPackage("connector.json service 与安装目标不一致。");
     if (manifest.builtinService) return undefined;
     const entryFile = await resolveEntryFile(directory, manifest.entry);
+    const entryRelative = relative(await realpath(directory), entryFile);
     const nodeModules = join(directory, "node_modules");
     if (!(await exists(nodeModules))) {
       if (!(await exists(this.runtimeNodeModules))) {
@@ -360,28 +374,74 @@ export class PackageManager {
         }
       }
     }
-    let loaded;
+
+    // Node's ESM loader caches by resolved URL. Importing the installed entry
+    // with only a query string busts the entry module but not sibling modules it
+    // imports, so a reinstalled Provider could keep running old code. Import a
+    // fresh per-generation copy instead: every local module then gets a new URL
+    // while node_modules still resolves to the shared runtime dependency tree.
+    let importDir;
+    let failed = true;
     try {
-      loaded = await import(`${pathToFileURL(entryFile).href}?v=${Date.now()}-${Math.random().toString(16).slice(2)}`);
+      importDir = await this.createImportCopy(service, directory);
+      const importEntry = join(importDir, "package", entryRelative);
+      let loaded;
+      try {
+        loaded = await import(`${pathToFileURL(importEntry).href}?v=${Date.now()}-${Math.random().toString(16).slice(2)}`);
+      } catch (error) {
+        throw packageError(400, "package_load_failed", `Provider 入口加载失败：${error.message}`);
+      }
+      const provider = loaded.provider ?? loaded.default;
+      if (!provider || !provider.definition || typeof provider.load !== "function") {
+        throw packageError(400, "package_load_failed", "Provider 入口必须导出 CustomProvider（命名导出 provider 或 default）。");
+      }
+      const definition = provider.definition;
+      if (typeof definition !== "object" || Array.isArray(definition)) {
+        throw invalidPackage("Provider definition 必须是对象。");
+      }
+      if (definition.service !== manifest.service) {
+        throw invalidPackage("Provider definition.service 与 connector.json service 不一致。");
+      }
+      assertProviderDefinition(service, definition);
+      if ((await this.bundledBuiltinServices()).has(service)) {
+        throw invalidPackage(`Provider service ${service} 与运行时的内置 Provider 冲突，不能作为自定义入口安装或加载。`);
+      }
+      failed = false;
+      return provider;
+    } finally {
+      if (importDir && (!keepImport || failed)) {
+        await rm(importDir, { recursive: true, force: true }).catch(() => {});
+      }
+    }
+  }
+
+  async createImportCopy(service, directory) {
+    await mkdir(this.importRoot, { recursive: true, mode: 0o700 });
+    const importDir = await mkdtemp(join(this.importRoot, `${service}-`));
+    const packageDirectory = join(importDir, "package");
+    await mkdir(packageDirectory, { recursive: true, mode: 0o700 });
+    for (const file of await walkPackageFiles(directory)) {
+      if (file.path === "node_modules" || file.path.startsWith("node_modules/")) continue;
+      const destination = join(packageDirectory, file.path);
+      await mkdir(join(destination, ".."), { recursive: true, mode: 0o700 });
+      try {
+        await link(file.full, destination);
+      } catch {
+        await cp(file.full, destination);
+      }
+    }
+    const nodeModules = join(directory, "node_modules");
+    await symlink(nodeModules, join(packageDirectory, "node_modules"), process.platform === "win32" ? "junction" : "dir");
+    return importDir;
+  }
+
+  async clearImportRoot() {
+    try {
+      const entries = await readdir(this.importRoot, { withFileTypes: true });
+      await Promise.all(entries.map((entry) => rm(join(this.importRoot, entry.name), { recursive: true, force: true })));
     } catch (error) {
-      throw packageError(400, "package_load_failed", `Provider 入口加载失败：${error.message}`);
+      if (error.code !== "ENOENT") throw error;
     }
-    const provider = loaded.provider ?? loaded.default;
-    if (!provider || !provider.definition || typeof provider.load !== "function") {
-      throw packageError(400, "package_load_failed", "Provider 入口必须导出 CustomProvider（命名导出 provider 或 default）。");
-    }
-    const definition = provider.definition;
-    if (typeof definition !== "object" || Array.isArray(definition)) {
-      throw invalidPackage("Provider definition 必须是对象。");
-    }
-    if (definition.service !== manifest.service) {
-      throw invalidPackage("Provider definition.service 与 connector.json service 不一致。");
-    }
-    assertProviderDefinition(service, definition);
-    if ((await this.bundledBuiltinServices()).has(service)) {
-      throw invalidPackage(`Provider service ${service} 与运行时的内置 Provider 冲突，不能作为自定义入口安装或加载。`);
-    }
-    return provider;
   }
 
   // Services already owned by the runtime's bundled Provider executors; a custom
@@ -418,7 +478,7 @@ export class PackageManager {
         recursive: true,
         filter: (path) => basename(path) !== INSTALLED,
       });
-      if (!manifest.builtinService) await this.prepareImport(manifest.service, staged);
+      if (!manifest.builtinService) await this.prepareImport(manifest.service, staged, { keepImport: false });
       await writeFile(join(staged, INSTALLED), `${JSON.stringify({
         enabled: true,
         checksum: await treeChecksum(staged),
@@ -512,6 +572,7 @@ export class PackageManager {
   }
 
   async loadEnabled() {
+    await this.clearImportRoot();
     const packages = await this.list();
     const enabled = packages.filter((entry) => entry.enabled && !entry.builtinService);
     const enabledBuiltinServices = new Set(
@@ -542,7 +603,7 @@ export class PackageManager {
         const failure = {
           service: entry.service,
           code: loadFailureCode(error),
-          message: loadFailureMessage(error, entry),
+          message: loadFailureMessage(error, entry, this.importRoot),
         };
         loadFailures.push(failure);
         // Log only the service and error code: no stack, package body, credential

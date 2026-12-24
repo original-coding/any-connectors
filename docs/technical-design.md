@@ -36,7 +36,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 
 | 能力 | 内容 |
 | --- | --- |
-| Provider 与包 | 目录与 setup、执行器加载、`customProviders` 注册、内置可选 Provider 打包、目录资产生成（`getConnectorBuildOptions`）、包安装后重建 runtime |
+| Provider 与包 | 目录与 setup、执行器加载、`customProviders` 注册、内置可选 Provider 打包、目录资产生成（`getConnectorBuildOptions`）、包安装后重建 runtime、自定义入口独立加载副本避免 ESM 旧缓存 |
 | 连接 | 单连接：每个 Provider 只有一份默认连接（内部固定存储键 `default`）、凭据校验、保存/删除、连接状态；上游连接选择器（`connectionName`/`alias`/`connectionId`/`x-oo-connector-*`）不被读取、请求中携带时被忽略，任何情况下不会创建或选中第二份连接；连接摘要不含命名连接字段 |
 | 授权 | Provider OAuth 客户端配置（详情回显 `clientId` 与非 secret `extra`，secret 不回显；表单保存合并已有 extra 并只提交非空 secret）、授权发起、`/oauth/callback`；自定义远端 MCP 的 no-auth/headers/OAuth |
 | 自定义 MCP | `/api/custom-mcp` 新增、更新显示名/启停、同步/测试、删除；端点、传输与鉴权创建后固定；工具同步为动作 |
@@ -100,7 +100,8 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 
 - 包格式与加载见 [connector-packages.md](connector-packages.md)。
 - 内置可选 Provider 集：`github`、`gitlab`、`hackernews`、`wecom_bot`、`wecom_mcp`；由 `vendor/open-connector/` 的裁剪与 `scripts/prune-runtime.mjs` 限定，随 runtime 提供。
-- 人工分发：仓库内置可选包、本机目录、zip；安装到 `dataDir/packages/<service>/`，写入 `.installed.json`（启用状态、校验和、时间）；启用/禁用/卸载后重建 runtime 并加载。
+- 人工分发：仓库内置可选包、本机目录、zip；安装到 `dataDir/packages/<service>/`，写入 `.installed.json`（启用状态、校验和、时间）；启用/禁用/卸载后重建 runtime 并加载。包版本来自各包 `connector.json` 的 `version`，独立于应用版本；`/api/packages` 对已安装包与随包源提供版本、校验和与 `updateAvailable`，支持按 `{service}` 重新安装随包版本。
+- 自定义入口加载：`prepareImport()` 每次生成 `dataDir/runtime/provider-imports/` 下的独立加载副本（常规文件用硬链接/复制，`node_modules` 指向包自身或宿主依赖），从副本 URL 导入；上一代副本在下次 `loadEnabled()` 前清理，避免 Node ESM 缓存保留重新安装前的本地子模块。
 - 自定义 Provider（禅道）：`packages/zentao` 以 OpenConnector 兼容入口导出 `CustomProvider`，通过 `customProviders` 注册；只读 54 个动作（v2 全量读接口 + v1 成员/工时补充），URL + 账号密码，Provider 用 v1 `/api.php/v1/tokens` 自动换 session Token 并在 401 重登；凭据校验器先登录再调用 `projects_list`；不采用页面 Cookie/UID、HTTP Basic 或第三方应用凭据。
 - 包自带依赖保留；未自带时使用宿主运行时解析 `@oomol-lab/open-connector/provider`。
 - **资源包导出**：已安装包与随包包共用同一导出核心，由边缘直接读取包目录生成 zip，不经过 runtime。
@@ -120,8 +121,8 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 
 - 原生 HTML/CSS/JS 最小实现，页面：连接器、Agent 接入、设置；沿用 OpenConnector 已验证的视觉语言、字段引导、状态徽章、错误/空态与动作调试交互。
 - 连接器页覆盖：列表/搜索/状态筛选、详情、凭据/OAuth/扫码/自定义 MCP 接入、连接状态与启停/删除、动作浏览与调试（指南走 `agent.md`、调试走 `POST /v1/actions/:id`）、Provider 包管理（内置/目录/zip、导出、启停、卸载）。
-- 导出入口与结果：正常、已禁用、加载失败的 custom entry 包详情页提供「导出资源包」（导出已安装版本）；「安装 Provider 包」弹窗仅对未安装且为 custom entry 的随包行提供「导出」（导出随包版本）；已安装行只显示「已安装」且不重复提供导出，`builtinService` 不提供导出。导出复用原始响应解析 `Content-Disposition` 文件名与 `X-Package-SHA256`，触发 zip 下载后显示结果对话框：文件名、完整 SHA-256（可复制）与关闭；不提供 `.sha256` 下载或额外文件。
-- 加载失败：列表卡片显示「加载失败」徽章与「查看详情」，该状态只出现在「全部」筛选中（不新增筛选项、不计入已禁用）；失败详情显示包加载失败说明、脱敏 `loadError.message` 与导出、禁用、卸载入口，不显示动作与接入表单；其他连接器正常展示与操作。
+- 导出入口与结果：正常、已禁用、加载失败的 custom entry 包详情页提供「导出资源包」（导出已安装版本）；「安装 Provider 包」弹窗仅对未安装且为 custom entry 的随包行提供「导出」（导出随包版本）；已安装行显示已安装版本与随包版本的差异/可更新提示并提供「重新安装」，不重复提供导出，`builtinService` 不提供导出；详情页在有随包来源时同样提供「重新安装」。导出复用原始响应解析 `Content-Disposition` 文件名与 `X-Package-SHA256`，触发 zip 下载后显示结果对话框：文件名、完整 SHA-256（可复制）与关闭；不提供 `.sha256` 下载或额外文件。
+- 加载失败：列表卡片显示「加载失败」徽章与「查看详情」，该状态只出现在「全部」筛选中（不新增筛选项、不计入已禁用）；失败详情显示包加载失败说明、脱敏 `loadError.message` 与导出、重新安装、禁用、卸载入口，不显示动作与接入表单；其他连接器正常展示与操作。
 - Agent 接入页覆盖：MCP/HTTP/OpenAPI 地址（OpenAPI 为 `publicOrigin` 绝对地址并在新窗口打开）、Token 查看/复制/轮换、仅含 URL 与 Bearer Token 的 MCP 配置片段（服务器名 `any_connectors`）、4 工具说明（直接读取 `/mcp/tools` 与真实 `tools/list` 对齐）。
 - 设置页：版本、数据目录、公开地址、遮蔽的运行时 Token（渲染不请求完整 Token，复制时按需读取写入剪贴板、轮换、跳转 Agent 页）、备份/恢复/重置与最小脱敏日志。
 
@@ -152,7 +153,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 ## 7. 测试与验收
 
 - **基线对照**：以 OpenConnector 1.12.1 原生实现为基准，`scripts/baseline.mjs` 重新捕获 fixture（原生 5 工具 → 目标 4 工具、58 → 23 条 OpenAPI 路径、无审计、guide 完整输入/输出 schema 适配）；复现说明见 [baseline-comparison.md](reference/baseline-comparison.md)。
-- **自动化**：`npm test`（94 项，含真实 MCP 客户端端到端、`/v1` 等价、鉴权/越界/单连接/无审计、OpenAPI、Provider 包安装/更新/导出（已安装与随包、内容排除、稳定 SHA-256、错误映射、往返安装、禁用/失败包可导出）、安装期定义注册契约校验（action 归属与唯一性、trigger/triggerPermission 归属、保留 service 名、内置 service 冲突拒绝且不替换现有包）、加载失败降级（坏包不阻断启动、定义契约违反与 service 冲突按包降级、含空格外部路径脱敏、失败状态与详情、不进入工具面、修复/重装/禁用恢复）、禅道假 REST、企业微信扫码、生命周期/备份恢复、组成契约、Action ID 边缘对齐、OAuth 配置回显/合并与 OAuth 回调换取/重放/拒绝/脱敏）；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 额外执行真实 Hacker News 外网动作。
+- **自动化**：`npm test`（96 项，含真实 MCP 客户端端到端、`/v1` 等价、鉴权/越界/单连接/无审计、OpenAPI、Provider 包安装/更新/导出（已安装与随包、内容排除、稳定 SHA-256、错误映射、往返安装、禁用/失败包可导出）、包版本与随包可更新状态、重新安装后嵌套本地模块缓存刷新、安装期定义注册契约校验（action 归属与唯一性、trigger/triggerPermission 归属、保留 service 名、内置 service 冲突拒绝且不替换现有包）、加载失败降级（坏包不阻断启动、定义契约违反与 service 冲突按包降级、含空格外部路径脱敏、失败状态与详情、不进入工具面、修复/重装/禁用恢复）、禅道假 REST、企业微信扫码、生命周期/备份恢复、组成契约、Action ID 边缘对齐、OAuth 配置回显/合并与 OAuth 回调换取/重放/拒绝/脱敏）；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 额外执行真实 Hacker News 外网动作。
 - **脚本**：`node scripts/check-docs.mjs`（文档链接）、`node scripts/acceptance.mjs`（独立端口 4515 / `data/acceptance`）、`node scripts/ui-check.mjs`（21 组无头检查 / `data/acceptance-ui`，含导出入口可见性与结果对话框、禁用/加载失败包导出；Chrome/Playwright 缺失时明确跳过；显式设置 `UI_SCREENSHOT_DIR` 时重新生成 10 张脱敏截图）、`npm run verify`（上述串联）、`node scripts/measure-runtime.mjs`、`node scripts/baseline.mjs`。
 - **接入链路**：7 环节与接入标准逐项证据见 [core-chain-checklist.md](core-chain-checklist.md)；自动化使用假禅道 REST、假 GitLab REST、LAN 假 MCP、浏览器层模拟扫码与假 GitHub OAuth 配置。
 - **人工验证项**：真实 GitHub OAuth、真实 GitLab 本地实例与 OAuth、真实企业微信 MCP、真实外部 MCP；企业微信机器人扫码与真实禅道 21.7.9 主流程已验证。自动化不冒充真实环境，步骤与通过标准见 [core-chain-checklist.md](core-chain-checklist.md) 第 4 节。

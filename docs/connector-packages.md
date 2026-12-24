@@ -10,7 +10,7 @@
 - **包装清单** `connector.json`（根目录，必需）：
   - `service`：Provider 唯一标识，等于 Provider definition 的 service；
   - `displayName`：展示名；
-  - `version`：包版本；
+  - `version`：包的独立版本号（与 any-connectors 应用版本无关）；包文件内容变化时递增，控制台显示已安装版本与随包版本并据此提示可更新；
   - `source`：来源说明；
   - `providerReference`：参考的 OpenConnector 版本/来源（vendored 路径与上游版本）及任何偏差；
   - `license`：许可证标识与 NOTICE 引用（复用 OpenConnector Provider 时指向 `vendor/open-connector/NOTICE.md`）；
@@ -49,10 +49,11 @@ Provider definition 中的认证方式、字段、action schema、读写提示�
 - **清单与入口校验**：安装前验证必填字段、`service` 格式、`entry`/`builtinService` 互斥、`help` 与 `credentialValidation` 类型；内置选择须存在于当前裁剪后的 OpenConnector catalog（`getConnectorAssetDirectory()` 指向 `vendor/open-connector/assets/open-connector/`）；自定义入口必须位于包内（路径与真实路径均不得逃出包目录）且为文件；入口模块须成功加载并导出有效 `CustomProvider`，其 `definition.service` 必须与 `service` 一致。同时校验与 runtime 注册一致的 Provider 定义契约：`service` 不得为保留名（`__proto__`、`constructor`、`prototype`）；`definition` 必须为对象、`actions` 必须为数组，每个 action 为对象且 `action.service === service`、`action.id` 为字符串并以 `<service>.` 开头、action id 在包内唯一；`triggers` 若存在必须为数组且每项为对象（`trigger.provider === service`、`trigger.key` 为字符串并以 `<service>.` 开头）；`triggerPermissions` 若存在必须为数组且每项为对象（`permission.id` 为字符串并以 `<service>.` 开头）；自定义入口不得占用运行时内置 Provider（`github`、`gitlab`、`hackernews`、`wecom_bot`、`wecom_mcp`）的 service。定义契约违反返回 400 `invalid_package`（含具体中文原因，不泄露绝对路径、凭据或堆栈）；校验在替换现有包之前完成，拒绝时现有包文件、校验和与动作保持不变，且不触发 runtime 重启。失败返回 400 并带错误码（`invalid_package`、`unsafe_zip`、`invalid_zip`、`unknown_bundled_provider`、`package_load_failed`），不触碰现有包。
 - **导出错误**：`package_not_exportable`（400，`builtinService` 包不可导出）；`package_not_found`（404，已安装目录或清单不存在，或随包目录不存在）；`invalid_package`（400，清单存在但损坏/非法或 `service` 与导出目标不一致，随包目录存在但清单缺失也按此返回）；非法 `service` 路径返回 404；错误沿用管理面 `{error:{code,message}}` JSON 信封，不返回包内容、包外路径或凭据；不提供 `.sha256` 下载路由。
 - **重复安装即更新**：安装先在 `dataDir/packages/.install-*` 中暂存、校验并在需要时预加载入口，成功后原子替换目标目录；更新后旧文件不再保留，版本、校验和、来源与动作立即生效；入口加载失败时现有包保持不变。
+- **版本、重新安装与同步**：`/api/packages` 对已安装包返回 `version`、`checksum`、`bundledVersion`、`bundledChecksum` 与 `updateAvailable`；随包行返回 `checksum`。包内容变化而未递增 `connector.json` 的 `version` 会被 `scripts/check-package-versions.mjs`（`npm run verify` 前置检查）拒绝。控制台在「安装 Provider 包」弹窗显示已安装版本与随包版本，可更新时提示；已安装且有随包来源（同 `service` 存在于随包目录）的包显示「重新安装」，调用 `POST /api/packages/install` 并传 `{service}` 用随包版本覆盖本机包文件，本地连接与凭据保留；详情页同样提供重新安装入口（含禁用与加载失败状态）。重新安装不要求用户重新输入凭据。
 - **启停**：禁用包修改 `.installed.json` 的 `enabled` 并重建 runtime，包文件与本地连接保留；启用后重建 runtime，动作立即可用。`/api/packages/:service/{enable,disable}` 与 `/api/connectors/:service/{enable,disable}` 等效。
 - **卸载**：删除 `dataDir/packages/<service>/`，删除对应本地连接，并重建 runtime；卸载后动作不可用。卸载不触碰远端账号。
 - **依赖解析**：包可以自带 `node_modules`；安装、启用、更新与运行都保留自带依赖，不替换为宿主链接。未自带时，安装器在包目录创建指向宿主 `node_modules` 的链接（Windows 使用目录 junction，其他平台使用符号链接），以解析 `@oomol-lab/open-connector/provider`；宿主通过根 `package.json` 的 `file:vendor/open-connector` 把 `@oomol-lab/open-connector` 解析到 vendored runtime（Provider API 落点为 `vendor/open-connector/src/provider.js`）。必须与宿主共用同一 runtime 模块实例，不能把运行库复制进包内；复制会让 `ProviderRequestError` 等类身份不一致，导致错误映射和网络策略失效。部署布局中 `src/`、`packages/` 与 `node_modules/` 位于应用根目录即可。
-- **运行时重建与加载**：安装、更新、启用、禁用与卸载都通过 `RuntimeManager.restart()` 重建 runtime；内置包以 `getConnectorBuildOptions({ providers })` 生成当前启用包的目录资产并由 runtime 加载，自定义包通过 `customProviders` 注册；变更即时生效。
+- **运行时重建与加载**：安装、更新、启用、禁用与卸载都通过 `RuntimeManager.restart()` 重建 runtime；内置包以 `getConnectorBuildOptions({ providers })` 生成当前启用包的目录资产并由 runtime 加载，自定义包通过 `customProviders` 注册；变更即时生效。Node ESM 按解析后的模块 URL 缓存；为避免只替换入口却继续命中旧的本地子模块，自定义入口在每次 runtime 重建时导入位于 `dataDir/runtime/provider-imports/` 的独立加载副本（包内常规文件链接/复制，`node_modules` 仍指向包自身或宿主依赖），上一代副本在下次加载前清理。因此重新安装或重新启用嵌套多文件的 Provider 包后无需重启进程即可切换到新代码。
 - **内置裁剪一致性**：内置可选 Provider 由 `vendor/open-connector/` 裁剪与 `scripts/prune-runtime.mjs` 的 `KEEP` 限定：只保留可选包对应的内置 Provider 源码与 catalog，并重建 executor registry 与 catalog index；脚本幂等，可由 `npm install` 的 `postinstall` 重复执行。`test/provider-list.test.js` 守护 `KEEP`、`packages/*`、vendor 目录/catalog/registry 与 `UPSTREAM.md` 校验和的双向一致；不在裁剪集合中的内置 Provider 安装会被拒绝。
 - **信任提示**：控制台安装入口明确提示“安装第三方 Provider 代码即表示信任其来源”；安装前可查看包来源、版本与安装后校验和。
 

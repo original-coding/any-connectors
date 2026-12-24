@@ -84,7 +84,7 @@ test("随包导出 API：zentao 未安装也可导出完整 zip，且不产生�
     const { response, buffer } = await getExport(ctx, "/api/packages/bundled/zentao/export");
     assert.equal(response.status, 200, buffer.toString("utf8"));
     assert.equal(response.headers.get("content-type"), "application/zip");
-    assert.equal(response.headers.get("content-disposition"), 'attachment; filename="zentao-1.0.0.zip"');
+    assert.equal(response.headers.get("content-disposition"), 'attachment; filename="zentao-1.1.0.zip"');
     assert.equal(response.headers.get("x-package-sha256"), createHash("sha256").update(buffer).digest("hex"));
     assert.equal(response.headers.get("content-length"), String(buffer.length));
     assert.equal(response.headers.get("cache-control"), "no-store");
@@ -139,7 +139,7 @@ test("导出路由优先级：bundled 作为合法 service 名时已安装与随
     // bundled 路由始终优先：随包 zentao 仍正常导出。
     const zentao = await getExport(ctx, "/api/packages/bundled/zentao/export");
     assert.equal(zentao.response.status, 200, zentao.buffer.toString("utf8"));
-    assert.equal(zentao.response.headers.get("content-disposition"), 'attachment; filename="zentao-1.0.0.zip"');
+    assert.equal(zentao.response.headers.get("content-disposition"), 'attachment; filename="zentao-1.1.0.zip"');
   } finally {
     await rm(sourceDirectory, { recursive: true, force: true });
     await ctx.cleanup();

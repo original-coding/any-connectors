@@ -34,7 +34,8 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 - **包复用**：Provider 实现遵循 OpenConnector Provider 格式与 provider-facing API；内置 Provider 直接复用上游包，执行逻辑不改写；自定义 Provider（禅道）使用同一格式。
 - **包形态**：`connector.json` 清单 + OpenConnector 兼容入口（`builtinService` 或 `entry`）；支持官网/`help`/字段链接、`credentialValidation` 等接入元数据；Provider 行为以 Provider 定义为准。`credentialValidation` 显式声明 Provider 是否提供凭据校验器，未声明即“未验证”；setup 不暴露 `testAction`，不据此推断校验能力。
 - **内置可选包**：`github`、`gitlab`、`hackernews`、`wecom_bot`、`wecom_mcp`；禅道为 `zentao` 自定义 Provider 包。GitLab 复用上游 Provider，支持自建实例 URL 与 Personal access token，另保留 OAuth 接入方式；不支持账号密码。
-- **人工分发导入**：从仓库内置可选包、本机目录或 zip 安装；启用、禁用、卸载；重复安装即更新；包可以自带 `node_modules`；安装/启停/卸载后加载到运行时；安装第三方 Provider 即表示信任其代码。
+- **人工分发导入**：从仓库内置可选包、本机目录或 zip 安装；启用、禁用、卸载；重复安装即更新；已安装且存在随包来源的包可从弹窗或详情页「重新安装」，用当前随包版本覆盖本机包文件，连接与凭据保留；包可以自带 `node_modules`；安装/启停/卸载后加载到运行时；安装第三方 Provider 即表示信任其代码。
+- **包版本与重新加载**：每个包在 `connector.json` 中维护独立于应用版本的 `version`，包文件变化时升级该版本；控制台显示已安装版本与当前随包版本，版本或校验和不一致时提示可更新。自定义入口按每次 runtime 重建使用独立的加载副本，重新安装、更新或重新启用后立即使用新代码，不保留旧本地模块缓存、不依赖重启进程。
 - **导出资源包**：已安装的 custom entry Provider 包可从连接器详情页导出当前安装版本（含已禁用、加载失败状态）；未安装且随包附带的 custom entry Provider 包可从「安装 Provider 包」弹窗对应行导出随包版本；已安装的包不在弹窗重复提供导出；`builtinService` 包（GitHub、GitLab、Hacker News、企业微信机器人、企业微信 MCP）不提供导出。导出 zip 可通过控制台或 API 再次安装到另一 any-connectors。
 - **导出内容与结果**：导出只含包自身文件（`connector.json`、入口/Provider 代码、资源文件、包自带真实 `node_modules`），排除 `.installed.json`、安装临时目录、宿主 `node_modules` 链接/junction、凭据与数据；zip 唯一顶层目录为 `<service>/`，文件名 `<service>-<version>.zip`；不生成 `.sha256` 文件，界面显示 zip 的完整 SHA-256 供复制核对；导出不依赖 Provider 是否启用或成功加载；导出失败按错误码提示：已安装目录或清单不存在、或随包目录不存在返回 `package_not_found`，清单损坏/非法（含 `service` 不一致）或随包目录存在但清单缺失返回 `invalid_package`。
 - **构建与分发**：构建期不强制生成 Provider zip 或 `.sha256`，界面导出是必需的产出通道；分发仍为 zip/本机目录人工安装，不建 registry 或自动更新。
@@ -52,8 +53,8 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 ### 2.4 控制台
 
 - **页面**：连接器、Agent 接入、设置（极简）。
-- **连接器页**：搜索、状态筛选（全部/已连接/待配置/已禁用）、卡片与详情、接入表单（凭据/OAuth/扫码/自定义 MCP）、连接状态与启停/删除、动作浏览与调试、Provider 包管理（内置可选包、本机目录、zip、导出、启停、卸载）。
-- **导出入口与结果**：已安装 custom entry 包在详情页（正常、已禁用、加载失败）提供「导出资源包」；「安装 Provider 包」弹窗中未安装的随包 custom entry 行提供「导出」；已安装的包不在弹窗重复提供导出，`builtinService` 不提供导出。导出完成后显示结果对话框：文件名、完整 SHA-256（可复制）与关闭；不提供 `.sha256` 下载。
+- **连接器页**：搜索、状态筛选（全部/已连接/待配置/已禁用）、卡片与详情、接入表单（凭据/OAuth/扫码/自定义 MCP）、连接状态与启停/删除、动作浏览与调试、Provider 包管理（内置可选包、本机目录、zip、包版本/可更新提示、重新安装、导出、启停、卸载）。
+- **导出入口与结果**：已安装 custom entry 包在详情页（正常、已禁用、加载失败）提供「导出资源包」；「安装 Provider 包」弹窗中未安装的随包 custom entry 行提供「导出」；已安装的包不在弹窗重复提供导出，`builtinService` 不提供导出。已安装且自带随包来源的包在弹窗和详情页提供「重新安装」及版本/可更新提示；导出完成后显示结果对话框：文件名、完整 SHA-256（可复制）与关闭；不提供 `.sha256` 下载。
 - **加载失败展示**：连接器列表显示「加载失败」徽章，出现在「全部」筛选中、不计入已禁用；失败详情显示脱敏错误以及导出、禁用、卸载入口，不展示动作与接入表单；其他连接器正常展示与操作。
 - **Agent 接入页**：MCP/HTTP/OpenAPI 地址、Token 查看/复制/轮换、客户端配置片段、4 个工具说明；配置片段与实际 `tools/list` 一致。
 - **设置页**：版本、数据目录、公开地址、遮蔽的运行时 Token（渲染不请求完整 Token；复制时按需读取并写入剪贴板、不展开；轮换、跳转 Agent 页）、备份/恢复/重置与最小脱敏日志。
@@ -97,7 +98,7 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 1. **核心链路端到端**：真实 MCP 客户端完成 `initialize → tools/list → list_apps → search_actions → get_action_guide → execute_action`；同一组能力在 `/v1` 上等价可用；与 OpenConnector 原生实现对照一致。
 2. **接入闭环**：第 3 节 7 个环节全部走通；每个目标 Provider 的引导信息完整、可点击、可回退。
 3. **MCP 契约**：`tools/list` 恰为 4 个工具，工具名、描述、schema、结果与错误语义与 OpenConnector 对照一致；UI、文档、配置片段与实际工具清单一致。
-4. **Provider 包与人工分发**：内置包、本机目录、zip 导入，启用/禁用/卸载，包自带依赖，安装后重建 runtime 全部通过；内置 Provider 行为与上游一致；禅道/扫码/引导偏差有记录。
+4. **Provider 包与人工分发**：内置包、本机目录、zip 导入，启用/禁用/卸载，包自带依赖，安装后重建 runtime 全部通过；已安装包可重新安装并展示独立版本号与可更新状态，重新安装后本地模块与动作即时切换；内置 Provider 行为与上游一致；禅道/扫码/引导偏差有记录。
 5. **资源包导出与加载失败降级**：已安装 custom entry 包与未安装随包 custom entry 包均可导出，导出 zip 可再次安装并加载动作；导出内容只含包自身文件，排除 `.installed.json`、安装临时目录、宿主 `node_modules` 链接/junction、凭据与数据；文件名为 `<service>-<version>.zip`，界面显示正确 SHA-256，不生成也不下载 `.sha256` 文件；禁用包、加载失败包可导出，`builtinService` 不提供导出；单个启用包加载失败不阻断启动与其他 Provider，失败 Provider 不进入目录/MCP/`/v1`，失败详情可查看错误并导出/禁用/卸载，修复或重装/重新启用后恢复；构建期不强制生成 Provider zip 或 `.sha256`。
 6. **控制台**：页面与入口与功能清单一致；关键路径无头 UI 检查通过；无死链。
 7. **本地运行与安全**：回环监听、单 Token、单连接、凭据不回显、日志脱敏、数据目录可重置；最小披露。
