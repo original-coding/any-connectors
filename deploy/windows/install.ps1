@@ -126,7 +126,7 @@ try {
   $uninstallShortcut.Description = 'Uninstall Any Connectors'
   $uninstallShortcut.Save()
 
-  $version = '0.1.0'
+  $version = '0.2.0'
   $releasePath = Join-Path $target 'release.json'
   if (Test-Path -LiteralPath $releasePath) {
     try {

@@ -10,7 +10,7 @@
 | Node | v24.22.1（`.tools/node24`） |
 | 自动化数据目录 / 端口 | `data/acceptance`（4515）、`data/acceptance-ui`（4516）、临时目录；不触碰 `tmp/acceptance` |
 | 假服务 | 假禅道 REST、假 GitLab REST、假远端 MCP、浏览器层模拟企业微信扫码、假 GitHub OAuth 配置 |
-| 自动化测试 | `npm test`：**96/96 通过**；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`：通过（真实 Hacker News 动作） |
+| 自动化测试 | `npm test`：**97/97 通过**；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`：通过（真实 Hacker News 动作） |
 | 文档 / 验收 / UI | `check-docs` 通过；`scripts/acceptance.mjs` 通过；`ui-check` **21 组通过**；`npm run verify` 通过 |
 | Provider 包与体积 | `measure-runtime` 通过；vendor 328 文件 / 1,853,004 bytes；`packages/` 8 文件；5 Provider / 237 动作 |
 | 脱敏截图 | [docs/acceptance/ui/](acceptance/ui/README.md)：**10 张** PNG；由 `UI_SCREENSHOT_DIR=docs/acceptance/ui` 显式生成 |

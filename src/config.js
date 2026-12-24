@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+
+const packageVersion = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
 function parseOpenConnectorFlag(value) {
   if (value === undefined) return false;
@@ -30,7 +33,7 @@ export function loadConfig(env = process.env) {
       ? true
       : parseOpenConnectorFlag(env.OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK),
     trustedHosts: parseTrustedHosts(env.OOMOL_CONNECT_EGRESS_TRUSTED_HOSTS),
-    version: "0.1.0",
+    version: packageVersion,
     openConnectorVersion: "1.12.1",
     maxBodyBytes: 64 * 1024 * 1024,
   };
