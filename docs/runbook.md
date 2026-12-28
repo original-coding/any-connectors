@@ -31,7 +31,7 @@
 | `ANY_CONNECTORS_DATA_DIR` | `data/default` | 数据目录 |
 | `ANY_CONNECTORS_PUBLIC_ORIGIN` | `http://127.0.0.1:<port>` | OAuth 回调等公开地址 |
 | `ANY_CONNECTORS_TOKEN` | 自动生成 | 仅在尚无 `settings.json` 时作为初始运行时 Token；之后以设置文件为准，轮换后重启不会被覆盖 |
-| `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK` | 默认开启 | 允许 Provider 访问 RFC1918/内网地址；显式设为非真值（如 `false`）关闭。回环/链路本地/云元数据始终阻止 |
+| `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK` | 默认开启 | 允许 Provider 访问 RFC1918/内网地址；显式设为非真值（如 `false`）关闭。回环默认阻止（自定义 MCP 可按服务手动许可），链路本地/云元数据始终阻止 |
 | `OOMOL_CONNECT_EGRESS_TRUSTED_HOSTS` | 未设置 | 逗号分隔可信主机名，用于企业 VPN 映射到私有地址的 DNS 解析；不改变回环/元数据阻止 |
 
 开发示例：
@@ -56,7 +56,7 @@ ANY_CONNECTORS_PORT=4410 ANY_CONNECTORS_DATA_DIR=data/dev ./scripts/run.sh npm r
 
 - 数据目录包含全部本地凭据，等同敏感数据；不要放入仓库或共享目录。
 - 日志只记录事件、服务/动作、错误码与脱敏字段；不记录请求/响应正文、凭据或 runs。
-- 服务只监听回环。Provider 网络默认允许内网；如需关闭，设置 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 并重启。回环/链路本地/云元数据地址始终被 OpenConnector 拒绝；`127.0.0.1`、`localhost` 与解析到回环的域名不可用。本机服务请使用局域网 IP，或解析到局域网 IP 的自定义域名。
+- 服务只监听回环。Provider 网络默认允许内网；如需关闭，设置 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 并重启。回环默认被拒绝（仅被手动授予权限的自定义 MCP 服务可访问），链路本地/云元数据始终被拒绝；内置 Provider 与 Provider 包仍不能访问 `127.0.0.1`、`localhost` 或解析到回环的域名。本机 Provider 服务请使用局域网 IP，或解析到局域网 IP 的自定义域名；自定义 MCP 可按服务手动许可回环访问。
 - 数据备份：停止服务后复制整个数据目录；恢复：还原数据目录后启动。重置：停止服务后删除数据目录，重新启动会生成新的 Token 与主密钥；控制台「设置」也提供备份/恢复/重置入口。
 - Token 轮换：控制台「Agent 接入」或「设置」页，或 `POST /api/agent/token/rotate`；旧 Token 立即失效；轮换后以 `settings.json` 为准，重启不会回退。设置页渲染只显示遮蔽值、不请求完整 Token；点击复制时才按需读取并写入剪贴板，页面不展开完整 Token；完整 Token 可在 Agent 接入页（默认 password 输入）与 MCP 配置片段中查看。
 - 数据库仅 SQLite（`runtime/connect.sqlite`），启动时按 `vendor/open-connector/assets/open-connector/schema.sql` 创建当前最小 schema（`connections`、`connection_retirements`、`oauth_client_configs`、`oauth_states`、`custom_mcp` 五张表）；不含迁移框架、`runs` 等历史表、PostgreSQL 可选后端或旧数据兼容。旧数据目录不支持，删除 `runtime/` 或重置数据目录即可重建。
@@ -118,8 +118,8 @@ sha256sum zentao-1.1.0.zip   # 与响应头 X-Package-SHA256 及界面显示的 
 - **OAuth**：在详情页填写 OAuth 客户端配置（`clientId`/`clientSecret` 等）并保存；按页面提示在 Provider 侧登记回调地址（默认 `<publicOrigin>/oauth/callback`）；点击“开始 OAuth 授权”打开授权页，完成后回到控制台刷新连接状态。已保存配置会回显 `clientId` 与 Provider 声明的非 secret 扩展字段（如 `workspace`），secret 不回显；只改 `clientId`/其他字段并保存时表单会合并已有 extra，不重填 secret 则保留同 clientId 的已存 secret。GitHub OAuth 为人工验证项。
 - **企业微信机器人**：详情页可扫码创建并绑定 API 模式智能机器人（二维码 5 分钟有效，扫码结果只读取一次，Secret 不返回浏览器）；也可按官网/字段链接手动填写 webhook 密钥，或选择自定义凭据填写 Bot ID 与 Secret。扫码失败/过期时可回退手动填写。
 - **企业微信 MCP**：按详情页的官网/接入帮助链接填写 MCP URL；内置路径使用真实 URL 验证；内网/本地测试可使用「添加远端 MCP」。
-- **自定义远端 MCP**：控制台「添加远端 MCP」或 `POST /api/mcp-services`；支持 Streamable HTTP / SSE 与 no-auth/headers/OAuth；保存后自动发现工具，后续可“测试并同步工具”、重命名或启停（`PATCH /api/custom-mcp/:service` 仅更新显示名与启停；端点、传输与鉴权创建后固定，与 OpenConnector 上游一致）。弹窗内「粘贴 JSON」支持 `{"mcpServers": {...}}`、`{"servers": {...}}` 或单个服务器对象，识别 `url`/`serverUrl`/`endpoint`、`headers` 与 `type`/`transport`（含 `sse`）；解析后跳转到手动填写表单，用户确认提交即可。`Authorization: Bearer <token>` 等请求头值会按前缀/值拆分并填入表单，值作为本地连接凭据保存并触发工具同步；不支持本地 stdio。JSON 中含多个服务器时可在解析页选择。
-
+- **自定义远端 MCP**：控制台「添加远端 MCP」或 `POST /api/mcp-services`；支持 Streamable HTTP / SSE 与 no-auth/headers/OAuth；保存后自动发现工具，后续可“测试并同步工具”、重命名或启停（`PATCH /api/custom-mcp/:service` 更新显示名、启停与回环访问许可；端点、传输与鉴权创建后固定，与 OpenConnector 上游一致）。弹窗内「粘贴 JSON」支持 `{"mcpServers": {...}}`、`{"servers": {...}}` 或单个服务器对象，识别 `url`/`serverUrl`/`endpoint`、`headers` 与 `type`/`transport`（含 `sse`）；解析后跳转到手动填写表单，用户确认提交即可。`Authorization: Bearer <token>` 等请求头值会按前缀/值拆分并填入表单，值作为本地连接凭据保存并触发工具同步；不支持本地 stdio。JSON 中含多个服务器时可在解析页选择。
+- **自定义 MCP 回环访问**：默认不允许访问 `127.0.0.1`、`localhost`、`::1` 等回环地址。确需连接受控本机 MCP 服务时，在添加表单中手动勾选「允许访问本机回环网络（仅此服务）」，或在连接器详情中按服务授予；仅 no-auth/headers 支持，OAuth2 不支持回环；JSON 解析不会自动授予权限。授权后仍阻止 link-local、云元数据、multicast 与其他保留地址；撤销后下一次同步或调用即受现有策略拒绝。
 ### 4.4 运行实例验证与重启
 
 - 仓库代码与部署实例分离：`npm test`、`npm run verify` 或包文件在仓库中更新，不代表某个已部署实例已经生效。以实例的 `/api/connectors/:service`（动作数量、包版本/校验和）或实际 MCP `search_actions` 结果为准。检查时不要把运行时 Token 写进命令输出或文档；实例 Token 来自该实例数据目录的 `settings.json`（开发环境可用 `./scripts/run.sh npm run token`）。
@@ -208,7 +208,7 @@ UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs 
 - 启动失败：确认 Node 版本、端口是否被占用、数据目录是否可写；查看 `<dataDir>/logs/app.log`（脱敏）。单个 Provider 包加载失败不再导致启动失败（见「Provider 包加载失败」）。
 - 401：运行 `./scripts/run.sh npm run token` 重新获取 Token；Token 轮换后旧值立即失效。
 - 连接保存失败：检查 Provider 的 URL/账号/密码/访问 Token/权限；错误只显示脱敏状态；GitLab 自建实例使用 `baseUrl` + Personal access token，并确认 Token 具备 `api` 或所需 scope；禅道可先确认账号密码能通过 `/api.php/v1/tokens` 登录且具备 `projects_list` 所需 REST 权限。
-- 禅道/内网 MCP 连接失败：确认服务监听在内网地址/主机名而非回环（默认可访问内网；若显式设置了 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 请移除），且 DNS 解析为局域网地址；OpenConnector 始终阻止 `127.0.0.1` 与解析到回环的域名。企业微信内置 `wecom_mcp` 校验器不接受私有/回环地址，内网测试使用自定义 MCP 服务。
+- 禅道/内网 MCP 连接失败：确认服务监听在内网地址/主机名而非回环（默认可访问内网；若显式设置了 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=false` 请移除），且 DNS 解析为局域网地址；Provider 与内置校验器仍阻止 `127.0.0.1` 与解析到回环的域名。自定义 MCP 若确需访问受控回环服务，可在添加表单或详情中手动许可；企业微信内置 `wecom_mcp` 校验器不接受私有/回环地址，内网测试使用自定义 MCP 服务。
 - 内置 Provider 不可安装：默认构建只保留 GitHub、GitLab、Hacker News、企业微信机器人、企业微信 MCP 五个内置可选 Provider；自定义 Provider 通过目录/zip 人工导入。
 - Provider 包加载失败：启动或重建时单个启用包加载失败不会阻断服务；连接器列表显示「加载失败」，日志记录 `package_load_failed`（含 `service` 与错误码，不含凭据或正文）。在失败详情查看脱敏错误（入口语法错误、导出形状不符、`definition.service` 与 `connector.json` 不一致等）；修复包入口后重新启用/重启，或重装有效包，或禁用后再启用；修复前可从详情导出当前包文件。其他连接器不受影响，无需重置数据目录。
 - 资源包导出：仅 custom entry Provider 包可导出；GitHub、GitLab、Hacker News、企业微信机器人、企业微信 MCP 为 `builtinService`，请求导出返回 400 `package_not_exportable`。已安装目录或清单不存在、或随包目录不存在返回 404 `package_not_found`；清单存在但损坏/非法或 `service` 不一致返回 400 `invalid_package`（随包目录存在但清单缺失亦为 400）；不提供 `.sha256` 下载路由（访问返回 404），导出响应头 `X-Package-SHA256` 即整份 zip 的 SHA-256；导出不加载 Provider、不访问 runtime，禁用包与加载失败包仍可导出。

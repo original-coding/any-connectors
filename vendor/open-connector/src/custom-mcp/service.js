@@ -53,10 +53,14 @@ export class CustomMcpService {
         if (this.catalog.providers.some((provider) => provider.service === service))
             throw new HttpRequestError("provider_service_exists", "A provider with this service identifier already exists.", 409);
     }
-    async update(service, displayName, enabled) {
+    async update(service, displayName, enabled, allowLoopback) {
         this.assertNameAvailable(displayName, service);
         const previous = this.get(service);
-        const record = { ...previous, displayName, enabled, revision: crypto.randomUUID() };
+        const nextAllowLoopback = allowLoopback === undefined ? previous.allowLoopback : allowLoopback;
+        if (nextAllowLoopback === true && previous.auth.type === "oauth2") {
+            throw new HttpRequestError("invalid_input", "OAuth2 MCP services cannot use loopback access. Choose no-auth or headers, or keep loopback disabled.");
+        }
+        const record = { ...previous, displayName, enabled, allowLoopback: nextAllowLoopback, revision: crypto.randomUUID() };
         await this.store.updateSettings(record, previous.revision);
         await this.catalog.refresh();
         return record;

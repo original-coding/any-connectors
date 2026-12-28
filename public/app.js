@@ -553,9 +553,9 @@ function overviewHtml(detail) {
     ${mcp ? `<div class="panel" id="mcp-panel">
       <h3>远端 MCP 服务</h3>
       <p class="panel-sub">使用 OpenConnector 自定义 MCP 服务管理工具发现与调用；不会拉起本地 MCP 进程。</p>
-      <dl class="kv"><dt>Endpoint</dt><dd><code>${esc(mcp.endpoint)}</code></dd><dt>传输</dt><dd>${esc(mcp.transport)}</dd><dt>鉴权</dt><dd>${esc(mcp.auth?.type || "none")}</dd><dt>状态</dt><dd>${mcp.enabled ? "已启用" : "已禁用"}</dd><dt>上次同步</dt><dd>${esc(formatTime(mcp.syncedAt) || "尚未同步")}</dd><dt>工具数</dt><dd>${mcp.actionCount}</dd></dl>
+      <dl class="kv"><dt>Endpoint</dt><dd><code>${esc(mcp.endpoint)}</code></dd><dt>传输</dt><dd>${esc(mcp.transport)}</dd><dt>鉴权</dt><dd>${esc(mcp.auth?.type || "none")}</dd><dt>回环访问</dt><dd>${mcp.allowLoopback ? `<span class="badge connected">已许可</span><span class="small-text"> 仅此服务可访问回环网络</span>` : `<span class="badge disabled">未许可</span>`}${mcp.auth?.type === "oauth2" ? `<span class="small-text"> OAuth2 不支持回环访问</span>` : ""}</dd><dt>状态</dt><dd>${mcp.enabled ? "已启用" : "已禁用"}</dd><dt>上次同步</dt><dd>${esc(formatTime(mcp.syncedAt) || "尚未同步")}</dd><dt>工具数</dt><dd>${mcp.actionCount}</dd></dl>
       <div id="mcp-sync-error" class="alert error" ${mcp.syncError ? "" : "hidden"}>${mcp.syncError ? `同步失败：${esc(mcp.syncError)} 已保留上次成功发现的工具，请检查 Endpoint 与凭据后重试。` : ""}</div>
-      <div class="row mt"><button class="button" id="sync-mcp">测试并同步工具</button><button class="button" id="rename-mcp">重命名</button></div>
+      <div class="row mt"><button class="button" id="sync-mcp">测试并同步工具</button><button class="button" id="rename-mcp">重命名</button>${mcp.auth?.type !== "oauth2" ? `<button class="button" id="toggle-loopback-mcp" type="button">${mcp.allowLoopback ? "撤销回环访问" : "允许回环访问"}</button>` : ""}</div>
       <p class="hint">同步失败时会保留上次成功发现的工具集合并显示错误；可修正后重试。改名只影响本机显示名。</p>
     </div>` : ""}
     ${pkg ? `<div class="panel">
@@ -599,6 +599,27 @@ function bindOverview(detail) {
     }
   });
   $("#rename-mcp")?.addEventListener("click", () => openRenameMcpModal(detail));
+  $("#toggle-loopback-mcp")?.addEventListener("click", async () => {
+    const mcp = detail.customMcp;
+    const enabling = !mcp.allowLoopback;
+    const ok = await confirmDialog({
+      title: enabling ? "允许回环访问" : "撤销回环访问",
+      message: enabling
+        ? "允许该 MCP 服务访问本机回环地址（127.0.0.1、localhost、::1）。这只会放宽此服务的 SSRF 限制，链路本地、云元数据与其他保留地址仍阻止；仅在你信任该服务时启用。"
+        : "撤销后，该服务下一次同步或调用将不能访问本机回环地址。",
+      confirmLabel: enabling ? "允许" : "撤销",
+      danger: !enabling,
+    });
+    if (!ok) return;
+    try {
+      await api(`/api/custom-mcp/${encodeURIComponent(detail.service)}`, {
+        method: "PATCH",
+        body: { displayName: mcp.displayName, enabled: mcp.enabled !== false, allowLoopback: enabling },
+      });
+      toast(enabling ? "已允许该 MCP 服务访问回环网络。" : "已撤销该 MCP 服务的回环访问权限。", "ok");
+      await renderDetail();
+    } catch (error) { toast(error.message || "回环访问权限更新失败。", "error"); }
+  });
   renderConnectionForm(detail);
 }
 
@@ -1380,6 +1401,15 @@ function parseMcpJsonConfig(text) {
   return { servers, errors };
 }
 
+function isLoopbackEndpoint(value) {
+  try {
+    const host = new URL(value).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    return host === "::1" || host === "localhost" || host === "localhost.localdomain"
+      || host.endsWith(".localhost") || host.endsWith(".localdomain")
+      || /^127(?:\.\d{1,3}){3}$/.test(host);
+  } catch { return false; }
+}
+
 async function openAddMcpModal() {
   const modal = openModal(`
     <h2>添加远端 MCP 服务</h2>
@@ -1396,6 +1426,7 @@ async function openAddMcpModal() {
         <div class="field full"><label for="mcp-endpoint">MCP Endpoint URL *</label><input id="mcp-endpoint" class="input" placeholder="https://inventory.example.com/mcp" autocomplete="off"></div>
         <div class="field"><label for="mcp-transport">传输</label><select id="mcp-transport"><option value="streamable_http">Streamable HTTP</option><option value="sse">SSE</option></select></div>
         <div class="field"><label for="mcp-auth">鉴权</label><select id="mcp-auth"><option value="none">无需认证</option><option value="headers">API Key / Headers</option><option value="oauth2">OAuth</option></select></div>
+        <div class="field full"><label class="checkbox-row" for="mcp-allow-loopback"><input id="mcp-allow-loopback" type="checkbox"><strong>允许访问本机回环网络（仅此服务）</strong></label><p class="help">仅 no-auth / headers 支持；OAuth2 不支持回环。授权后允许 127.0.0.0/8、::1、localhost 等回环目标，link-local、云元数据、multicast 与其他保留地址仍阻止。</p></div>
       </div>
       <div id="header-section" hidden><fieldset><legend>请求头</legend><div id="header-rows"></div><button class="button small mt" id="add-header" type="button">添加请求头</button><p class="help">名称与前缀写入服务定义；值作为本地连接凭据保存，不会回显。全部值留空时可在连接器详情中补充。</p></fieldset></div>
       ${mcpOAuthFieldsHtml()}
@@ -1424,10 +1455,13 @@ async function openAddMcpModal() {
     $$("[data-header-prefix]", modal).forEach((input) => input.addEventListener("input", () => { headers[Number(input.closest("[data-header-row]").dataset.headerRow)].prefix = input.value; }));
     $$("[data-header-value]", modal).forEach((input) => input.addEventListener("input", () => { headers[Number(input.closest("[data-header-row]").dataset.headerRow)].value = input.value; }));
   };
+  const allowLoopbackInput = $("#mcp-allow-loopback", modal);
   const syncAuthSections = () => {
     const type = $("#mcp-auth", modal).value;
     $("#header-section", modal).hidden = type !== "headers";
     $("#mcp-oauth-section", modal).hidden = type !== "oauth2";
+    allowLoopbackInput.disabled = type === "oauth2";
+    if (type === "oauth2") allowLoopbackInput.checked = false;
   };
   const fillFormFromJson = (server) => {
     $("#mcp-name", modal).value = server.name;
@@ -1478,6 +1512,7 @@ async function openAddMcpModal() {
     const notes = [];
     if (errorText) notes.push(`已跳过：${errorText}`);
     if (jsonServers.length > 1) notes.push(`JSON 含 ${jsonServers.length} 个服务器，已填充「${jsonServers[0].name}」；可在「粘贴 JSON」页切换。`);
+    if (isLoopbackEndpoint(jsonServers[0].endpoint)) notes.push("端点指向本机回环地址；需手动勾选「允许访问本机回环网络（仅此服务）」后才能添加。");
     const note = $("#mcp-import-note", modal);
     note.hidden = notes.length === 0;
     note.textContent = notes.join(" ");
@@ -1495,6 +1530,7 @@ async function openAddMcpModal() {
       endpoint: $("#mcp-endpoint", modal).value.trim(),
       transport: $("#mcp-transport", modal).value,
       auth: { type },
+      allowLoopback: allowLoopbackInput.checked,
     };
     const service = $("#mcp-service", modal).value.trim();
     if (service) body.service = service;
@@ -1539,6 +1575,8 @@ async function openAddMcpModal() {
       }
     }
     if (!body.displayName || !body.endpoint) { showError(errorNode, "请填写显示名称与 Endpoint。"); return; }
+    if (type === "oauth2" && body.allowLoopback) { showError(errorNode, "OAuth2 鉴权不支持回环访问。"); return; }
+    if (isLoopbackEndpoint(body.endpoint) && !body.allowLoopback) { showError(errorNode, "Endpoint 指向本机回环地址，请勾选「允许访问本机回环网络（仅此服务）」后再添加。"); return; }
     setBusy(button, true, "添加中…");
     try {
       const result = await api("/api/mcp-services", { method: "POST", body });

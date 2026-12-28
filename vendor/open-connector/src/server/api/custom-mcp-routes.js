@@ -18,7 +18,7 @@ export function createCustomMcpRoutes({ mcp, connections, publicOrigin }) {
         const parsed = customMcpUpdateInput.safeParse(await readJsonBody(context, 32 * 1024));
         if (!parsed.success)
             throw new HttpRequestError("invalid_input", parsed.error.issues[0].message);
-        return context.json(await mcp.update(context.req.param("service"), parsed.data.displayName, parsed.data.enabled));
+        return context.json(await mcp.update(context.req.param("service"), parsed.data.displayName, parsed.data.enabled, parsed.data.allowLoopback));
     });
     app.post("/:service/sync", async (context) => {
         const service = context.req.param("service");

@@ -29,6 +29,7 @@ export function mcpConnectionOptions(record, credential, signal) {
         redirect: "manual",
         fetcher: createProviderFetch({
             allowPrivateNetwork: isPrivateNetworkAccessAllowed,
+            allowLoopback: record.allowLoopback === true,
             additionalSensitiveHeaders: record.auth.type === "headers" ? record.auth.headers.map((header) => header.name) : undefined,
         }),
         toolListMaxBytes: customMcpToolBytes,

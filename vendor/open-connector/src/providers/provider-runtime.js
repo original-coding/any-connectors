@@ -24,6 +24,7 @@ export function createProviderFetch(options = {}) {
         },
         fetch: options.fetch,
         allowPrivateNetwork: options.allowPrivateNetwork,
+        allowLoopback: options.allowLoopback,
         skipDnsValidation: options.skipDnsValidation,
         additionalSensitiveHeaders: options.additionalSensitiveHeaders,
         mapTransportError: (error) => error instanceof TypeError

@@ -22,6 +22,7 @@ export class CustomMcpStore {
             displayName: readString(row, "display_name"),
             endpoint: readString(row, "endpoint"),
             transport: readString(row, "transport"),
+            allowLoopback: row.allow_loopback === 1,
             auth: parseJson(readString(row, "auth_json")),
             enabled: row.enabled === 1,
             actions: parseJson(readString(row, "actions_json")),
@@ -33,14 +34,15 @@ export class CustomMcpStore {
     async create(record, oauthClient) {
         const statements = [
             {
-                sql: `insert into custom_mcp (service, name_key, display_name, endpoint, transport, auth_json, enabled, actions_json, revision)
-        values (?, ?, ?, ?, ?, ?, ?, '[]', ?) on conflict do nothing returning service`,
+                sql: `insert into custom_mcp (service, name_key, display_name, endpoint, transport, allow_loopback, auth_json, enabled, actions_json, revision)
+        values (?, ?, ?, ?, ?, ?, ?, ?, '[]', ?) on conflict do nothing returning service`,
                 values: [
                     record.service,
                     customMcpNameKey(record.displayName),
                     record.displayName,
                     record.endpoint,
                     record.transport,
+                    record.allowLoopback ? 1 : 0,
                     JSON.stringify(record.auth),
                     record.enabled ? 1 : 0,
                     record.revision,
@@ -62,12 +64,13 @@ export class CustomMcpStore {
         const nameKey = customMcpNameKey(record.displayName);
         await this.write([
             {
-                sql: `update custom_mcp set name_key = ?, display_name = ?, enabled = ?, revision = ?
+                sql: `update custom_mcp set name_key = ?, display_name = ?, enabled = ?, allow_loopback = ?, revision = ?
         where service = ? and revision = ? and not exists (select 1 from custom_mcp where name_key = ? and service <> ?) returning service`,
                 values: [
                     nameKey,
                     record.displayName,
                     record.enabled ? 1 : 0,
+                    record.allowLoopback ? 1 : 0,
                     record.revision,
                     record.service,
                     expectedRevision,

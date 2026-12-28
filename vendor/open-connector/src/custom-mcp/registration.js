@@ -3,8 +3,12 @@ import { ProviderRequestError } from "../providers/provider-runtime.js";
 import { HttpRequestError } from "../server/api/http-utils.js";
 /** Validate the fixed endpoint and prepare authentication before publishing a provider. */
 export async function prepareMcpRegistration(input, service, redirectUri, clientMetadata, signal) {
+    if (input.allowLoopback === true && input.auth.type === "oauth2") {
+        throw new HttpRequestError("invalid_input", "OAuth2 MCP services cannot use loopback access. Choose no-auth or headers, or keep loopback disabled.");
+    }
     const endpoint = assertPublicHttpUrl(input.endpoint, {
         allowPrivateNetwork: isPrivateNetworkAccessAllowed(),
+        allowLoopback: input.allowLoopback === true,
         fieldName: "endpoint",
         createError: (message) => new HttpRequestError("invalid_input", message),
     });
@@ -45,6 +49,7 @@ export async function prepareMcpRegistration(input, service, redirectUri, client
             displayName: input.displayName,
             endpoint: endpoint.href,
             transport: input.transport,
+            allowLoopback: input.allowLoopback === true,
             auth,
             enabled: true,
         },

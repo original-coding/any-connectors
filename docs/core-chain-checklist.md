@@ -10,7 +10,7 @@
 | Node | v24.22.1（`.tools/node24`） |
 | 自动化数据目录 / 端口 | `data/acceptance`（4515）、`data/acceptance-ui`（4516）、临时目录；不触碰 `tmp/acceptance` |
 | 假服务 | 假禅道 REST、假 GitLab REST、假远端 MCP、浏览器层模拟企业微信扫码、假 GitHub OAuth 配置 |
-| 自动化测试 | `npm test`：**97/97 通过**；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`：通过（真实 Hacker News 动作） |
+| 自动化测试 | `npm test`：**98/98 通过**；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`：通过（真实 Hacker News 动作） |
 | 文档 / 验收 / UI | `check-docs` 通过；`scripts/acceptance.mjs` 通过；`ui-check` **22 组通过**；`npm run verify` 通过 |
 | Provider 包与体积 | `measure-runtime` 通过；vendor 328 文件 / 1,853,004 bytes；`packages/` 8 文件；5 Provider / 237 动作 |
 | 脱敏截图 | [docs/acceptance/ui/](acceptance/ui/README.md)：**10 张** PNG；由 `UI_SCREENSHOT_DIR=docs/acceptance/ui` 显式生成 |
@@ -60,9 +60,9 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 目标行为 | 添加 Streamable HTTP / SSE 与 no-auth/headers/oauth2；测试并同步工具；同步失败保留工具与连接并显示错误；启停、改名、删除；端点/传输/鉴权创建后固定；错误脱敏。 |
-| 实现 | `addMcpService()`/`updateMcpService()`/`syncMcpService()`/`deleteMcpService()`/`enableConnector()`/`disableConnector()`；`public/app.js` 的 MCP 添加、同步、重命名与空态。 |
-| 验证证据 | `test/onboarding.test.js`（headers 连接、同步失败保留工具、改名冲突、禁用保留连接、删除、Action ID 含 `-`/`.`、OAuth 自动发现失败提示与手动端点）；`test/mcp.test.js`（同步失败与未连接错误）；UI 检查三组自定义 MCP；截图 05、06。 |
+| 目标行为 | 添加 Streamable HTTP / SSE 与 no-auth/headers/oauth2；粘贴 JSON 解析字段并填充手动表单（不支持 stdio）；按服务手动许可回环访问（仅 no-auth/headers，OAuth2 不支持）；测试并同步工具；同步失败保留工具与连接并显示错误；启停、改名、删除；端点/传输/鉴权创建后固定；错误脱敏。 |
+| 实现 | `addMcpService()`/`updateMcpService()`/`syncMcpService()`/`deleteMcpService()`/`enableConnector()`/`disableConnector()`；`public/app.js` 的 MCP 添加、JSON 解析填充、回环许可、同步、重命名与空态；runtime 按记录透传 `allowLoopback`。 |
+| 验证证据 | `test/onboarding.test.js`（headers 连接、同步失败保留工具、改名冲突、禁用保留连接、删除、Action ID 含 `-`/`.`、OAuth 自动发现失败提示与手动端点）；`test/mcp.test.js`（同步失败、未连接错误、回环默认拒绝/显式许可/OAuth2 与保留地址拒绝/撤销后同步失败）；UI 检查（自定义 MCP、JSON 解析填充、回环许可与撤销）；截图 05、06。 |
 | 状态 | 通过（自动化，LAN 假服务）；SSE 真实端点与公网 OAuth 自动发现未验证。 |
 
 #### 3.4 企业微信机器人扫码
@@ -158,7 +158,7 @@
 ## 5. 控制台与 UI 证据
 
 - 页面：连接器、Agent 接入、设置；连接器页包含列表、搜索/筛选、详情、接入表单、连接与动作调试、Provider 包管理。
-- 无头检查：22 组，覆盖导航/hash、列表与筛选、各接入表单、GitLab 自建 URL + PAT、OAuth、扫码回退、自定义 MCP（含 JSON 导入）、动作调试/指南、Provider 安装/重新安装/启停/卸载/导出/加载失败、Agent 页、设置页、备份恢复与重置、错误重试。
+- 无头检查：22 组，覆盖导航/hash、列表与筛选、各接入表单、GitLab 自建 URL + PAT、OAuth、扫码回退、自定义 MCP（含 JSON 导入与回环许可）、动作调试/指南、Provider 安装/重新安装/启停/卸载/导出/加载失败、Agent 页、设置页、备份恢复与重置、错误重试。
 - 截图：10 张脱敏 PNG，覆盖连接器列表、安装弹窗、禅道详情、GitHub OAuth、动作调试、动作指南、Agent 页、设置页、导出结果与加载失败详情；说明与重生成命令见 [acceptance/ui/README.md](acceptance/ui/README.md)。
 
 ## 6. 状态汇总

@@ -296,6 +296,7 @@ export class ConnectorService {
       displayName: entry.displayName,
       endpoint: entry.endpoint,
       transport: entry.transport,
+      allowLoopback: entry.allowLoopback === true,
       enabled: entry.enabled,
       auth: entry.auth,
       syncedAt: entry.syncedAt,
@@ -383,6 +384,7 @@ export class ConnectorService {
       endpoint: body.endpoint,
       transport: body.transport || "streamable_http",
       auth: body.auth || { type: "none" },
+      ...(typeof body.allowLoopback === "boolean" ? { allowLoopback: body.allowLoopback } : {}),
       ...(body.service ? { service: body.service } : {}),
     };
     try {
@@ -401,6 +403,7 @@ export class ConnectorService {
     const payload = {
       displayName: typeof body.displayName === "string" && body.displayName.trim() ? body.displayName : current.displayName,
       enabled: typeof body.enabled === "boolean" ? body.enabled : current.enabled,
+      ...(typeof body.allowLoopback === "boolean" ? { allowLoopback: body.allowLoopback } : {}),
     };
     try {
       return await this.runtime.json(`/api/custom-mcp/${encodeURIComponent(service)}`, { method: "PATCH", body: payload });

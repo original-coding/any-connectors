@@ -4,8 +4,8 @@ import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { makeApp, installBundled, lanAddress, saveConnection } from "./helpers.js";
 
-async function fakeMcp() {
-  const address = lanAddress();
+async function fakeMcp(bindAddress) {
+  const address = bindAddress ?? lanAddress();
   if (!address) return undefined;
   const requests = [];
   const control = { failTools: false };
@@ -139,6 +139,66 @@ test("通用远端 MCP：Headers 鉴权通过 OpenConnector 连接保存，同�
     assert.equal(tested.data.actionCount, 1);
     const logs = await ctx.json("/api/logs");
     assert.equal(JSON.stringify(logs.data).includes("secret-mcp-key"), false);
+  } finally { await ctx.cleanup(); await fake.close(); }
+});
+
+test("自定义 MCP 回环访问：默认拒绝、显式许可可用、OAuth2/保留地址仍拒绝", async (t) => {
+  const fake = await fakeMcp("127.0.0.1");
+  if (!fake) { t.skip("没有可用于回环假 MCP 服务的地址。"); return; }
+  const ctx = await makeApp();
+  try {
+    const endpoint = `${fake.baseUrl}/mcp`;
+    const denied = await ctx.json("/api/mcp-services", {
+      method: "POST",
+      body: { displayName: "Loopback denied", service: "loopback_denied", endpoint, auth: { type: "headers", headers: [{ name: "Authorization", prefix: "Bearer " }] } },
+    });
+    assert.equal(denied.response.status, 400, JSON.stringify(denied.data));
+
+    const headers = await ctx.json("/api/mcp-services", {
+      method: "POST",
+      body: {
+        displayName: "Loopback headers", service: "loopback_headers", endpoint, allowLoopback: true,
+        auth: { type: "headers", headers: [{ name: "Authorization", prefix: "Bearer " }] },
+      },
+    });
+    assert.equal(headers.response.status, 200, JSON.stringify(headers.data));
+    const saved = await saveConnection(ctx.request, "loopback_headers", { authType: "custom_credential", values: { Authorization: "loopback-secret" } });
+    assert.equal(saved.status, 200, await saved.text());
+    const headersDetail = await ctx.json("/api/connectors/loopback_headers");
+    assert.equal(headersDetail.data.actions.some((action) => action.name === "echo"), true);
+    assert.equal(fake.requests.some((entry) => entry.authorization === "Bearer loopback-secret"), true);
+
+    const none = await ctx.json("/api/mcp-services", {
+      method: "POST",
+      body: { displayName: "Loopback none", service: "loopback_none", endpoint, allowLoopback: true, auth: { type: "none" } },
+    });
+    assert.equal(none.response.status, 200, JSON.stringify(none.data));
+    const noneDetail = await ctx.json("/api/connectors/loopback_none");
+    assert.equal(noneDetail.data.actions.some((action) => action.name === "echo"), true);
+    assert.equal(noneDetail.data.customMcp.allowLoopback, true);
+
+    const oauth = await ctx.json("/api/mcp-services", {
+      method: "POST",
+      body: { displayName: "Loopback oauth", service: "loopback_oauth", endpoint, allowLoopback: true, auth: { type: "oauth2" } },
+    });
+    assert.equal(oauth.response.status, 400, JSON.stringify(oauth.data));
+    assert.match(oauth.data.error.message, /OAuth2|loopback/i);
+
+    const reserved = await ctx.json("/api/mcp-services", {
+      method: "POST",
+      body: { displayName: "Loopback reserved", service: "loopback_reserved", endpoint: "http://169.254.169.254/mcp", allowLoopback: true, auth: { type: "none" } },
+    });
+    assert.equal(reserved.response.status, 400, JSON.stringify(reserved.data));
+
+    const revoke = await ctx.json("/api/custom-mcp/loopback_none", {
+      method: "PATCH",
+      body: { displayName: "Loopback none", enabled: true, allowLoopback: false },
+    });
+    assert.equal(revoke.response.status, 200, JSON.stringify(revoke.data));
+    assert.equal(revoke.data.allowLoopback, false);
+    const afterRevoke = await ctx.json("/api/connectors/loopback_none/test", { method: "POST", body: {} });
+    assert.equal(afterRevoke.response.status, 200, JSON.stringify(afterRevoke.data));
+    assert.ok(afterRevoke.data.syncError || afterRevoke.data.actionCount === 0, "撤销回环权限后同步应失败或不再可用");
   } finally { await ctx.cleanup(); await fake.close(); }
 });
 

@@ -34,6 +34,7 @@ create table if not exists custom_mcp (
   display_name text not null,
   endpoint text not null,
   transport text not null,
+  allow_loopback integer not null default 0,
   auth_json text not null,
   enabled integer not null,
   actions_json text not null,

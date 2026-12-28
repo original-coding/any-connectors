@@ -18,6 +18,8 @@ export interface CustomMcpRegistration {
     displayName: string;
     endpoint: string;
     transport: McpHttpTransport;
+    /** Explicit per-service permission to target loopback addresses; OAuth2 services must keep this false. */
+    allowLoopback?: boolean;
     auth: {
         type: "none";
     } | {
@@ -40,6 +42,7 @@ export interface CustomMcpConfig {
     displayName: string;
     endpoint: string;
     transport: McpHttpTransport;
+    allowLoopback: boolean;
     auth: CustomMcpAuth;
     enabled: boolean;
 }

@@ -25,7 +25,7 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 - **凭据接入**：支持 API Key、自定义凭据、OAuth、no-auth；保存前执行 Provider 凭据校验器；校验失败不覆盖已有连接并给出脱敏错误；“已校验/未验证”以 `connector.json` 的 `credentialValidation` 显式声明为准（未声明视为未验证；实际校验由 Provider 的 `credentialValidators` 执行）。
 - **OAuth 接入**：在控制台保存 OAuth 客户端配置，发起授权并打开 Provider 授权页，`/oauth/callback` 完成授权，连接状态回显。已保存配置的 `clientId` 与 Provider 声明的非 secret 扩展字段（如 workspace）回显并预填；secret 不回显；只改 `clientId`/其他字段且不重填 secret 时保留已存配置（extra 不丢失）。
 - **扫码接入**：企业微信机器人支持本地扫码创建智能机器人；二维码本地生成、5 分钟有效；服务端轮询并一次性读取结果，直接保存为连接；Secret 不出服务端；失败/过期提供手动填写回退。
-- **自定义远端 MCP**：添加 Streamable HTTP / SSE 远端服务与鉴权（no-auth/headers/OAuth），支持粘贴 `mcpServers` JSON（或单个服务器对象），解析后提取名称、URL、传输、请求头与认证信息并填充手动表单，由用户确认后添加（含多个服务器时选择其中一个；不支持本地 stdio）；自动发现并同步工具为动作；支持测试、同步、更新显示名/启停、删除（端点、传输与鉴权创建后固定，不提供修改）；同步失败保留上次工具集合并显示错误。
+- **自定义远端 MCP**：添加 Streamable HTTP / SSE 远端服务与鉴权（no-auth/headers/OAuth），支持粘贴 `mcpServers` JSON（或单个服务器对象），解析后提取名称、URL、传输、请求头与认证信息并填充手动表单，由用户确认后添加（含多个服务器时选择其中一个；不支持本地 stdio）；自动发现并同步工具为动作；支持测试、同步、更新显示名/启停、删除（端点、传输与鉴权创建后固定，不提供修改）；同步失败保留上次工具集合并显示错误。自定义 MCP 可按服务手动授予「允许访问本机回环网络」权限（默认关闭，仅 no-auth/headers，OAuth2 不支持回环）；未授权时回环端点被拒绝，授权后仍阻止 link-local、云元数据、multicast 与其他保留地址；JSON 解析不自动授予权限，需在手动表单显式勾选，详情可撤销。
 - **连接管理**：每个连接器一份配置/凭据（单连接）；状态为已连接 / 待配置 / 已禁用；启用包加载失败时显示为「加载失败」（启用状态下的加载状态，不等同于已禁用，也不显示为可用）；支持启用、禁用、删除连接。
 - **动作**：目录、搜索、详情、指南（markdown + 完整输入/输出 schema）、调试执行；执行走真实执行路径，返回结果或脱敏错误。
 
@@ -64,7 +64,7 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 
 - 本地单用户、回环监听、单 Token、单连接、本地数据目录。
 - 凭据由运行时加密保存；凭据值不回显、不写日志；错误与验收证据脱敏。
-- 网络策略沿用 OpenConnector：默认允许内网；`OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK` 可关闭；回环、链路本地与云元数据始终阻止。
+- 网络策略沿用 OpenConnector：默认允许内网；`OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK` 可关闭；回环默认阻止，仅被手动授予权限的自定义 MCP 服务（no-auth/headers）可访问；链路本地与云元数据始终阻止。
 - 本地数据位于数据目录（SQLite 当前最小 schema、`packages/`、`settings.json`、`master.key`、最小脱敏运行日志）；重置时停止服务并删除数据目录；仅使用本地 SQLite，不含 PostgreSQL 可选后端、迁移框架或旧 schema 表。
 - 依赖与体积：运行时只包含目标组成；Provider 按需裁剪与打包；新增依赖需记录用途与体积代价。
 - 能力边界：不含多连接、策略/令牌/scope、执行审计（runs）、transit files、触发器、marketplace、代理、入站 OAuth AS、MCP resources 与 `/docs` 文档页；依赖 transit files 的 Provider 动作（文件转存类）不可用。

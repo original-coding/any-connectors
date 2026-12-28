@@ -41,6 +41,10 @@ export class SqliteRuntimeDatabase {
     initialize(schemaFile, logger) {
         this.database.exec("pragma journal_mode = wal;");
         this.database.exec(readFileSync(schemaFile, "utf8"));
+        const columns = this.database.prepare("pragma table_info(custom_mcp)").all();
+        if (!columns.some((column) => column.name === "allow_loopback")) {
+            this.database.exec("alter table custom_mcp add column allow_loopback integer not null default 0");
+        }
         logger?.info("sqlite schema ready");
     }
 }

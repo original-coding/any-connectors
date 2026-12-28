@@ -30,6 +30,8 @@ export interface GuardedFetchOptions {
      * load are honored.
      */
     allowPrivateNetwork?: boolean | (() => boolean);
+    /** Allow loopback targets (127/8, ::1, localhost) for this fetch. */
+    allowLoopback?: boolean | (() => boolean);
     /** Whether deployment trusted hosts may bypass private DNS answers. Defaults to true. */
     allowTrustedHosts?: boolean;
     /** Error factory for guard violations. Defaults to TypeError. */
@@ -167,6 +169,8 @@ export interface GuardedEgressUrlOptions {
     createResolutionError?: (message: string) => Error;
     /** Allow RFC 1918 and other private targets while retaining reserved-target guards. */
     allowPrivateNetwork?: boolean;
+    /** Allow loopback targets (127/8, ::1, localhost). */
+    allowLoopback?: boolean;
     /**
      * DNS lookup used to validate resolved addresses: `null` disables the check,
      * `undefined` uses the module default (`node:dns` where available).

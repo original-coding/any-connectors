@@ -116,7 +116,7 @@ addSensitive(fakeBaseUrl);
 // Fake remote MCP service (Streamable HTTP, LAN only) with tool-failure toggle.
 // ---------------------------------------------------------------------------
 const fakeMcp = { failTools: false, requests: [] };
-const fakeMcpServer = createServer(async (request, response) => {
+const fakeMcpHandler = async (request, response) => {
   if (request.method !== "POST") { response.writeHead(405); response.end(); return; }
   let raw = "";
   for await (const chunk of request) raw += chunk;
@@ -173,10 +173,14 @@ const fakeMcpServer = createServer(async (request, response) => {
   }
   response.writeHead(200, { "content-type": "application/json" });
   response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not found" } }));
-});
+};
+const fakeMcpServer = createServer(fakeMcpHandler);
 await new Promise((resolve) => fakeMcpServer.listen(0, fakeAddress, resolve));
 const fakeMcpEndpoint = `http://${fakeAddress}:${fakeMcpServer.address().port}/mcp`;
 addSensitive(fakeMcpEndpoint);
+const fakeLoopbackMcpServer = createServer(fakeMcpHandler);
+await new Promise((resolve) => fakeLoopbackMcpServer.listen(0, "127.0.0.1", resolve));
+const fakeLoopbackMcpEndpoint = `http://127.0.0.1:${fakeLoopbackMcpServer.address().port}/mcp`;
 
 const port = 4516;
 const origin = `http://127.0.0.1:${port}`;
@@ -1106,7 +1110,38 @@ try {
   await page.click(".modal [data-ok]");
   await page.waitForSelector("#install-package");
   if (await page.$('[data-service="ui_json_mcp"]')) throw new Error("删除后 JSON 解析添加的 MCP 卡片应消失。");
-  pass("自定义 MCP（JSON 解析）：mcpServers 字段提取、跳转手动表单、Bearer 请求头保存与连接");
+
+  // 回环权限：JSON 解析只提示、不自动授权；手动勾选后才能添加；详情可撤销。
+  await page.click("#add-mcp");
+  await page.click('[data-mcp-tab="json"]');
+  await page.waitForSelector("#mcp-json");
+  await page.fill("#mcp-json", JSON.stringify({ mcpServers: { ui_loopback_mcp: { url: fakeLoopbackMcpEndpoint } } }));
+  await page.click("#parse-mcp-json");
+  await page.waitForFunction(() => document.querySelector("#mcp-name")?.value === "ui_loopback_mcp", undefined, { timeout: 10_000 });
+  if (await page.$eval("#mcp-allow-loopback", (node) => node.checked)) throw new Error("JSON 解析不应自动授予回环权限。");
+  const loopbackNote = await page.textContent("#mcp-import-note");
+  if (!/回环/.test(loopbackNote)) throw new Error(`JSON 解析回环端点应显示手动许可提示：${loopbackNote}`);
+  await page.click("#create-mcp");
+  await page.waitForSelector("#mcp-error:not([hidden])");
+  const loopbackError = await page.textContent("#mcp-error");
+  if (!/回环/.test(loopbackError)) throw new Error(`未许可回环端点应提示：${loopbackError}`);
+  await page.check("#mcp-allow-loopback");
+  await page.click("#create-mcp");
+  await page.waitForFunction(() => document.querySelector(".detail-head h1")?.textContent === "ui_loopback_mcp", undefined, { timeout: 20_000 });
+  await page.waitForSelector(".detail-head .badge.connected");
+  await openTab("actions");
+  await page.waitForSelector('[data-debug="ui_loopback_mcp.echo"]');
+  await openTab("overview");
+  await waitText("已许可");
+  await page.click("#toggle-loopback-mcp");
+  await page.click(".modal [data-ok]");
+  await page.waitForFunction(() => document.querySelector("#toggle-loopback-mcp")?.textContent.includes("允许回环访问"), undefined, { timeout: 15_000 });
+  await waitText("未许可");
+  await page.click("#delete-mcp");
+  await page.click(".modal [data-ok]");
+  await page.waitForSelector("#install-package");
+  if (await page.$('[data-service="ui_loopback_mcp"]')) throw new Error("删除后回环 MCP 卡片应消失。");
+  pass("自定义 MCP（JSON 解析）：mcpServers 字段提取、跳转手动表单、Bearer 请求头保存与连接；回环权限手动许可与撤销");
 
   // OAuth2 添加：自动发现失败给可操作提示；手动 OAuth 端点可创建、配置回显、授权入口可达。
   await page.click("#add-mcp");
@@ -1908,6 +1943,7 @@ try {
   await rm("data/acceptance-ui-backup.zip", { force: true });
   await new Promise((resolve) => fakeServer.close(resolve));
   await new Promise((resolve) => fakeMcpServer.close(resolve));
+  await new Promise((resolve) => fakeLoopbackMcpServer.close(resolve));
   child.kill("SIGTERM");
   await new Promise((resolve) => {
     const timer = setTimeout(() => { child.kill("SIGKILL"); resolve(); }, 5000);

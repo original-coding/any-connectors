@@ -45,6 +45,7 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 | 存储与可选后端 | SQLite 或 PostgreSQL（`OOMOL_CONNECT_DATABASE_URL`）；24 个 SQLite 迁移创建完整 schema | 仅 SQLite；移除 `pg`、PostgreSQL 与上游迁移框架；当前最小 `schema.sql`（5 张表），无 `runs`/`runtime_tokens`/`connection_requests` 等表与多连接列；旧数据目录不支持（重置数据目录） |
 | 文件/触发器/市场/代理 | transit files、trigger 执行与事件验证、marketplace、proxy | 全部移除；依赖 transit files 的 Provider 动作不可用（Provider 代码不改）；KEEP Provider 引用的 `triggers/common/*` 与签名模块保留 |
 | 策略治理 | runtime policy、deployment/token 规则、scopes、trigger/proxy 规则 | 全部移除；内部仅保留默认放行的 `ActionPolicySnapshot` 执行边界（无策略路由/字段/规则），不暴露策略概念 |
+| 网络策略 | 默认阻止回环、link-local、云元数据；私网由 `allowPrivateNetwork` 放开 | 保持相同基线；自定义 MCP（仅 no-auth/headers）可按服务显式授予 `allowLoopback`，OAuth2 拒绝回环；link-local/元数据等仍阻止 |
 | 控制面 | `/api/*` 为 runtime admin 全量 | 控制台适配器（`/api/status`、`/api/connectors*`、`/api/packages*`、`/api/mcp-services*`、`/api/agent/token*`、`/api/settings`、`/api/backup`、`/api/restore`、`/api/reset`、`/api/logs*`）+ OpenAPI 列出的 runtime 控制面路径原样转发 |
 
 ## 4. 基线捕获与对照

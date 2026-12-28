@@ -369,18 +369,22 @@ export function assertPublicHttpUrl(value, options) {
     if (cloudMetadataHostnames.has(hostname)) {
         throw options.createError(`${options.fieldName} must not target cloud metadata hosts`);
     }
-    if (localHostnames.has(hostname) || localHostnameSuffixes.some((suffix) => hostname.endsWith(suffix))) {
+    if ((localHostnames.has(hostname) || localHostnameSuffixes.some((suffix) => hostname.endsWith(suffix))) && options.allowLoopback !== true) {
         throw options.createError(`${options.fieldName} must not target local hosts`);
     }
     if (!options.allowPrivateNetwork && privateHostnameSuffixes.some((suffix) => hostname.endsWith(suffix))) {
         throw options.createError(`${options.fieldName} must not target local hosts`);
     }
     const ipv4 = parseIpv4(hostname);
-    if (ipv4 !== undefined && isAddressClassBlocked(classifyIpv4(ipv4), options.allowPrivateNetwork === true)) {
+    if (ipv4 !== undefined && isAddressClassBlocked(classifyIpv4(ipv4), options.allowPrivateNetwork === true, options.allowLoopback === true)) {
         throw options.createError(`${options.fieldName} must not target private or reserved IP addresses`);
     }
     if (hostname.includes(":")) {
-        throw options.createError(`${options.fieldName} must not target IPv6 addresses`);
+        const bare = hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+        const ipv6 = parseIpv6(bare);
+        if (!(options.allowLoopback === true && ipv6 !== undefined && isLoopbackIpv6(ipv6))) {
+            throw options.createError(`${options.fieldName} must not target IPv6 addresses`);
+        }
     }
     if (hostname !== url.hostname) {
         url.hostname = hostname;
@@ -401,6 +405,9 @@ export function classifyIpAddress(address) {
     const ipv6 = parseIpv6(address);
     if (ipv6 === undefined) {
         return "always-blocked";
+    }
+    if (isLoopbackIpv6(ipv6)) {
+        return "loopback";
     }
     if (reservedIpv6Cidrs.some(([network, bits]) => ipv6InCidr(ipv6, network, bits))) {
         return "always-blocked";
@@ -427,8 +434,8 @@ export function classifyIpAddress(address) {
  * hostname actually resolves to. Private addresses may be enabled explicitly;
  * VPN-mapped and always-blocked ranges remain closed here.
  */
-export function isBlockedIpAddress(address, allowPrivateNetwork = false) {
-    return isAddressClassBlocked(classifyIpAddress(address), allowPrivateNetwork);
+export function isBlockedIpAddress(address, allowPrivateNetwork = false, allowLoopback = false) {
+    return isAddressClassBlocked(classifyIpAddress(address), allowPrivateNetwork, allowLoopback);
 }
 /**
  * Whether a hostname is a canonical dotted-decimal IPv4 literal (each octet
@@ -469,12 +476,22 @@ function stricterIpAddressClass(left, right) {
     const rank = {
         "public": 0,
         "private": 1,
-        "vpn-mapped": 2,
-        "always-blocked": 3,
+        "loopback": 2,
+        "vpn-mapped": 3,
+        "always-blocked": 4,
     };
     return rank[left] >= rank[right] ? left : right;
 }
+function isLoopbackIpv4(value) {
+    return ipv4InCidr(value, ipv4ToNumber("127.0.0.0"), 8);
+}
+function isLoopbackIpv6(ipv6) {
+    return ipv6InCidr(ipv6, ipv6ToBytes("::1"), 128);
+}
 function classifyIpv4(value) {
+    if (isLoopbackIpv4(value)) {
+        return "loopback";
+    }
     if (reservedIpv4Cidrs.some(([network, bits]) => ipv4InCidr(value, network, bits))) {
         return "always-blocked";
     }
@@ -486,9 +503,10 @@ function classifyIpv4(value) {
     }
     return "public";
 }
-function isAddressClassBlocked(addressClass, allowPrivateNetwork) {
+function isAddressClassBlocked(addressClass, allowPrivateNetwork, allowLoopback = false) {
     return (addressClass === "always-blocked" ||
         addressClass === "vpn-mapped" ||
+        (addressClass === "loopback" && !allowLoopback) ||
         (!allowPrivateNetwork && addressClass === "private"));
 }
 function normalizeHostname(value) {

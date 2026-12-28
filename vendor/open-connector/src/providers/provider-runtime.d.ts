@@ -18,6 +18,8 @@ interface ProviderFetchOptions {
     fetch?: ProviderFetch;
     /** Opt into runtime private-network permission with isPrivateNetworkAccessAllowed; omitted keeps targets public-only. */
     allowPrivateNetwork?: () => boolean;
+    /** Allow loopback targets for an explicitly permitted service. */
+    allowLoopback?: boolean | (() => boolean);
     /**
      * Skip the DNS resolved-address check (URL and redirect guards still apply).
      * Only pass for providers whose egress host is a hardcoded literal, never

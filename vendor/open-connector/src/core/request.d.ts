@@ -76,6 +76,8 @@ interface PublicHttpUrlOptions {
     createError: (message: string) => Error;
     /** Allow RFC 1918, shared-address-space, and private hostname targets while retaining reserved-target guards. */
     allowPrivateNetwork?: boolean;
+    /** Allow loopback targets (127/8, ::1, localhost) for this explicit call. */
+    allowLoopback?: boolean;
 }
 /**
  * Read the active asynchronous runtime context’s private-network permission.
@@ -118,7 +120,7 @@ export declare function parseEgressTrustedHosts(value: string | undefined): stri
  * loopback, link-local, reserved, multicast, and IPv6 targets remain blocked.
  */
 export declare function assertPublicHttpUrl(value: string, options: PublicHttpUrlOptions): URL;
-export type IpAddressClass = "public" | "private" | "vpn-mapped" | "always-blocked";
+export type IpAddressClass = "public" | "private" | "loopback" | "vpn-mapped" | "always-blocked";
 /**
  * Classify one resolved IPv4 or IPv6 address for the shared egress policy.
  *
@@ -134,7 +136,7 @@ export declare function classifyIpAddress(address: string): IpAddressClass;
  * hostname actually resolves to. Private addresses may be enabled explicitly;
  * VPN-mapped and always-blocked ranges remain closed here.
  */
-export declare function isBlockedIpAddress(address: string, allowPrivateNetwork?: boolean): boolean;
+export declare function isBlockedIpAddress(address: string, allowPrivateNetwork?: boolean, allowLoopback?: boolean): boolean;
 /**
  * Whether a hostname is a canonical dotted-decimal IPv4 literal (each octet
  * 0-255), matching exactly what {@link assertPublicHttpUrl} validates as a

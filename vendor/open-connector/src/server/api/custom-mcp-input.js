@@ -19,6 +19,7 @@ export const customMcpCreateInput = z.object({
     displayName: z.string().trim().min(1).max(100),
     endpoint: z.string().url().max(2048),
     transport: z.enum(["streamable_http", "sse"]).default("streamable_http"),
+    allowLoopback: z.boolean().default(false),
     auth: z.discriminatedUnion("type", [
         z.object({ type: z.literal("none") }),
         z.object({ type: z.literal("headers"), headers: z.array(header).min(1).max(20) }),
@@ -28,4 +29,5 @@ export const customMcpCreateInput = z.object({
 export const customMcpUpdateInput = z.object({
     displayName: z.string().trim().min(1).max(100),
     enabled: z.boolean(),
+    allowLoopback: z.boolean().optional(),
 });

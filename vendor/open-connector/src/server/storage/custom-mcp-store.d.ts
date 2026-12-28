@@ -3,9 +3,9 @@ import type { OAuthClientConfig } from "../../oauth/oauth-client-config-service.
 import type { ISecretCodec } from "../secrets/secret-codec-core.ts";
 import type { RequestTransaction } from "./request-transaction.ts";
 import type { RuntimeRow } from "./runtime-sql.ts";
-interface McpCreate extends Pick<CustomMcpRecord, "service" | "displayName" | "endpoint" | "transport" | "auth" | "enabled" | "revision"> {
+interface McpCreate extends Pick<CustomMcpRecord, "service" | "displayName" | "endpoint" | "transport" | "allowLoopback" | "auth" | "enabled" | "revision"> {
 }
-interface McpSettingsUpdate extends Pick<CustomMcpRecord, "service" | "revision" | "displayName" | "enabled"> {
+interface McpSettingsUpdate extends Pick<CustomMcpRecord, "service" | "revision" | "displayName" | "enabled" | "allowLoopback"> {
 }
 interface McpToolPublication extends Pick<CustomMcpRecord, "service" | "revision" | "actions"> {
     syncedAt: string;

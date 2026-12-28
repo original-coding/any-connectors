@@ -23,7 +23,7 @@ export declare class CustomMcpService {
     get(service: string): CustomMcpRecord;
     create(input: CustomMcpRegistration, redirectUri: string, signal?: AbortSignal): Promise<CustomMcpRecord>;
     private assertServiceAvailable;
-    update(service: string, displayName: string, enabled: boolean): Promise<CustomMcpRecord>;
+    update(service: string, displayName: string, enabled: boolean, allowLoopback?: boolean): Promise<CustomMcpRecord>;
     private assertNameAvailable;
     delete(service: string): Promise<void>;
     /**

@@ -180,6 +180,9 @@ export function createGuardedFetch(options = {}) {
         const allowPrivateNetwork = typeof options.allowPrivateNetwork === "function"
             ? options.allowPrivateNetwork()
             : options.allowPrivateNetwork === true;
+        const allowLoopback = typeof options.allowLoopback === "function"
+            ? options.allowLoopback()
+            : options.allowLoopback === true;
         const lookup = options.skipDnsValidation
             ? null
             : options.lookup === undefined
@@ -189,6 +192,7 @@ export function createGuardedFetch(options = {}) {
             fieldName,
             createError,
             allowPrivateNetwork,
+            allowLoopback,
             lookup,
             allowTrustedHosts: options.allowTrustedHosts,
             createResolutionError: options.createResolutionError,
@@ -291,14 +295,17 @@ export async function assertGuardedEgressUrl(value, options) {
  */
 export async function resolveGuardedEgressTarget(value, options) {
     const allowPrivateNetwork = options.allowPrivateNetwork === true;
+    const allowLoopback = options.allowLoopback === true;
     const lookup = options.lookup === undefined ? await resolveDefaultLookup() : options.lookup;
     const url = assertPublicHttpUrl(value, {
         fieldName: options.fieldName,
         createError: options.createError,
         allowPrivateNetwork,
+        allowLoopback,
     });
     const addresses = await assertResolvedAddressesAllowed(url.hostname, options.fieldName, {
         allowPrivateNetwork,
+        allowLoopback,
         createError: options.createError,
         createResolutionError: options.createResolutionError ?? options.createError,
         lookup,
@@ -313,6 +320,13 @@ async function assertResolvedAddressesAllowed(hostname, fieldName, policy) {
     // resolver may still interpret them as a reserved address.
     if (isIpv4Address(hostname)) {
         return [{ address: hostname, family: 4 }];
+    }
+    if (hostname.startsWith("[") && hostname.endsWith("]")) {
+        const address = hostname.slice(1, -1);
+        if (classifyIpAddress(address) === "loopback" && policy.allowLoopback) {
+            return [{ address, family: 6 }];
+        }
+        throw policy.createError(`${fieldName} must not resolve to private or reserved IP addresses`);
     }
     if (!policy.lookup) {
         return [];
@@ -343,6 +357,9 @@ async function assertResolvedAddressesAllowed(hostname, fieldName, policy) {
             const addressClass = classifyIpAddress(entry.address);
             if (addressClass === "always-blocked") {
                 throw policy.createError(`${fieldName} must not resolve to private or reserved IP addresses`);
+            }
+            if (addressClass === "loopback" && policy.allowLoopback) {
+                continue;
             }
             if (addressClass === "public" || (addressClass === "private" && policy.allowPrivateNetwork)) {
                 continue;

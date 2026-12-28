@@ -19,7 +19,7 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `npm test` | 97/97 通过，0 失败、0 跳过；覆盖真实 MCP 客户端端到端、`/v1` 等价、鉴权与越界、单连接、无审计、OpenAPI 23 路径、OAuth 配置与回调、自定义 MCP（含 JSON 导入）、最小 SQLite schema、应用版本号从 package.json 传递到健康检查/MCP/发布元数据、Provider 包安装/导出/重新安装与版本更新提示/加载失败降级/本地模块缓存刷新、禅道假 REST、GitLab 假 REST、企业微信扫码、生命周期与备份恢复 |
+| `npm test` | 98/98 通过，0 失败、0 跳过；覆盖真实 MCP 客户端端到端、`/v1` 等价、鉴权与越界、单连接、无审计、OpenAPI 23 路径、OAuth 配置与回调、自定义 MCP（含 JSON 导入与回环权限手动许可、OAuth2 回环拒绝）、最小 SQLite schema、应用版本号从 package.json 传递到健康检查/MCP/发布元数据、Provider 包安装/导出/重新安装与版本更新提示/加载失败降级/本地模块缓存刷新、禅道假 REST、GitLab 假 REST、企业微信扫码、生命周期与备份恢复 |
 | `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` | 通过；执行真实 Hacker News 外网动作 |
 | `node scripts/check-docs.mjs` | 通过；扫描全部 Markdown 文档，无断链 |
 | `npm run check:packages` | 通过；`packages/<service>/` 内容变更必须递增 `connector.json` 的独立版本号（未升版本会失败） |
