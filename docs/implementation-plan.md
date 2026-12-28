@@ -13,7 +13,7 @@
 | 控制台 | 连接器、Agent 接入、设置三页；接入引导、字段说明、动作浏览与调试、Provider 包管理、备份恢复与重置 |
 | 平台发布 | Linux Docker Compose 与 Windows 托盘安装包均已验证；Windows 10/11 x64 与 Linux 部署通过 |
 | 真实环境 | 企业微信机器人扫码与消息/文档接口通过；真实禅道 21.7.9 只读接口与账号密码自动登录通过；真实 MCP 客户端经本地服务完成 Hacker News 外网动作 |
-| 自动化门禁 | `npm test` 97 项、UI 检查 21 组、脱敏截图 10 张；`npm run verify` 通过 |
+| 自动化门禁 | `npm test` 97 项、UI 检查 22 组、脱敏截图 10 张；`npm run verify` 通过 |
 
 当前实现的职责边界、单 Token/单连接、本地加密、最小 SQLite schema 与能力边界以 [technical-design.md](technical-design.md) 为准。
 

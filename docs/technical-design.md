@@ -39,7 +39,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 | Provider 与包 | 目录与 setup、执行器加载、`customProviders` 注册、内置可选 Provider 打包、目录资产生成（`getConnectorBuildOptions`）、包安装后重建 runtime、自定义入口独立加载副本避免 ESM 旧缓存 |
 | 连接 | 单连接：每个 Provider 只有一份默认连接（内部固定存储键 `default`）、凭据校验、保存/删除、连接状态；上游连接选择器（`connectionName`/`alias`/`connectionId`/`x-oo-connector-*`）不被读取、请求中携带时被忽略，任何情况下不会创建或选中第二份连接；连接摘要不含命名连接字段 |
 | 授权 | Provider OAuth 客户端配置（详情回显 `clientId` 与非 secret `extra`，secret 不回显；表单保存合并已有 extra 并只提交非空 secret）、授权发起、`/oauth/callback`；自定义远端 MCP 的 no-auth/headers/OAuth |
-| 自定义 MCP | `/api/custom-mcp` 新增、更新显示名/启停、同步/测试、删除；端点、传输与鉴权创建后固定；工具同步为动作 |
+| 自定义 MCP | `/api/custom-mcp` 新增、更新显示名/启停、同步/测试、删除；控制台「粘贴 JSON」在浏览器解析 `mcpServers`/`servers`/单服务器配置并填充手动表单（不支持 stdio），沿用 `POST /api/mcp-services` 创建；端点、传输与鉴权创建后固定；工具同步为动作 |
 | 动作 | 目录、搜索、详情、指南（`/api/actions/:actionId/agent.md`，与 MCP `get_action_guide` 同源，含完整输入/输出 schema）、执行（`POST /v1/actions/:actionId`，无审计元数据） |
 | MCP | `POST /mcp` 恰 4 工具：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；`GET /mcp/tools` 同源摘要；`GET/DELETE /mcp` 由 runtime 返回 405；无 `resources`/`prompts` |
 | Agent 访问 | `/mcp`、`/mcp/tools`、`/v1/health`、`/v1/providers`、`/v1/providers/:service/setup`、`/v1/actions*`、`/openapi.json`（边缘公开发现文档） |
@@ -92,7 +92,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 
 - 凭据：`GET /api/connections`、`PUT /api/connections/:service`（`authType` + `values`）、`DELETE /api/connections/:service`；单连接只接受默认连接；保存前由 Provider 凭据校验器（`credentialValidators`）验证，失败不覆盖旧连接；控制台“已校验/未验证”仅按 `connector.json` 的 `credentialValidation` 显式声明为 `true` 显示（未声明视为未验证，不按 `testAction` 推断；runtime setup 不暴露 `testAction`）。
 - OAuth：`PUT /api/oauth/configs/:service` 保存客户端配置（不回显 secret）；`GET /api/connectors/:service` 对 OAuth Provider 合并 runtime OAuth 配置摘要的安全字段（`configured`、`clientId`、`customClientAvailable`、`expectedRedirectUri`、`redirectUri`、`missingFields`、`requestedScopes` 与仅非 secret 的 `extra`），供表单回显与保留；`POST /api/oauth/authorizations` 使用已保存配置生成授权链接；`/oauth/callback` 转发到 runtime 完成授权；状态通过连接查询回显。表单预填 `clientId` 与非 secret extra，secret 不回显；保存时合并已有 extra，缺失的 secret 不提交（同 clientId 保留已存 secret）。内联自定义客户端默认被 runtime 拒绝（`oauth_custom_app_not_allowed`）。
-- 自定义 MCP：`/api/custom-mcp` 新增、更新显示名/启停、同步/测试、删除；端点、传输与鉴权创建后固定（与 OpenConnector 上游一致）；首次保存自动发现工具；同步始终使用默认连接（`connectionId` 被忽略），失败保留上次工具集合并返回 `syncError`；`/api/mcp-services*` 为控制台适配。
+- 自定义 MCP：`/api/custom-mcp` 新增、更新显示名/启停、同步/测试、删除；端点、传输与鉴权创建后固定（与 OpenConnector 上游一致）；首次保存自动发现工具；同步始终使用默认连接（`connectionId` 被忽略），失败保留上次工具集合并返回 `syncError`；`/api/mcp-services*` 为控制台适配。控制台「粘贴 JSON」从 `mcpServers`/`servers` 批量配置或单个服务器对象提取字段并填充手动表单：`url`/`serverUrl`/`endpoint` 作为端点，`transport`/`type` 识别 sse，`headers` 转换为请求头行（`Authorization: Bearer <token>` 等按前缀与值拆分），stdio 条目跳过并提示；用户确认后通过既有 `POST /api/mcp-services` 创建，若请求头值已填写则保存为本地连接凭据并触发工具同步；解析只发生在浏览器，不新增直接导入接口，不改动现有导入/导出契约。
 - 扫码：控制面 `WecomScanService` 本地生成二维码、5 分钟有效、轮询扫码结果、一次性读取并调用 runtime 连接保存；Secret 不返回浏览器、不写日志；失败/过期回退手动填写；`wecom_bot` 扫码与 `wecom_mcp` 不混用。
 - setup：`/v1/providers/:service/setup?locale=zh-CN` 提供鉴权方式、字段元数据、帮助与回调信息，不返回已存秘密；`/api/providers/:service` 保留原始 `auth` 定义供控制台展示 `auth.description`。
 
@@ -154,7 +154,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 
 - **基线对照**：以 OpenConnector 1.12.1 原生实现为基准，`scripts/baseline.mjs` 重新捕获 fixture（原生 5 工具 → 目标 4 工具、58 → 23 条 OpenAPI 路径、无审计、guide 完整输入/输出 schema 适配）；复现说明见 [baseline-comparison.md](reference/baseline-comparison.md)。
 - **自动化**：`npm test`（97 项，含真实 MCP 客户端端到端、`/v1` 等价、鉴权/越界/单连接/无审计、OpenAPI、Provider 包安装/更新/导出（已安装与随包、内容排除、稳定 SHA-256、错误映射、往返安装、禁用/失败包可导出）、包版本与随包可更新状态、重新安装后嵌套本地模块缓存刷新、安装期定义注册契约校验（action 归属与唯一性、trigger/triggerPermission 归属、保留 service 名、内置 service 冲突拒绝且不替换现有包）、加载失败降级（坏包不阻断启动、定义契约违反与 service 冲突按包降级、含空格外部路径脱敏、失败状态与详情、不进入工具面、修复/重装/禁用恢复）、禅道假 REST、企业微信扫码、生命周期/备份恢复、组成契约、Action ID 边缘对齐、OAuth 配置回显/合并与 OAuth 回调换取/重放/拒绝/脱敏）；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 额外执行真实 Hacker News 外网动作。
-- **脚本**：`node scripts/check-docs.mjs`（文档链接）、`node scripts/acceptance.mjs`（独立端口 4515 / `data/acceptance`）、`node scripts/ui-check.mjs`（21 组无头检查 / `data/acceptance-ui`，含导出入口可见性与结果对话框、禁用/加载失败包导出；Chrome/Playwright 缺失时明确跳过；显式设置 `UI_SCREENSHOT_DIR` 时重新生成 10 张脱敏截图）、`npm run verify`（上述串联）、`node scripts/measure-runtime.mjs`、`node scripts/baseline.mjs`。
+- **脚本**：`node scripts/check-docs.mjs`（文档链接）、`node scripts/acceptance.mjs`（独立端口 4515 / `data/acceptance`）、`node scripts/ui-check.mjs`（22 组无头检查 / `data/acceptance-ui`，含导出入口可见性与结果对话框、禁用/加载失败包导出；Chrome/Playwright 缺失时明确跳过；显式设置 `UI_SCREENSHOT_DIR` 时重新生成 10 张脱敏截图）、`npm run verify`（上述串联）、`node scripts/measure-runtime.mjs`、`node scripts/baseline.mjs`。
 - **接入链路**：7 环节与接入标准逐项证据见 [core-chain-checklist.md](core-chain-checklist.md)；自动化使用假禅道 REST、假 GitLab REST、LAN 假 MCP、浏览器层模拟扫码与假 GitHub OAuth 配置。
 - **人工验证项**：真实 GitHub OAuth、真实 GitLab 本地实例与 OAuth、真实企业微信 MCP、真实外部 MCP；企业微信机器人扫码与真实禅道 21.7.9 主流程已验证。自动化不冒充真实环境，步骤与通过标准见 [core-chain-checklist.md](core-chain-checklist.md) 第 4 节。
 - **验收记录**：环境、命令与结果、基线对照、范围核对、体积与依赖、人工项状态见 [acceptance-record.md](acceptance-record.md)。

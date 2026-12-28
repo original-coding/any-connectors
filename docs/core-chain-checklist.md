@@ -11,7 +11,7 @@
 | 自动化数据目录 / 端口 | `data/acceptance`（4515）、`data/acceptance-ui`（4516）、临时目录；不触碰 `tmp/acceptance` |
 | 假服务 | 假禅道 REST、假 GitLab REST、假远端 MCP、浏览器层模拟企业微信扫码、假 GitHub OAuth 配置 |
 | 自动化测试 | `npm test`：**97/97 通过**；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test`：通过（真实 Hacker News 动作） |
-| 文档 / 验收 / UI | `check-docs` 通过；`scripts/acceptance.mjs` 通过；`ui-check` **21 组通过**；`npm run verify` 通过 |
+| 文档 / 验收 / UI | `check-docs` 通过；`scripts/acceptance.mjs` 通过；`ui-check` **22 组通过**；`npm run verify` 通过 |
 | Provider 包与体积 | `measure-runtime` 通过；vendor 328 文件 / 1,853,004 bytes；`packages/` 8 文件；5 Provider / 237 动作 |
 | 脱敏截图 | [docs/acceptance/ui/](acceptance/ui/README.md)：**10 张** PNG；由 `UI_SCREENSHOT_DIR=docs/acceptance/ui` 显式生成 |
 | 真实环境 | Windows 10/11 与 Linux 部署通过；企业微信机器人扫码与消息/文档通过；禅道 21.7.9 首轮选定只读接口通过（补齐读接口待真实验证）；真实 GitLab 本地实例、真实 GitHub OAuth、企业微信 MCP URL、外部公网 MCP 未验证（第 4 节） |
@@ -158,7 +158,7 @@
 ## 5. 控制台与 UI 证据
 
 - 页面：连接器、Agent 接入、设置；连接器页包含列表、搜索/筛选、详情、接入表单、连接与动作调试、Provider 包管理。
-- 无头检查：21 组，覆盖导航/hash、列表与筛选、各接入表单、GitLab 自建 URL + PAT、OAuth、扫码回退、自定义 MCP、动作调试/指南、Provider 安装/重新安装/启停/卸载/导出/加载失败、Agent 页、设置页、备份恢复与重置、错误重试。
+- 无头检查：22 组，覆盖导航/hash、列表与筛选、各接入表单、GitLab 自建 URL + PAT、OAuth、扫码回退、自定义 MCP（含 JSON 导入）、动作调试/指南、Provider 安装/重新安装/启停/卸载/导出/加载失败、Agent 页、设置页、备份恢复与重置、错误重试。
 - 截图：10 张脱敏 PNG，覆盖连接器列表、安装弹窗、禅道详情、GitHub OAuth、动作调试、动作指南、Agent 页、设置页、导出结果与加载失败详情；说明与重生成命令见 [acceptance/ui/README.md](acceptance/ui/README.md)。
 
 ## 6. 状态汇总
@@ -173,4 +173,4 @@
 | Provider 包安装/重新安装/版本与更新提示/导出/加载失败降级/往返安装/本地模块缓存刷新 | 通过 |
 | Windows 与 Linux 部署、企业微信机器人、真实禅道主流程 | 通过（用户确认） |
 | 真实 GitLab 本地实例、真实 GitHub OAuth、真实企业微信 MCP、真实外部 MCP | 待验证（第 4 节） |
-| `npm test` / `npm run verify` / UI 21 组 / 截图 10 张 | 通过 |
+| `npm test` / `npm run verify` / UI 22 组 / 截图 10 张 | 通过 |

@@ -122,7 +122,7 @@ const fakeMcpServer = createServer(async (request, response) => {
   for await (const chunk of request) raw += chunk;
   let message;
   try { message = JSON.parse(raw); } catch { response.writeHead(400); response.end(); return; }
-  fakeMcp.requests.push({ method: message.method, apiKey: request.headers["x-api-key"] });
+  fakeMcp.requests.push({ method: message.method, apiKey: request.headers["x-api-key"], authorization: request.headers.authorization });
   if (message.method?.startsWith("notifications/")) { response.writeHead(202); response.end(); return; }
   const send = (result) => {
     response.writeHead(200, { "content-type": "application/json" });
@@ -1062,6 +1062,51 @@ try {
   await page.waitForSelector("#install-package");
   if (await page.$('[data-service="ui_fake_mcp"]')) throw new Error("删除后 no-auth MCP 卡片应消失。");
   pass("自定义 MCP（headers）保存/未验证标记/同步带 Header/禁用保留连接/删除清理");
+
+  // 粘贴 MCP JSON：解析 mcpServers 后跳转到手动表单，确认添加并保存 Authorization Bearer 请求头。
+  const jsonSecret = `ui-json-secret-${randomBytes(6).toString("hex")}`;
+  addSensitive(jsonSecret, "ui-json-secret");
+  await page.click("#add-mcp");
+  await page.click('[data-mcp-tab="json"]');
+  await page.waitForSelector("#mcp-json");
+  if (!(await page.$eval("#parse-mcp-json", (node) => node.disabled))) throw new Error("JSON 为空时解析按钮应禁用。");
+  await page.fill("#mcp-json", JSON.stringify({ mcpServers: { local_stdio: { command: "npx", args: ["-y", "fake-mcp"] } } }));
+  if (await page.$eval("#parse-mcp-json", (node) => node.disabled)) throw new Error("填写 JSON 后解析按钮应可用。");
+  await page.click("#parse-mcp-json");
+  await page.waitForSelector("#mcp-json-error:not([hidden])");
+  const stdioError = await page.textContent("#mcp-json-error");
+  if (!/stdio/.test(stdioError)) throw new Error(`stdio 配置应被明确拒绝：${stdioError}`);
+  if (await page.$eval("#mcp-json-panel", (node) => node.hidden)) throw new Error("stdio 解析失败时应停留在 JSON 页。");
+  await page.fill("#mcp-json", JSON.stringify({ mcpServers: {
+    ui_json_mcp: { url: fakeMcpEndpoint, headers: { Authorization: `Bearer ${jsonSecret}` } },
+    local_stdio: { command: "npx", args: ["-y", "fake-mcp"] },
+  } }));
+  await page.click("#parse-mcp-json");
+  await page.waitForFunction(() => document.querySelector("#mcp-name")?.value === "ui_json_mcp", undefined, { timeout: 10_000 });
+  const importNote = await page.textContent("#mcp-import-note");
+  if (!/stdio/.test(importNote)) throw new Error(`批量解析应提示已跳过 stdio：${importNote}`);
+  if ((await page.inputValue("#mcp-service")) !== "ui_json_mcp") throw new Error("JSON 解析后 service 未填入表单。");
+  if ((await page.inputValue("#mcp-endpoint")) !== fakeMcpEndpoint) throw new Error("JSON 解析后 URL 未填入表单。");
+  if ((await page.inputValue("#mcp-auth")) !== "headers") throw new Error("JSON 解析后鉴权方式未填入表单。");
+  if ((await page.inputValue("[data-header-name]")) !== "Authorization") throw new Error("JSON 解析后请求头名称未填入表单。");
+  if ((await page.inputValue("[data-header-prefix]")) !== "Bearer ") throw new Error("JSON 解析后请求头前缀未填入表单。");
+  if ((await page.inputValue("[data-header-value]")) !== jsonSecret) throw new Error("JSON 解析后请求头值未填入表单。");
+  if (await page.$eval("#mcp-json-panel", (node) => !node.hidden)) throw new Error("JSON 解析后应跳转到手动填写表单。");
+  await page.click("#create-mcp");
+  await page.waitForFunction(() => document.querySelector(".detail-head h1")?.textContent === "ui_json_mcp", undefined, { timeout: 20_000 });
+  await page.waitForSelector(".detail-head .badge.connected");
+  await waitText("远端 MCP 服务");
+  if (!fakeMcp.requests.some((entry) => entry.authorization === `Bearer ${jsonSecret}`)) throw new Error("JSON 解析的 Authorization Bearer 请求头未用于远端 MCP 连接。");
+  await assertNoText([jsonSecret], "JSON 解析填充后的 MCP 详情");
+  await openTab("actions");
+  await page.waitForSelector('[data-debug="ui_json_mcp.echo"]');
+  await openTab("overview");
+  // 清理 JSON 解析添加的服务与连接。
+  await page.click("#delete-mcp");
+  await page.click(".modal [data-ok]");
+  await page.waitForSelector("#install-package");
+  if (await page.$('[data-service="ui_json_mcp"]')) throw new Error("删除后 JSON 解析添加的 MCP 卡片应消失。");
+  pass("自定义 MCP（JSON 解析）：mcpServers 字段提取、跳转手动表单、Bearer 请求头保存与连接");
 
   // OAuth2 添加：自动发现失败给可操作提示；手动 OAuth 端点可创建、配置回显、授权入口可达。
   await page.click("#add-mcp");

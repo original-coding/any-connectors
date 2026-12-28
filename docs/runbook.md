@@ -118,7 +118,7 @@ sha256sum zentao-1.1.0.zip   # 与响应头 X-Package-SHA256 及界面显示的 
 - **OAuth**：在详情页填写 OAuth 客户端配置（`clientId`/`clientSecret` 等）并保存；按页面提示在 Provider 侧登记回调地址（默认 `<publicOrigin>/oauth/callback`）；点击“开始 OAuth 授权”打开授权页，完成后回到控制台刷新连接状态。已保存配置会回显 `clientId` 与 Provider 声明的非 secret 扩展字段（如 `workspace`），secret 不回显；只改 `clientId`/其他字段并保存时表单会合并已有 extra，不重填 secret 则保留同 clientId 的已存 secret。GitHub OAuth 为人工验证项。
 - **企业微信机器人**：详情页可扫码创建并绑定 API 模式智能机器人（二维码 5 分钟有效，扫码结果只读取一次，Secret 不返回浏览器）；也可按官网/字段链接手动填写 webhook 密钥，或选择自定义凭据填写 Bot ID 与 Secret。扫码失败/过期时可回退手动填写。
 - **企业微信 MCP**：按详情页的官网/接入帮助链接填写 MCP URL；内置路径使用真实 URL 验证；内网/本地测试可使用「添加远端 MCP」。
-- **自定义远端 MCP**：控制台「添加远端 MCP」或 `POST /api/mcp-services`；支持 Streamable HTTP / SSE 与 no-auth/headers/OAuth；保存后自动发现工具，后续可“测试并同步工具”、重命名或启停（`PATCH /api/custom-mcp/:service` 仅更新显示名与启停；端点、传输与鉴权创建后固定，与 OpenConnector 上游一致）。
+- **自定义远端 MCP**：控制台「添加远端 MCP」或 `POST /api/mcp-services`；支持 Streamable HTTP / SSE 与 no-auth/headers/OAuth；保存后自动发现工具，后续可“测试并同步工具”、重命名或启停（`PATCH /api/custom-mcp/:service` 仅更新显示名与启停；端点、传输与鉴权创建后固定，与 OpenConnector 上游一致）。弹窗内「粘贴 JSON」支持 `{"mcpServers": {...}}`、`{"servers": {...}}` 或单个服务器对象，识别 `url`/`serverUrl`/`endpoint`、`headers` 与 `type`/`transport`（含 `sse`）；解析后跳转到手动填写表单，用户确认提交即可。`Authorization: Bearer <token>` 等请求头值会按前缀/值拆分并填入表单，值作为本地连接凭据保存并触发工具同步；不支持本地 stdio。JSON 中含多个服务器时可在解析页选择。
 
 ### 4.4 运行实例验证与重启
 

@@ -1308,38 +1308,182 @@ function mcpOAuthFieldsHtml() {
   </div>`;
 }
 
+function splitMcpHeaderValue(value) {
+  const text = value == null ? "" : String(value);
+  const match = /^((?:Bearer|Basic|Token|Digest)\s+)(.+)$/i.exec(text);
+  if (!match) return { prefix: "", value: text };
+  return { prefix: match[1], value: match[2] };
+}
+
+function mcpServiceIdFromName(name) {
+  return String(name ?? "").normalize("NFKC").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 100);
+}
+
+function parseMcpJsonServer(name, raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("服务器配置必须是对象。");
+  const declared = typeof raw.transport === "string" && raw.transport.trim()
+    ? raw.transport.trim()
+    : (typeof raw.type === "string" ? raw.type.trim() : "");
+  const command = typeof raw.command === "string" ? raw.command.trim() : "";
+  if (declared.toLowerCase() === "stdio" || (!declared && command)) {
+    throw new Error("不支持本地 stdio，仅支持 Streamable HTTP / SSE。");
+  }
+  const endpoint = [raw.url, raw.serverUrl, raw.endpoint].find((value) => typeof value === "string" && value.trim());
+  if (!endpoint) throw new Error("缺少 url。");
+  let parsed;
+  try { parsed = new URL(endpoint.trim()); }
+  catch { throw new Error("url 不是有效的 HTTP(S) 地址。"); }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("url 必须是 http(s) 地址。");
+  const headerInput = raw.headers === undefined ? {} : raw.headers;
+  if (!headerInput || typeof headerInput !== "object" || Array.isArray(headerInput)) throw new Error("headers 必须是对象。");
+  const headers = Object.entries(headerInput).map(([headerName, headerValue]) => {
+    const key = String(headerName).trim();
+    if (!key) throw new Error("请求头名称不能为空。");
+    const { prefix, value } = splitMcpHeaderValue(headerValue);
+    return { name: key, prefix, value };
+  });
+  return {
+    name,
+    service: mcpServiceIdFromName(name),
+    endpoint: endpoint.trim(),
+    transport: declared.toLowerCase() === "sse" ? "sse" : "streamable_http",
+    authType: headers.length ? "headers" : "none",
+    headers,
+  };
+}
+
+function parseMcpJsonConfig(text) {
+  let data;
+  try { data = JSON.parse(text); }
+  catch { throw new Error("JSON 解析失败，请检查格式。"); }
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("JSON 内容为空或格式不正确。");
+  let entries;
+  const wrapper = data.mcpServers ?? data.servers;
+  if (wrapper !== undefined) {
+    if (!wrapper || typeof wrapper !== "object" || Array.isArray(wrapper)) throw new Error("mcpServers 必须是对象。");
+    entries = Object.entries(wrapper).map(([name, raw]) => ({ name: String(name).trim() || "MCP 服务", raw }));
+  } else if (typeof data.url === "string" || typeof data.serverUrl === "string" || typeof data.endpoint === "string" || typeof data.command === "string") {
+    const name = typeof data.name === "string" && data.name.trim()
+      ? data.name.trim()
+      : (typeof data.displayName === "string" && data.displayName.trim() ? data.displayName.trim() : "MCP 服务");
+    entries = [{ name, raw: data }];
+  } else {
+    throw new Error("JSON 里没有 mcpServers 对象。");
+  }
+  if (!entries.length) throw new Error("mcpServers 为空。");
+  const servers = [];
+  const errors = [];
+  for (const entry of entries) {
+    try { servers.push(parseMcpJsonServer(entry.name, entry.raw)); }
+    catch (error) { errors.push({ name: entry.name, message: error.message }); }
+  }
+  return { servers, errors };
+}
+
 async function openAddMcpModal() {
   const modal = openModal(`
     <h2>添加远端 MCP 服务</h2>
     <p class="modal-sub">使用 OpenConnector 自定义 MCP 服务接入 Streamable HTTP / SSE 远端服务。不支持本地 stdio。</p>
-    <div class="form-grid">
-      <div class="field"><label for="mcp-name">显示名称 *</label><input id="mcp-name" class="input" placeholder="Team inventory" autocomplete="off"></div>
-      <div class="field"><label for="mcp-service">service（可选）</label><input id="mcp-service" class="input" placeholder="team_inventory" autocomplete="off"></div>
-      <div class="field full"><label for="mcp-endpoint">MCP Endpoint URL *</label><input id="mcp-endpoint" class="input" placeholder="https://inventory.example.com/mcp" autocomplete="off"></div>
-      <div class="field"><label for="mcp-transport">传输</label><select id="mcp-transport"><option value="streamable_http">Streamable HTTP</option><option value="sse">SSE</option></select></div>
-      <div class="field"><label for="mcp-auth">鉴权</label><select id="mcp-auth"><option value="none">无需认证</option><option value="headers">API Key / Headers</option><option value="oauth2">OAuth</option></select></div>
+    <div class="tabs" id="mcp-add-tabs">
+      <button class="tab active" type="button" data-mcp-tab="form">手动填写</button>
+      <button class="tab" type="button" data-mcp-tab="json">粘贴 JSON</button>
     </div>
-    <div id="header-section" hidden><fieldset><legend>请求头</legend><div id="header-rows"></div><button class="button small mt" id="add-header" type="button">添加请求头</button><p class="help">保存服务后，在连接器详情中填写每个请求头的值（不会回显）；保存连接后会自动发现工具。</p></fieldset></div>
-    ${mcpOAuthFieldsHtml()}
-    <div id="mcp-error" class="alert error" hidden></div>
+    <div id="mcp-form-panel">
+      <div id="mcp-import-note" class="alert warn" hidden></div>
+      <div class="form-grid">
+        <div class="field"><label for="mcp-name">显示名称 *</label><input id="mcp-name" class="input" placeholder="Team inventory" autocomplete="off"></div>
+        <div class="field"><label for="mcp-service">service（可选）</label><input id="mcp-service" class="input" placeholder="team_inventory" autocomplete="off"></div>
+        <div class="field full"><label for="mcp-endpoint">MCP Endpoint URL *</label><input id="mcp-endpoint" class="input" placeholder="https://inventory.example.com/mcp" autocomplete="off"></div>
+        <div class="field"><label for="mcp-transport">传输</label><select id="mcp-transport"><option value="streamable_http">Streamable HTTP</option><option value="sse">SSE</option></select></div>
+        <div class="field"><label for="mcp-auth">鉴权</label><select id="mcp-auth"><option value="none">无需认证</option><option value="headers">API Key / Headers</option><option value="oauth2">OAuth</option></select></div>
+      </div>
+      <div id="header-section" hidden><fieldset><legend>请求头</legend><div id="header-rows"></div><button class="button small mt" id="add-header" type="button">添加请求头</button><p class="help">名称与前缀写入服务定义；值作为本地连接凭据保存，不会回显。全部值留空时可在连接器详情中补充。</p></fieldset></div>
+      ${mcpOAuthFieldsHtml()}
+      <div id="mcp-error" class="alert error" hidden></div>
+    </div>
+    <div id="mcp-json-panel" hidden>
+      <textarea id="mcp-json" class="input mt" rows="8" placeholder='{"mcpServers":{"example":{"url":"https://example.com/mcp","headers":{"Authorization":"Bearer <token>"}}}}'></textarea>
+      <p class="help">支持 <code>mcpServers</code>/<code>servers</code> 批量配置或单个服务器对象；识别 <code>url</code>/<code>serverUrl</code>/<code>endpoint</code>、<code>headers</code> 与 <code>type</code>/<code>transport</code>（含 sse）。不支持本地 stdio。</p>
+      <div class="field" id="mcp-json-server-row" hidden><label for="mcp-json-server">选择 JSON 中的服务器</label><select id="mcp-json-server"></select></div>
+      <div class="row"><button class="button primary" id="parse-mcp-json" type="button" disabled>解析并填充到表单</button></div>
+      <div id="mcp-json-error" class="alert error" hidden></div>
+    </div>
     <div class="modal-actions"><button class="button" data-close>取消</button><button class="button primary" id="create-mcp">添加服务</button></div>
   `, { wide: true });
-  let headers = [{ name: "Authorization", prefix: "Bearer " }];
+  let headers = [{ name: "Authorization", prefix: "Bearer ", value: "" }];
+  let jsonServers = [];
+  const setTab = (tab) => {
+    $$("[data-mcp-tab]", modal).forEach((button) => button.classList.toggle("active", button.dataset.mcpTab === tab));
+    $("#mcp-form-panel", modal).hidden = tab !== "form";
+    $("#mcp-json-panel", modal).hidden = tab !== "json";
+  };
   const drawHeaders = () => {
-    $("#header-rows", modal).innerHTML = headers.map((header, index) => `<div class="row mt" data-header-row="${index}"><input class="input" data-header-name placeholder="Header 名称" value="${esc(header.name)}" style="flex:1"><input class="input" data-header-prefix placeholder="前缀（可空）" value="${esc(header.prefix)}" style="flex:1"><button class="button small ghost" data-remove-header="${index}" type="button">移除</button></div>`).join("");
+    $("#header-rows", modal).innerHTML = headers.map((header, index) => `<div class="row mt" data-header-row="${index}"><input class="input" data-header-name placeholder="Header 名称" value="${esc(header.name)}" style="flex:1"><input class="input" data-header-prefix placeholder="前缀（可空）" value="${esc(header.prefix)}" style="flex:1"><input class="input" data-header-value type="password" placeholder="值（可空）" value="${esc(header.value)}" style="flex:1"><button class="button small ghost" data-remove-header="${index}" type="button">移除</button></div>`).join("");
     $$("[data-remove-header]", modal).forEach((button) => button.addEventListener("click", () => { headers.splice(Number(button.dataset.removeHeader), 1); drawHeaders(); }));
     $$("[data-header-name]", modal).forEach((input) => input.addEventListener("input", () => { headers[Number(input.closest("[data-header-row]").dataset.headerRow)].name = input.value; }));
     $$("[data-header-prefix]", modal).forEach((input) => input.addEventListener("input", () => { headers[Number(input.closest("[data-header-row]").dataset.headerRow)].prefix = input.value; }));
+    $$("[data-header-value]", modal).forEach((input) => input.addEventListener("input", () => { headers[Number(input.closest("[data-header-row]").dataset.headerRow)].value = input.value; }));
   };
   const syncAuthSections = () => {
     const type = $("#mcp-auth", modal).value;
     $("#header-section", modal).hidden = type !== "headers";
     $("#mcp-oauth-section", modal).hidden = type !== "oauth2";
   };
+  const fillFormFromJson = (server) => {
+    $("#mcp-name", modal).value = server.name;
+    $("#mcp-service", modal).value = server.service;
+    $("#mcp-endpoint", modal).value = server.endpoint;
+    $("#mcp-transport", modal).value = server.transport;
+    $("#mcp-auth", modal).value = server.authType;
+    headers = server.headers.length
+      ? server.headers.map((header) => ({ name: header.name, prefix: header.prefix, value: header.value }))
+      : [{ name: "Authorization", prefix: "Bearer ", value: "" }];
+    drawHeaders();
+    syncAuthSections();
+  };
   $("#mcp-auth", modal).addEventListener("change", syncAuthSections);
-  $("#add-header", modal).addEventListener("click", () => { headers.push({ name: "", prefix: "" }); drawHeaders(); });
+  $("#add-header", modal).addEventListener("click", () => { headers.push({ name: "", prefix: "", value: "" }); drawHeaders(); });
   drawHeaders();
   syncAuthSections();
+  $$("[data-mcp-tab]", modal).forEach((button) => button.addEventListener("click", () => setTab(button.dataset.mcpTab)));
+  const jsonInput = $("#mcp-json", modal);
+  const parseJsonButton = $("#parse-mcp-json", modal);
+  jsonInput.addEventListener("input", () => { parseJsonButton.disabled = !jsonInput.value.trim(); });
+  $("#mcp-json-server", modal).addEventListener("change", (event) => {
+    const server = jsonServers[Number(event.currentTarget.value)];
+    if (!server) return;
+    fillFormFromJson(server);
+    setTab("form");
+  });
+  parseJsonButton.addEventListener("click", () => {
+    const errorNode = $("#mcp-json-error", modal);
+    showError(errorNode, "");
+    let parsed;
+    try { parsed = parseMcpJsonConfig(jsonInput.value.trim()); }
+    catch (error) { showError(errorNode, error.message || "JSON 解析失败。"); return; }
+    const errorText = parsed.errors.map((entry) => `${entry.name}：${entry.message}`).join("；");
+    if (!parsed.servers.length) {
+      showError(errorNode, errorText || "没有可用的远端 MCP 服务器。");
+      return;
+    }
+    jsonServers = parsed.servers;
+    const serverSelect = $("#mcp-json-server", modal);
+    if (jsonServers.length > 1) {
+      serverSelect.innerHTML = jsonServers.map((server, index) => `<option value="${index}">${esc(server.name)}</option>`).join("");
+      $("#mcp-json-server-row", modal).hidden = false;
+    } else {
+      serverSelect.innerHTML = "";
+      $("#mcp-json-server-row", modal).hidden = true;
+    }
+    const notes = [];
+    if (errorText) notes.push(`已跳过：${errorText}`);
+    if (jsonServers.length > 1) notes.push(`JSON 含 ${jsonServers.length} 个服务器，已填充「${jsonServers[0].name}」；可在「粘贴 JSON」页切换。`);
+    const note = $("#mcp-import-note", modal);
+    note.hidden = notes.length === 0;
+    note.textContent = notes.join(" ");
+    fillFormFromJson(jsonServers[0]);
+    setTab("form");
+  });
   $("[data-close]", modal).addEventListener("click", closeModal);
   $("#create-mcp", modal).addEventListener("click", async () => {
     const button = $("#create-mcp", modal);
@@ -1354,10 +1498,17 @@ async function openAddMcpModal() {
     };
     const service = $("#mcp-service", modal).value.trim();
     if (service) body.service = service;
+    let headerValues = null;
     if (type === "headers") {
-      const rows = headers.filter((item) => item.name.trim()).map((item) => ({ name: item.name.trim(), prefix: item.prefix }));
+      const rows = headers.filter((item) => item.name.trim()).map((item) => ({ name: item.name.trim(), prefix: item.prefix, value: item.value ?? "" }));
       if (!rows.length) { showError(errorNode, "请至少添加一个请求头名称。"); return; }
-      body.auth.headers = rows;
+      const provided = rows.filter((row) => row.value !== "");
+      if (provided.length > 0 && provided.length !== rows.length) {
+        showError(errorNode, "请求头值请全部填写，或全部留空（留空时可在连接器详情中补充）。");
+        return;
+      }
+      body.auth.headers = rows.map(({ name, prefix }) => ({ name, prefix }));
+      if (provided.length) headerValues = Object.fromEntries(rows.map((row) => [row.name, row.value]));
     }
     if (type === "oauth2") {
       const clientId = $("#mcp-oauth-clientId", modal).value.trim();
@@ -1391,7 +1542,23 @@ async function openAddMcpModal() {
     setBusy(button, true, "添加中…");
     try {
       const result = await api("/api/mcp-services", { method: "POST", body });
-      closeModal(); toast("远端 MCP 服务已添加。", "ok");
+      let connectionError;
+      if (headerValues) {
+        try {
+          await api(`/api/connectors/${encodeURIComponent(result.service)}/connection`, {
+            method: "PUT",
+            body: { authType: "custom_credential", values: headerValues },
+          });
+        } catch (error) {
+          connectionError = error;
+        }
+      }
+      closeModal();
+      if (connectionError) {
+        toast(`远端 MCP 服务已添加，但请求头凭据保存失败：${connectionError.message || "请稍后重试。"}`, "error");
+      } else {
+        toast(headerValues ? "远端 MCP 服务已添加并保存请求头凭据。" : "远端 MCP 服务已添加。", "ok");
+      }
       await openConnectorAfterInstall(result.service);
     } catch (error) {
       showError(errorNode, error.message || "远端 MCP 服务添加失败。");
