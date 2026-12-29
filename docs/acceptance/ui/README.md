@@ -1,6 +1,6 @@
 # 控制台脱敏截图存档
 
-> 本目录保存 10 张控制台脱敏截图。截图来自自动化隔离环境（`data/acceptance-ui`、端口 4516、假禅道 REST、假 GitLab REST、假远端 MCP、浏览器层模拟企业微信扫码），**不是真实外部环境验证**。真实环境验证状态见 [验收记录](../../acceptance-record.md) 第 6 节与 [核心链路实施与验收清单](../../core-chain-checklist.md) 第 4 节。
+> 本目录保存控制台脱敏截图。截图来自自动化隔离环境（`data/acceptance-ui`、端口 4516、假禅道 REST、假 GitLab REST、假远端 MCP、浏览器层模拟企业微信扫码），**不是真实外部环境验证**。真实环境验证状态见 [验收记录](../../acceptance-record.md) 第 6 节与 [核心链路实施与验收清单](../../core-chain-checklist.md) 第 4 节。
 
 ## 截图与覆盖
 
@@ -27,20 +27,20 @@
 4. 动作调试与指南截图在真实执行前生成；若页面存在结果区域，会替换为 `[响应正文已脱敏]`。
 5. Agent 页在截图中把 Token 输入切为密码并替换为占位点，把配置片段中的当前 Token 替换为 `<RUNTIME_TOKEN>`，截图后恢复。
 6. 每次截图前扫描页面可见文本、隐藏文本、输入值、地址栏与标题，确认不包含本轮生成的运行时 Token、旧 Token、假禅道 Token/密码、OAuth client secret、MCP Header 凭据、扫码 Secret 等敏感值；命中即中止检查。
-7. 单张 PNG 超过 500KB 会中止检查；当前 10 张为 68–214KB。
+7. 单张 PNG 超过 500KB 会中止检查。
 
 运行 `./scripts/run.sh node scripts/ui-check.mjs`（`npm run verify` 中的 UI 检查）默认不写入本目录，只生成被忽略的 `data/acceptance-ui-result.png`；只有显式设置 `UI_SCREENSHOT_DIR` 才会重新生成存档截图。
 
 ## 重新生成
 
-环境：项目 Node v24.22.1（`.tools/node24`）、Chrome（`/opt/google/chrome/chrome` 或 `/opt/dsh-e2e` 的 Playwright）、Linux x86_64。只使用隔离数据目录 `data/acceptance-ui`（端口 4516）与假服务；不触碰 `tmp/acceptance` 人工验收环境。
+环境：项目 Node v24.22.1（`.tools/node24`）、`bash scripts/setup-env.sh` 准备到 `tmp/ui-deps` 的 playwright-core、Chrome（`/opt/google/chrome/chrome` 或 `/opt/dsh-e2e` 的 Playwright）、Linux x86_64。只使用隔离数据目录 `data/acceptance-ui`（端口 4516）与假服务；不触碰 `tmp/acceptance` 人工验收环境。
 
 ```bash
 bash scripts/setup-env.sh
 UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs
 ```
 
-`scripts/ui-check.mjs` 完成 22 组 UI 检查后会清理 `data/acceptance-ui` 与备份临时文件；成功后输出截图文件名与大小。截图与 [核心链路实施与验收清单](../../core-chain-checklist.md) 第 5 节对应。
+`scripts/ui-check.mjs` 完成 UI 检查后会清理 `data/acceptance-ui` 与备份临时文件；成功后输出截图文件名与大小。截图与 [核心链路实施与验收清单](../../core-chain-checklist.md) 第 5 节对应。
 
 ## 说明与边界
 

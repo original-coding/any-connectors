@@ -22,11 +22,12 @@
 | `npm test` | 98/98 通过，0 失败、0 跳过；覆盖真实 MCP 客户端端到端、`/v1` 等价、鉴权与越界、单连接、无审计、OpenAPI 23 路径、OAuth 配置与回调、自定义 MCP（含 JSON 导入与回环权限手动许可、OAuth2 回环拒绝）、最小 SQLite schema、应用版本号从 package.json 传递到健康检查/MCP/发布元数据、Provider 包安装/导出/重新安装与版本更新提示/加载失败降级/本地模块缓存刷新、禅道假 REST、GitLab 假 REST、企业微信扫码、生命周期与备份恢复 |
 | `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` | 通过；执行真实 Hacker News 外网动作 |
 | `node scripts/check-docs.mjs` | 通过；扫描全部 Markdown 文档，无断链 |
+| `npm run check:release-version` | 通过；当前提交的发布 tag 必须与 `package.json` 的 `version` 一致（不一致会失败） |
 | `npm run check:packages` | 通过；`packages/<service>/` 内容变更必须递增 `connector.json` 的独立版本号（未升版本会失败） |
 | `node scripts/acceptance.mjs` | 通过；独立端口 4515 / `data/acceptance`，覆盖健康检查、公开 `/openapi.json`、鉴权、Provider 包、`/v1`、MCP 4 工具与越界 404 |
 | `node scripts/ui-check.mjs` | 22 组通过；无 pageerror / JS console 错误；浏览器预期失败请求单独计数；`data/acceptance-ui` 隔离并清理 |
 | `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` | 通过；生成 10 张脱敏截图（68–214KB），逐张检查 |
-| `npm run verify` | 通过；串联包版本检查、测试、文档检查、独立验收与 UI 检查 |
+| `npm run verify` | 通过；串联发布版本检查、包版本检查、测试、文档检查、独立验收与 UI 检查 |
 | `node scripts/baseline.mjs` | 通过；原生 1.12.1 fixture 可复现，SHA-256 不变 |
 | `node scripts/measure-runtime.mjs` | 通过；数据见第 5 节 |
 

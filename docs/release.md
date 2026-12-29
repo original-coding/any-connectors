@@ -4,7 +4,7 @@
 
 ## 1. 产物与前提
 
-- **构建机**：Linux、git、bash、tar/gzip、Docker（构建 Linux 镜像）以及下载 Node 所需的 curl/wget；项目 Node 与 npm 由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`（固定 24.22.1），发布脚本会自动使用它。默认安装列表只准备项目 Node，系统运行依赖需已就绪；干净的 Ubuntu 22.04 可用 `bash scripts/setup-env.sh --full` 通过 apt 安装 curl、git、docker.io、docker-compose-v2 等可选系统依赖到系统，首次加入 docker 组后需重新登录。脚本只安装缺失项；检测到已有 Docker CE/Compose 时不会安装 docker.io，避免与 containerd.io 冲突。构建时需要访问 npm registry 与 nodejs.org；Windows Node 压缩包会缓存到 `dist/cache/`。
+- **构建机**：Linux、git、bash、tar/gzip、Docker（构建 Linux 镜像）以及下载 Node 所需的 curl/wget；项目 Node 与 npm 由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`（固定 24.22.1），发布脚本会自动使用它。默认安装列表准备项目 Node 与 UI 检查依赖（`tmp/ui-deps` 的 playwright-core），系统运行依赖需已就绪；干净的 Ubuntu 22.04 可用 `bash scripts/setup-env.sh --full` 通过 apt 安装 curl、git、docker.io、docker-compose-v2 等可选系统依赖到系统，首次加入 docker 组后需重新登录。脚本只安装缺失项；检测到已有 Docker CE/Compose 时不会安装 docker.io，避免与 containerd.io 冲突。构建时需要访问 npm registry 与 nodejs.org；Windows Node 压缩包会缓存到 `dist/cache/`。
 - **Linux 目标机**：Linux（架构与包名一致）、Docker Engine 与 Docker Compose v2，当前用户能执行 Docker；不需要 root、Node、npm 或 systemd。默认安装到 `~/any-connectors`，数据目录 `~/any-connectors/data`。
 - **Windows 目标机**：Windows 10/11 x64，PowerShell 5.1（系统自带）；不需要 Node、npm 或管理员权限。
 - **Linux 产物**：`any-connectors-<version>-<commit>[-dirty]-linux-<arch>.tar.gz` 与 `.sha256`，包含：
@@ -21,7 +21,7 @@
 
 ```sh
 git status --short          # 可选：确认当前分支/tag 与工作区改动
-bash scripts/setup-env.sh   # 首次准备项目 Node；release.sh 在缺失时也会自动准备
+bash scripts/setup-env.sh   # 首次准备项目 Node 与 UI 检查依赖；release.sh 在缺失时也会自动准备
 
 bash scripts/release.sh                       # 同时构建 Linux 与 Windows
 bash scripts/release.sh --platform linux      # 只构建 Linux
@@ -31,9 +31,10 @@ bash scripts/release.sh --skip-checks         # 跳过发布前检查
 
 - 构建始终基于**当前项目状态**，不需要 `--ref`/`--tag` 之类的分支或标签参数。要发布某个 tag，先 `git checkout <tag>`，再执行同一命令；当前分支、HEAD 上的 tag 与提交写入两个产物的 `release.json`。
 - `scripts/release.sh` 通过 `scripts/run.sh` 使用项目 Node/npm，默认执行 `npm ci`、`npm test` 与 `node scripts/check-docs.mjs`，再调用 `scripts/release.mjs`；`--skip-checks` 跳过发布前检查。
-- `scripts/setup-env.sh` 默认只准备项目 Node；`--list` 查看默认/全量列表，`--full` 只用于在 Ubuntu/Debian 上把可选系统依赖安装到系统。
+- `scripts/setup-env.sh` 默认准备项目 Node 与 UI 检查依赖 `playwright-core`（安装到 `tmp/ui-deps`）；`--list` 查看默认/全量列表，`--full` 只用于在 Ubuntu/Debian 上把可选系统依赖安装到系统。
 - 构建所用 Node 同时作为 Linux 镜像与 Windows 包内的运行时版本；版本必须满足 `engines.node`。Linux 镜像以 `ubuntu:22.04` 为基础，复制构建机 Node 与系统 CA 证书；Windows Node 从 nodejs.org 下载并按 `SHASUMS256.txt` 校验。
 - 工作区有未提交改动或未跟踪文件时，这些内容进入产物，产物名带 `-dirty`，`release.json` 标记 `dirty: true`；正式发布应使用干净 checkout 的 tag 或提交。
+- 当前提交若带 `vX.Y.Z` 发布 tag，tag 必须与 `package.json` 的 `version` 完全一致；不一致会中止构建。发布 tag 与版本检查由 `scripts/release.mjs` 与 `npm run verify` 共同执行。
 - 当前状态必须包含 `deploy/linux/`、`deploy/windows/` 与 `deploy/docker/` 发布套件；不包含这些文件的旧 tag 会构建失败。
 - Linux 镜像构建需要本机 Docker；只构建 Windows 包不需要 Docker。Windows 包在 Linux 上交叉构建；Windows 安装入口、托盘、菜单与开机自启已在 Windows 10/11 真机验收。
 - 构建输出：Linux 与 Windows 产物及 `.sha256` 位于 `dist/release/`；可用 `sha256sum -c <产物>.sha256` 校验。

@@ -13,6 +13,7 @@
     "test": "bash scripts/run.sh node --test --test-concurrency=1 test/*.test.js",
     "check": "bash scripts/run.sh node scripts/check-docs.mjs",
     "check:packages": "bash scripts/run.sh node scripts/check-package-versions.mjs",
+    "check:release-version": "bash scripts/run.sh node scripts/check-release-version.mjs",
     "verify": "bash scripts/run.sh node scripts/verify.mjs",
     "release": "bash scripts/release.sh",
     "postinstall": "node scripts/prune-runtime.mjs",

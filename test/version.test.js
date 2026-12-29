@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { loadConfig } from "../src/config.js";
 import { connectMcpClient, makeApp, mountApp, TOKEN } from "./helpers.js";
+import { assertReleaseVersion } from "../scripts/release-version.mjs";
 
 test("应用版本号来自 package.json，并传递到健康检查、MCP 与 Windows 安装版本", async () => {
   const manifest = JSON.parse(await readFile("package.json", "utf8"));
@@ -12,6 +13,8 @@ test("应用版本号来自 package.json，并传递到健康检查、MCP 与 Wi
   assert.match(installScript, /release\.json/);
   assert.match(installScript, /app\\package\.json/);
   assert.equal(installScript.includes(`$version = '${manifest.version}'`), false, "Windows 安装脚本不应硬编码应用版本");
+  assert.doesNotThrow(() => assertReleaseVersion(manifest.version, [`v${manifest.version}`, "release-note"]));
+  assert.throws(() => assertReleaseVersion("0.0.1", [`v${manifest.version}`]), /不一致/);
 
   const ctx = await makeApp({ version: "9.9.9" });
   const mounted = await mountApp(ctx.app);

@@ -26,10 +26,10 @@
 
 项目 Node 固定为 24.22.1，由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`；`./scripts/run.sh` 会在缺失时自动准备。项目脚本、npm 脚本和发布构建都使用这个 Node，不需要手动修改 `PATH`。
 
-默认安装列表只准备项目 Node，并假定系统已有 curl/wget、git、Docker 等运行依赖。`--full` 是可选全量列表，只在 Ubuntu/Debian 上通过 apt 把 curl、git、Docker Engine、Docker Compose v2 等系统依赖安装到系统，不进入项目目录；如果脚本把当前用户加入 docker 组，需要重新登录后 docker 命令才可用。脚本只安装缺失项；检测到已有 Docker CE/Compose 时会跳过 `docker.io`/`docker-compose-v2`，避免与 `containerd.io` 冲突。
+默认安装列表准备项目 Node 与 UI 检查依赖 `playwright-core`（安装到 `tmp/ui-deps`），并假定系统已有 curl/wget、git、Docker 等运行依赖。`--full` 是可选全量列表，只在 Ubuntu/Debian 上通过 apt 把 curl、git、Docker Engine、Docker Compose v2 等系统依赖安装到系统，不进入项目目录；如果脚本把当前用户加入 docker 组，需要重新登录后 docker 命令才可用。脚本只安装缺失项；检测到已有 Docker CE/Compose 时会跳过 `docker.io`/`docker-compose-v2`，避免与 `containerd.io` 冲突。
 
 ```sh
-bash scripts/setup-env.sh                  # 默认：仅项目 Node
+bash scripts/setup-env.sh                  # 默认：项目 Node + UI 检查依赖
 # bash scripts/setup-env.sh --full         # 干净 Ubuntu 22.04：同时把系统可选依赖装到系统
 ./scripts/run.sh npm ci
 ./scripts/run.sh npm start                 # http://127.0.0.1:4310
@@ -41,19 +41,19 @@ bash scripts/setup-env.sh                  # 默认：仅项目 Node
 主要命令（`./scripts/run.sh <命令>` 使用项目 Node/npm；项目脚本和 npm 脚本会自动使用它）：
 
 ```sh
-./scripts/run.sh npm test                  # 自动化测试（98 项；离线部分，禅道/GitLab/远端 MCP 使用假服务）
+./scripts/run.sh npm test                  # 自动化测试（离线部分；禅道/GitLab/远端 MCP 使用假服务）
 ANY_CONNECTORS_NETWORK_TESTS=1 ./scripts/run.sh npm test   # 额外执行未修改 Hacker News Provider 的外网动作
 ./scripts/run.sh node scripts/check-docs.mjs               # 文档相对链接检查
 ./scripts/run.sh node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）
-./scripts/run.sh node scripts/ui-check.mjs                 # 22 组无头浏览器 UI 检查（data/acceptance-ui、4516；需本机 Chrome + playwright-core）
-UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs   # 重新生成 10 张脱敏截图到 docs/acceptance/ui/
+./scripts/run.sh node scripts/ui-check.mjs                 # 无头浏览器 UI 检查（data/acceptance-ui、4516；需本机 Chrome + setup-env 准备的 tmp/ui-deps）
+UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs   # 重新生成脱敏截图到 docs/acceptance/ui/
 ./scripts/run.sh npm run verify            # 测试 + 文档检查 + 独立验收 + UI 检查
 bash scripts/release.sh                   # 基于当前项目状态：发布前检查 + 构建 Linux Docker Compose 与 Windows 托盘安装包
 ./scripts/run.sh node scripts/measure-runtime.mjs          # 复测 vendor/依赖体积与启动数据
 ./scripts/run.sh node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网在临时目录安装原生依赖）
 ```
 
-测试基线：`npm test` 98 项；`ui-check` 22 组；脱敏截图 10 张；原生基线 fixture `test/fixtures/native-baseline-1.12.1.json` 对照 5→4 工具、58→23 条路径与无审计/guide schema 适配。验收记录与人工验证项见 [验收记录](docs/acceptance-record.md)、[核心链路清单](docs/core-chain-checklist.md) 与 [UI 截图](docs/acceptance/ui/README.md)。
+测试数量、UI 组数与截图清单以 [验收记录](docs/acceptance-record.md) 为准；原生基线 fixture `test/fixtures/native-baseline-1.12.1.json` 对照 5→4 工具、58→23 条路径与无审计/guide schema 适配。验收记录与人工验证项见 [验收记录](docs/acceptance-record.md)、[核心链路清单](docs/core-chain-checklist.md) 与 [UI 截图](docs/acceptance/ui/README.md)。
 
 开发与自动化验收使用仓库工作区：开发 `data/default`（端口 4310），`npm run verify` / `scripts/acceptance.mjs` 的 `data/acceptance`（端口 4515），`npm run test:ui` 的 `data/acceptance-ui`（端口 4516）。人工验收环境为独立部署，默认 `tmp/acceptance`（端口 4320），从提交快照部署，不随开发提交自动更新，且仅在明确要求时创建/启动/更新/重置。生产部署默认端口为 Linux `4330`、Windows `4331`，与开发 `4310`、人工验收 `4320`、自动化验收 `4515/4516` 区分，可在同一环境共存：
 

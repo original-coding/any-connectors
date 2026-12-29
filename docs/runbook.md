@@ -4,7 +4,7 @@
 
 ## 1. 前置条件
 
-- 项目 Node 固定为 24.22.1，由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`；`./scripts/run.sh <命令>` 与项目脚本自动使用它，不需要手动修改 `PATH`。默认安装列表只准备项目 Node，系统运行依赖（curl/wget、git、Docker 等）需已就绪；干净的 Ubuntu 22.04 可用 `bash scripts/setup-env.sh --full` 将这些可选系统依赖安装到系统。
+- 项目 Node 固定为 24.22.1，由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`；`./scripts/run.sh <命令>` 与项目脚本自动使用它，不需要手动修改 `PATH`。默认安装列表准备项目 Node 与 UI 检查依赖（`tmp/ui-deps` 的 playwright-core），系统运行依赖（curl/wget、git、Docker 等）需已就绪；干净的 Ubuntu 22.04 可用 `bash scripts/setup-env.sh --full` 将这些可选系统依赖安装到系统。
 - npm 可访问 registry（安装依赖、首次运行原生基线脚本时需要；已安装/缓存后可离线）。
 - 浏览器使用现代 Chrome/Firefox；控制台不依赖 CDN 或前端构建链。
 
@@ -122,6 +122,7 @@ sha256sum zentao-1.1.0.zip   # 与响应头 X-Package-SHA256 及界面显示的 
 - **自定义 MCP 回环访问**：默认不允许访问 `127.0.0.1`、`localhost`、`::1` 等回环地址。确需连接受控本机 MCP 服务时，在添加表单中手动勾选「允许访问本机回环网络（仅此服务）」，或在连接器详情中按服务授予；仅 no-auth/headers 支持，OAuth2 不支持回环；JSON 解析不会自动授予权限。授权后仍阻止 link-local、云元数据、multicast 与其他保留地址；撤销后下一次同步或调用即受现有策略拒绝。
 ### 4.4 运行实例验证与重启
 
+- 只读查看与变更授权：用户只要求访问或查看实例时，只做只读检查，不重装包、不重启进程、不更新部署或修改实例数据；这些变更需用户明确要求。
 - 仓库代码与部署实例分离：`npm test`、`npm run verify` 或包文件在仓库中更新，不代表某个已部署实例已经生效。以实例的 `/api/connectors/:service`（动作数量、包版本/校验和）或实际 MCP `search_actions` 结果为准。检查时不要把运行时 Token 写进命令输出或文档；实例 Token 来自该实例数据目录的 `settings.json`（开发环境可用 `./scripts/run.sh npm run token`）。
 - Provider 包更新：先在实例的「安装 Provider 包」弹窗或连接器详情点击「重新安装」，或调用 `POST /api/packages/install` 并传 `{"service":"<service>"}`；当前实现会在重建 runtime 时从独立加载副本导入自定义入口，无需重启应用进程。若实例仍运行旧构建（包安装后动作仍不更新），再重启应用进程。
 - 应用代码更新（`src/`、`public/`、`scripts/` 等）：必须重新构建并部署到实例，或重启实例应用进程；仅重新安装 Provider 包不会更新应用代码。
@@ -187,17 +188,18 @@ cd tmp/acceptance && ./acceptance-env.sh token         # 该环境 Token
 ```sh
 ./scripts/run.sh npm test                                  # 离线自动化测试
 ANY_CONNECTORS_NETWORK_TESTS=1 ./scripts/run.sh npm test   # 额外执行未修改 Hacker News 外网动作
+./scripts/run.sh npm run check:release-version            # 当前提交的发布 tag 必须与 package.json version 一致
 ./scripts/run.sh npm run check:packages                    # 包内容变化必须递增独立版本号
 ./scripts/run.sh node scripts/check-docs.mjs               # 文档相对链接检查
 ./scripts/run.sh node scripts/acceptance.mjs               # 独立端口/数据目录验收（data/acceptance、4515）
-./scripts/run.sh node scripts/ui-check.mjs                 # 无头 Chrome UI 检查（data/acceptance-ui、4516；需 Chrome + playwright-core）
+./scripts/run.sh node scripts/ui-check.mjs                 # 无头 Chrome UI 检查（data/acceptance-ui、4516；需 Chrome + setup-env 准备的 tmp/ui-deps）
 UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs   # 重新生成脱敏截图到 docs/acceptance/ui/
 ./scripts/run.sh npm run verify                            # 测试 + 文档检查 + 独立验收 + UI 检查
 ./scripts/run.sh node scripts/measure-runtime.mjs          # 复测 vendor/依赖体积与启动数据
 ./scripts/run.sh node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网安装原生依赖，见第 7 节）
 ```
 
-`npm run verify` 运行包版本检查、测试、文档检查、独立验收环境（`data/acceptance`、端口 `4515`）与无头 UI 检查；完成后清理自动化验收数据，不读取/覆盖 `data/default` 与人工验收环境。UI 检查使用 `data/acceptance-ui` 与端口 `4516`；缺少本机 Chrome 与 `playwright-core` 时明确跳过。普通 `ui-check` 只写被忽略的 `data/acceptance-ui-result.png`；仅当设置 `UI_SCREENSHOT_DIR` 时写入 `docs/acceptance/ui/`（脱敏 PNG + README，完整清单见 [docs/acceptance/ui/](acceptance/ui/README.md)）；自动化数量以 [acceptance-record.md](acceptance-record.md) 为准。
+`npm run verify` 运行包版本检查、测试、文档检查、独立验收环境（`data/acceptance`、端口 `4515`）与无头 UI 检查；完成后清理自动化验收数据，不读取/覆盖 `data/default` 与人工验收环境。UI 检查使用 `data/acceptance-ui` 与端口 `4516`；缺少本机 Chrome 或 `tmp/ui-deps` 中的 `playwright-core` 时明确跳过；先执行 `bash scripts/setup-env.sh` 准备。普通 `ui-check` 只写被忽略的 `data/acceptance-ui-result.png`；仅当设置 `UI_SCREENSHOT_DIR` 时写入 `docs/acceptance/ui/`（脱敏 PNG + README，完整清单见 [docs/acceptance/ui/](acceptance/ui/README.md)）；自动化数量以 [acceptance-record.md](acceptance-record.md) 为准。
 
 `./scripts/run.sh node scripts/baseline.mjs` 从完整 1.12.1 tarball 解出原生包到 `tmp/baseline/native/package`，首次或依赖缺失时在解出目录内执行 `npm install --omit=dev --ignore-scripts --no-audit --no-fund`（使用可写 `npm_config_cache`，默认仓库 `tmp/npm-cache`；需网络）；之后复用已装依赖。输出 `test/fixtures/native-baseline-1.12.1.json` 与 `tmp/baseline/samples.json`，自检失败或依赖安装失败以非 0 退出。复现与基线事实见 [baseline-comparison.md](reference/baseline-comparison.md)。
 

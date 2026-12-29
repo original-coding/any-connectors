@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
+import { assertReleaseVersion } from "./release-version.mjs";
 
 const SCRIPT_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const HELP = `用法: node scripts/release.mjs [选项]
@@ -219,6 +220,8 @@ async function main() {
 
   const version = source.version;
   if (!version) fail("package.json 缺少 version");
+  try { assertReleaseVersion(version, tags); }
+  catch (error) { fail(error.message); }
   const shortCommit = commit.slice(0, 7);
   const baseName = `any-connectors-${version}-${shortCommit}${dirty ? "-dirty" : ""}`;
   const outDir = resolve(root, options.out);

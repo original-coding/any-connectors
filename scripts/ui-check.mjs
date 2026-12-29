@@ -8,16 +8,21 @@ import { createHash, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { unzipSync } from "fflate";
 
+const projectRequire = createRequire(new URL("../package.json", import.meta.url));
 let chromium;
 try {
-  ({ chromium } = await import("playwright-core"));
+  ({ chromium } = projectRequire("./tmp/ui-deps/node_modules/playwright-core"));
 } catch {
   try {
-    const require = createRequire("/opt/dsh-e2e/package.json");
-    ({ chromium } = require("playwright-core"));
+    ({ chromium } = await import("playwright-core"));
   } catch {
-    console.log("跳过 UI 无头检查：未找到 playwright-core。");
-    process.exit(0);
+    try {
+      const require = createRequire("/opt/dsh-e2e/package.json");
+      ({ chromium } = require("playwright-core"));
+    } catch {
+      console.log("跳过 UI 无头检查：未找到 playwright-core；请先执行 bash scripts/setup-env.sh 准备 tmp/ui-deps 依赖。");
+      process.exit(0);
+    }
   }
 }
 const executablePath = [process.env.CHROME_PATH, "/opt/google/chrome/chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((candidate) => candidate && existsSync(candidate));

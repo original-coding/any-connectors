@@ -77,6 +77,7 @@
 - 人工验收环境使用独立部署，默认位于项目 `tmp/acceptance`（端口 4320、数据 `tmp/acceptance/data`），从提交快照部署，不随开发提交自动更新。
 - 生产部署默认端口为 Linux `4330`、Windows `4331`；开发 `4310`、人工验收 `4320`、自动化验收 `4515/4516` 与之区分。
 - **运行实例验证**：仓库改动、`npm test` 通过或包文件更新，不代表某个已部署实例已经生效；用户询问实例的 MCP/动作时，以该实例的 `/api/connectors/:service` 或实际 MCP 结果为准。Provider 包更新需在实例重新安装并重建 runtime，`src/`、`public/` 等应用代码变更需重新部署或重启应用进程；实例位置、重装与重启步骤见 [docs/runbook.md](docs/runbook.md)。
+- **只读查看与实例变更**：用户只要求访问或查看运行实例时，默认只做只读检查，不重装 Provider 包、不重启应用进程、不更新部署、不修改实例数据；重新安装包、重启服务、部署新代码或修改实例数据需用户明确要求。
 - **未明确要求时不得创建、启动、更新或重置人工验收环境**；只有用户明确要求时才执行 `scripts/acceptance-env.sh deploy`、`start`、`reset` 等操作。开发提交、自动测试与浏览器检查不得触碰它。
 - 验收证据只写环境、端口、数据目录与命令；不写 Token、凭据或请求/响应正文。
 
@@ -84,7 +85,7 @@
 
 开发启动、Token、测试、自动化验收、人工验收环境部署/管理、UI 检查与 Provider 包处理见 [docs/runbook.md](docs/runbook.md) 与 [docs/acceptance-env.md](docs/acceptance-env.md)。
 
-项目 Node 固定为 24.22.1，由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`；`./scripts/run.sh <命令>` 使用项目 Node/npm（项目脚本与 npm 脚本自动使用）。默认安装列表只准备项目 Node，系统运行依赖（curl/git/Docker 等）需已就绪；干净 Ubuntu 22.04 可用 `bash scripts/setup-env.sh --full` 将这些可选系统依赖安装到系统。常用门禁：`./scripts/run.sh npm test`、`ANY_CONNECTORS_NETWORK_TESTS=1 ./scripts/run.sh npm test`、`./scripts/run.sh npm run check:packages`、`./scripts/run.sh node scripts/check-docs.mjs`、`./scripts/run.sh node scripts/acceptance.mjs`、`./scripts/run.sh node scripts/ui-check.mjs`、`./scripts/run.sh npm run verify`、`./scripts/run.sh node scripts/measure-runtime.mjs`、`./scripts/run.sh node scripts/baseline.mjs`（首次需联网安装原生依赖）。UI 截图入档：`UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs`；自动化数量、UI 检查组数与截图清单以 [docs/acceptance-record.md](docs/acceptance-record.md) 与 [docs/acceptance/ui/README.md](docs/acceptance/ui/README.md) 为准，自动化结果与人工项登记到 [docs/acceptance-record.md](docs/acceptance-record.md) 与 [docs/core-chain-checklist.md](docs/core-chain-checklist.md)。
+项目 Node 固定为 24.22.1，由 `bash scripts/setup-env.sh` 准备到 `.tools/node24`；`./scripts/run.sh <命令>` 使用项目 Node/npm（项目脚本与 npm 脚本自动使用）。默认安装列表准备项目 Node 与 UI 检查依赖（`tmp/ui-deps` 的 playwright-core），系统运行依赖（curl/git/Docker 等）需已就绪；干净 Ubuntu 22.04 可用 `bash scripts/setup-env.sh --full` 将这些可选系统依赖安装到系统。常用门禁：`./scripts/run.sh npm test`、`ANY_CONNECTORS_NETWORK_TESTS=1 ./scripts/run.sh npm test`、`./scripts/run.sh npm run check:release-version`、`./scripts/run.sh npm run check:packages`、`./scripts/run.sh node scripts/check-docs.mjs`、`./scripts/run.sh node scripts/acceptance.mjs`、`./scripts/run.sh node scripts/ui-check.mjs`、`./scripts/run.sh npm run verify`、`./scripts/run.sh node scripts/measure-runtime.mjs`、`./scripts/run.sh node scripts/baseline.mjs`（首次需联网安装原生依赖）。UI 截图入档：`UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs`；自动化数量、UI 检查组数与截图清单以 [docs/acceptance-record.md](docs/acceptance-record.md) 与 [docs/acceptance/ui/README.md](docs/acceptance/ui/README.md) 为准，自动化结果与人工项登记到 [docs/acceptance-record.md](docs/acceptance-record.md) 与 [docs/core-chain-checklist.md](docs/core-chain-checklist.md)。
 
 ## 约定
 

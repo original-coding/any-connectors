@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # 准备项目 Node 环境。
-# 默认安装列表：仅指定版本的 Node，安装到 .tools/node24。
-# 全量安装列表：项目 Node + 可选系统依赖（通过 apt 安装到系统，不进入项目目录）。
+# 默认安装列表：指定版本的 Node（.tools/node24）+ UI 检查依赖 playwright-core（tmp/ui-deps）。
+# 全量安装列表：默认列表 + 可选系统依赖（通过 apt 安装到系统，不进入项目目录）。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 TOOLS_DIR="$ROOT/.tools"
 NODE_DIR="$TOOLS_DIR/node24"
+UI_DEPS_DIR="$ROOT/tmp/ui-deps"
+UI_PLAYWRIGHT_VERSION="1.60.0"
 VERSION_FILE="$ROOT/.node-version"
 FULL_PACKAGES=(
   ca-certificates curl git tar gzip mawk coreutils
@@ -23,7 +25,8 @@ usage() {
 用法: bash scripts/setup-env.sh [选项]
 
 默认安装列表:
-  只准备项目 Node（按 .node-version 下载到 .tools/node24）。
+  准备项目 Node（按 .node-version 下载到 .tools/node24）与 UI 检查依赖
+  playwright-core（安装到 tmp/ui-deps）。
   默认模式假定系统已有 curl/wget、tar、gzip、awk、sha256sum、git、docker 等运行依赖。
   建议以普通用户运行；需要安装系统依赖时由脚本内部调用 sudo，不要用 sudo 运行整个脚本。
 
@@ -56,8 +59,10 @@ NODE_VERSION="$(tr -d ' \r\n' < "$VERSION_FILE")"
 if [ "$LIST" -eq 1 ]; then
   echo "默认安装列表:"
   echo "  - Node v$NODE_VERSION -> $NODE_DIR"
+  echo "  - UI 检查依赖 playwright-core@$UI_PLAYWRIGHT_VERSION -> $UI_DEPS_DIR"
   echo "全量安装列表:"
   echo "  - Node v$NODE_VERSION -> $NODE_DIR"
+  echo "  - UI 检查依赖 playwright-core@$UI_PLAYWRIGHT_VERSION -> $UI_DEPS_DIR"
   echo "  - 系统包（apt，安装到系统；只安装缺失项）: ${FULL_PACKAGES[*]}"
   exit 0
 fi
@@ -107,7 +112,7 @@ warn_optional_tools() {
   fi
   if [ "${#missing[@]}" -gt 0 ]; then
     echo "提示: 缺少可选系统依赖: ${missing[*]}"
-    echo "默认安装列表只准备项目 Node；在 Ubuntu 22.04 上可执行 bash scripts/setup-env.sh --full 安装到系统。"
+    echo "默认安装列表准备项目 Node 与 UI 检查依赖；在 Ubuntu 22.04 上可执行 bash scripts/setup-env.sh --full 安装系统依赖。"
   elif command -v docker >/dev/null 2>&1 && ! docker info >/dev/null 2>&1; then
     echo "提示: docker 已安装但当前用户暂时无法访问 Docker daemon；请确认 daemon 已启动，加入 docker 组后需重新登录。"
   fi
@@ -182,16 +187,45 @@ install_full_packages() {
   fi
 }
 
+ensure_ui_deps() {
+  local package_file="$UI_DEPS_DIR/node_modules/playwright-core/package.json"
+  local installed=""
+  if [ -f "$package_file" ]; then
+    installed="$("$NODE_DIR/bin/node" -e "try{process.stdout.write(String(require(process.argv[1]).version))}catch{}" "$package_file" 2>/dev/null || true)"
+  fi
+  if [ "$installed" = "$UI_PLAYWRIGHT_VERSION" ]; then
+    echo "UI 检查依赖已准备: playwright-core@$UI_PLAYWRIGHT_VERSION ($UI_DEPS_DIR)"
+    return 0
+  fi
+  mkdir -p "$UI_DEPS_DIR"
+  cat > "$UI_DEPS_DIR/package.json" <<EOF
+{
+  "name": "any-connectors-ui-deps",
+  "private": true,
+  "dependencies": {
+    "playwright-core": "$UI_PLAYWRIGHT_VERSION"
+  }
+}
+EOF
+  echo "安装 UI 检查依赖 playwright-core@$UI_PLAYWRIGHT_VERSION -> $UI_DEPS_DIR"
+  (
+    cd "$UI_DEPS_DIR"
+    PATH="$NODE_DIR/bin:$PATH" npm_config_cache="${npm_config_cache:-$ROOT/tmp/npm-cache}" \
+      npm install --no-audit --no-fund --ignore-scripts --package-lock=false --prefer-offline
+  )
+}
+
 if [ "$FULL" -eq 1 ]; then
   install_full_packages
 else
-  echo "安装列表: 默认（仅项目 Node）"
+  echo "安装列表: 默认（项目 Node + UI 检查依赖）"
 fi
 
 ensure_base_tools
 
 if [ -x "$NODE_DIR/bin/node" ] && [ "$("$NODE_DIR/bin/node" -v 2>/dev/null)" = "v$NODE_VERSION" ]; then
   echo "项目 Node 已准备: $NODE_DIR (v$NODE_VERSION)"
+  ensure_ui_deps
   warn_optional_tools
   exit 0
 fi
@@ -242,5 +276,6 @@ mkdir -p "$TOOLS_DIR"
 rm -rf "$NODE_DIR"
 mv "$EXTRACTED" "$NODE_DIR"
 echo "项目 Node 已准备: $NODE_DIR (v$NODE_VERSION)"
+ensure_ui_deps
 echo "使用示例: ./scripts/run.sh npm ci"
 warn_optional_tools
