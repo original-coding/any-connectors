@@ -42,9 +42,9 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 目标行为 | 保存前执行 Provider 校验器；失败不覆盖旧连接、提示脱敏可操作；无校验器允许保存并标记“未验证”；no-auth 使用虚拟连接；凭据不回显、不写日志。 |
-| 实现 | `saveConnection()`/`deleteConnection()`；校验状态由 `connector.json` 的 `credentialValidation` 显式声明；`upstreamError()` 只透出运行时结构化错误消息。 |
-| 验证证据 | `test/onboarding.test.js`（校验成功/失败、旧连接保留、未验证 Provider、no-auth、日志脱敏）；`test/zentao.test.js`；`test/lifecycle.test.js`（凭据不进入日志、错误或备份文件名）；UI 检查（禅道校验成功/失败、删除/重建、禁用/卸载保留规则）。 |
+| 目标行为 | 保存前执行 Provider 校验器；失败不覆盖旧连接、提示脱敏可操作；无校验器允许保存并标记“未验证”；no-auth 使用虚拟连接；凭据不回显、不写日志；已保存凭据定期重校验，失败显示连接异常，恢复后清除。 |
+| 实现 | `saveConnection()`/`deleteConnection()`；校验状态由 `connector.json` 的 `credentialValidation` 显式声明；`upstreamError()` 只透出运行时结构化错误消息；后台定期调用运行时内部连接检查并保存 `healthCheckedAt`/`healthErrorCode`。 |
+| 验证证据 | `test/onboarding.test.js`（校验成功/失败、旧连接保留、未验证 Provider、no-auth、日志脱敏）；`test/gitlab.test.js`（保存凭据定期检查、失效/恢复与连接异常状态）；`test/zentao.test.js`；`test/lifecycle.test.js`（凭据不进入日志、错误或备份文件名）；UI 检查（禅道校验成功/失败、删除/重建、禁用/卸载保留规则）。 |
 | 状态 | 通过（自动化）；真实禅道校验见第 4 节。 |
 
 #### 3.2 OAuth（配置 → 授权 → 回调）
@@ -60,9 +60,9 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 目标行为 | 添加 Streamable HTTP / SSE 与 no-auth/headers/oauth2；粘贴 JSON 解析字段并填充手动表单（不支持 stdio）；按服务手动许可回环访问（仅 no-auth/headers，OAuth2 不支持）；测试并同步工具；同步失败保留工具与连接并显示错误；启停、改名、删除；端点/传输/鉴权创建后固定；错误脱敏。 |
+| 目标行为 | 添加 Streamable HTTP / SSE 与 no-auth/headers/oauth2；粘贴 JSON 解析字段并填充手动表单（不支持 stdio）；按服务手动许可回环访问（仅 no-auth/headers，OAuth2 不支持）；测试并同步工具；定期连接检查并刷新工具，失败显示连接异常且恢复后清除；同步失败保留工具与连接并显示错误；启停、改名、删除；端点/传输/鉴权创建后固定；错误脱敏。 |
 | 实现 | `addMcpService()`/`updateMcpService()`/`syncMcpService()`/`deleteMcpService()`/`enableConnector()`/`disableConnector()`；`public/app.js` 的 MCP 添加、JSON 解析填充、回环许可、同步、重命名与空态；runtime 按记录透传 `allowLoopback`。 |
-| 验证证据 | `test/onboarding.test.js`（headers 连接、同步失败保留工具、改名冲突、禁用保留连接、删除、Action ID 含 `-`/`.`、OAuth 自动发现失败提示与手动端点）；`test/mcp.test.js`（同步失败、未连接错误、回环默认拒绝/显式许可/OAuth2 与保留地址拒绝/撤销后同步失败）；UI 检查（自定义 MCP、JSON 解析填充、回环许可与撤销）；截图 05、06。 |
+| 验证证据 | `test/onboarding.test.js`（headers 连接、同步失败保留工具、改名冲突、禁用保留连接、删除、Action ID 含 `-`/`.`、OAuth 自动发现失败提示与手动端点）；`test/mcp.test.js`（同步失败、未连接错误、回环默认拒绝/显式许可/OAuth2 与保留地址拒绝/撤销后同步失败、后台定期检查与连接异常状态）；UI 检查（自定义 MCP、JSON 解析填充、回环许可与撤销、连接异常筛选与状态）；截图 05、06。 |
 | 状态 | 通过（自动化，LAN 假服务）；SSE 真实端点与公网 OAuth 自动发现未验证。 |
 
 #### 3.4 企业微信机器人扫码

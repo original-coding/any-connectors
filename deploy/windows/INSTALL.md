@@ -135,10 +135,10 @@ HKCU\Software\Microsoft\Windows\CurrentVersion\Run
 
 - **升级**：先退出托盘，解压新包并运行新的 `Install Any Connectors.cmd`。安装入口会替换 `%LOCALAPPDATA%\Programs\AnyConnectors` 下的程序文件并重建开始菜单快捷方式、卸载快捷方式和卸载注册项；`%LOCALAPPDATA%\AnyConnectors` 下的数据和配置保留。
 - **卸载**：可以通过开始菜单的「Uninstall Any Connectors」，或 Windows 设置 → 应用 → 已安装的应用 → Any Connectors → 卸载。
-  - 卸载器会先确认，然后停止托盘和随包 Node 服务；
-  - 删除开始菜单快捷方式、开机自启项、卸载注册项和 `%LOCALAPPDATA%\AnyConnectors` 下的 Token、凭据、SQLite 数据与已安装 Provider 包；
-  - 程序目录 `%LOCALAPPDATA%\Programs\AnyConnectors` 会在卸载器退出后自动清理。
-  - 卸载会删除本机凭据、连接与已安装 Provider 包，不撤销远端账号授权。
+  - 卸载器打开确认窗口，其中「同时清除用户数据」复选框**默认不勾选**；直接卸载会保留 `%LOCALAPPDATA%\AnyConnectors` 下的 Token、凭据、SQLite 数据和已安装 Provider 包，重新安装后可继续使用；
+  - 只有勾选「同时清除用户数据」才会删除该数据目录；卸载器会先确认，然后停止托盘和随包 Node 服务；
+  - 卸载会删除开始菜单快捷方式、开机自启项、卸载注册项和程序目录；程序目录在卸载器退出后自动清理；
+  - 卸载不撤销远端账号授权；被保留的数据目录不会随程序删除，需在后续不再需要时手动清除或重新卸载并勾选清除。
 - 如果自动清理因文件占用失败，退出托盘后手动删除 `%LOCALAPPDATA%\Programs\AnyConnectors` 和 `%LOCALAPPDATA%\AnyConnectors`，并确认开始菜单和开机自启项已移除。
 
 ## 8. 排障

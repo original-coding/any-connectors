@@ -7,7 +7,9 @@ create table if not exists connections (
   id text not null unique,
   revision text not null,
   value text not null,
-  updated_at text not null
+  updated_at text not null,
+  health_checked_at text,
+  health_error text
 );
 
 create table if not exists connection_retirements (

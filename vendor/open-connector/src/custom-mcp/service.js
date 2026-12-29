@@ -10,6 +10,7 @@ export class CustomMcpService {
     oauthClientConfigs;
     oauthClientMetadata;
     logger;
+    syncs = new Map();
     constructor(options) {
         this.catalog = options.catalog;
         this.store = options.store;
@@ -95,28 +96,43 @@ export class CustomMcpService {
         await this.catalog.refresh();
     }
     async sync(service, credential, signal) {
-        const previous = this.get(service);
-        let actions;
+        const previousSync = this.syncs.get(service) ?? Promise.resolve();
+        const nextSync = previousSync.catch(() => { }).then(() => this.syncOnce(service, credential, signal));
+        this.syncs.set(service, nextSync);
         try {
-            const { discoverMcpActions } = await import("./runtime.js");
-            actions = await discoverMcpActions(previous, credential, signal);
+            return await nextSync;
         }
-        catch {
-            // Upstream errors can contain credential headers; persist only a local diagnostic.
-            await this.store.recordSyncFailure({
+        finally {
+            if (this.syncs.get(service) === nextSync) {
+                this.syncs.delete(service);
+            }
+        }
+    }
+    async syncOnce(service, credential, signal) {
+        return this.catalog.withSnapshot(async () => {
+            const previous = this.get(service);
+            let actions;
+            try {
+                const { discoverMcpActions } = await import("./runtime.js");
+                actions = await discoverMcpActions(previous, credential, signal);
+            }
+            catch {
+                // Upstream errors can contain credential headers; persist only a local diagnostic.
+                await this.store.recordSyncFailure({
+                    service,
+                    revision: crypto.randomUUID(),
+                    syncError: "Tool discovery failed. Check the connection and MCP endpoint, then retry.",
+                }, previous.revision);
+                return this.catalog.withSnapshot(async () => this.get(service));
+            }
+            await this.store.publishTools({
                 service,
+                actions,
+                syncedAt: new Date().toISOString(),
                 revision: crypto.randomUUID(),
-                syncError: "Tool discovery failed. Check the connection and MCP endpoint, then retry.",
             }, previous.revision);
             return this.catalog.withSnapshot(async () => this.get(service));
-        }
-        await this.store.publishTools({
-            service,
-            actions,
-            syncedAt: new Date().toISOString(),
-            revision: crypto.randomUUID(),
-        }, previous.revision);
-        return this.catalog.withSnapshot(async () => this.get(service));
+        });
     }
     async connectionSaved(summary, credential) {
         const record = this.catalog.getRecord(summary.service);

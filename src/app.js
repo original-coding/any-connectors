@@ -136,10 +136,31 @@ export class App {
 
   async start() {
     await this.runtime.start();
+    this.startHealthMonitor();
     this.logger.info("server_ready", { version: this.config.version, openConnectorVersion: this.config.openConnectorVersion });
   }
 
+  startHealthMonitor() {
+    const interval = this.config.healthCheckIntervalMs;
+    if (!Number.isFinite(interval) || interval <= 0) return;
+    this.healthTimer = setInterval(() => this.runHealthCheck("periodic"), interval);
+    this.healthTimer.unref?.();
+    this.runHealthCheck("startup");
+  }
+
+  runHealthCheck(reason) {
+    if (this.healthCheckPromise) return;
+    this.healthCheckPromise = this.connectors.refreshConnectorHealth({ reason })
+      .catch((error) => this.logger.warn("connector_health_check_failed", { reason, errorCode: error?.code }))
+      .finally(() => { this.healthCheckPromise = undefined; });
+  }
+
   async close() {
+    if (this.healthTimer) {
+      clearInterval(this.healthTimer);
+      this.healthTimer = undefined;
+    }
+    if (this.healthCheckPromise) await this.healthCheckPromise.catch(() => {});
     await this.runtime.close();
   }
 

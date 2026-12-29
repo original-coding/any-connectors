@@ -19,6 +19,7 @@ export declare class CustomMcpService {
     private readonly oauthClientConfigs;
     private readonly oauthClientMetadata;
     private readonly logger?;
+    private readonly syncs;
     constructor(options: CustomMcpServiceOptions);
     get(service: string): CustomMcpRecord;
     create(input: CustomMcpRegistration, redirectUri: string, signal?: AbortSignal): Promise<CustomMcpRecord>;
@@ -33,6 +34,7 @@ export declare class CustomMcpService {
      */
     private deleteHidden;
     sync(service: string, credential?: ResolvedCredential, signal?: AbortSignal): Promise<CustomMcpRecord>;
+    private syncOnce;
     connectionSaved(summary: ConnectionSummary, credential: ResolvedCredential): Promise<void>;
 }
 export {};

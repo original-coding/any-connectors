@@ -9,6 +9,10 @@ test("应用版本号来自 package.json，并传递到健康检查、MCP 与 Wi
   const manifest = JSON.parse(await readFile("package.json", "utf8"));
   assert.match(manifest.version, /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/);
   assert.equal(loadConfig({}).version, manifest.version);
+  assert.equal(loadConfig({}).healthCheckIntervalMs, 60_000);
+  assert.equal(loadConfig({ ANY_CONNECTORS_HEALTH_CHECK_INTERVAL_MS: "0" }).healthCheckIntervalMs, 0);
+  assert.equal(loadConfig({ ANY_CONNECTORS_MCP_CHECK_INTERVAL_MS: "0" }).healthCheckIntervalMs, 0);
+  assert.throws(() => loadConfig({ ANY_CONNECTORS_HEALTH_CHECK_INTERVAL_MS: "-1" }), /non-negative integer/);
   const installScript = await readFile("deploy/windows/install.ps1", "utf8");
   assert.match(installScript, /release\.json/);
   assert.match(installScript, /app\\package\.json/);

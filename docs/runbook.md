@@ -31,6 +31,7 @@
 | `ANY_CONNECTORS_DATA_DIR` | `data/default` | 数据目录 |
 | `ANY_CONNECTORS_PUBLIC_ORIGIN` | `http://127.0.0.1:<port>` | OAuth 回调等公开地址 |
 | `ANY_CONNECTORS_TOKEN` | 自动生成 | 仅在尚无 `settings.json` 时作为初始运行时 Token；之后以设置文件为准，轮换后重启不会被覆盖 |
+| `ANY_CONNECTORS_HEALTH_CHECK_INTERVAL_MS` | `60000` | 已保存凭据与自定义远端 MCP 的定期连接检查间隔（毫秒）；`0` 关闭后台检查，仍可手动测试并同步；`ANY_CONNECTORS_MCP_CHECK_INTERVAL_MS` 作为兼容别名 |
 | `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK` | 默认开启 | 允许 Provider 访问 RFC1918/内网地址；显式设为非真值（如 `false`）关闭。回环默认阻止（自定义 MCP 可按服务手动许可），链路本地/云元数据始终阻止 |
 | `OOMOL_CONNECT_EGRESS_TRUSTED_HOSTS` | 未设置 | 逗号分隔可信主机名，用于企业 VPN 映射到私有地址的 DNS 解析；不改变回环/元数据阻止 |
 
@@ -119,6 +120,7 @@ sha256sum zentao-1.1.0.zip   # 与响应头 X-Package-SHA256 及界面显示的 
 - **企业微信机器人**：详情页可扫码创建并绑定 API 模式智能机器人（二维码 5 分钟有效，扫码结果只读取一次，Secret 不返回浏览器）；也可按官网/字段链接手动填写 webhook 密钥，或选择自定义凭据填写 Bot ID 与 Secret。扫码失败/过期时可回退手动填写。
 - **企业微信 MCP**：按详情页的官网/接入帮助链接填写 MCP URL；内置路径使用真实 URL 验证；内网/本地测试可使用「添加远端 MCP」。
 - **自定义远端 MCP**：控制台「添加远端 MCP」或 `POST /api/mcp-services`；支持 Streamable HTTP / SSE 与 no-auth/headers/OAuth；保存后自动发现工具，后续可“测试并同步工具”、重命名或启停（`PATCH /api/custom-mcp/:service` 更新显示名、启停与回环访问许可；端点、传输与鉴权创建后固定，与 OpenConnector 上游一致）。弹窗内「粘贴 JSON」支持 `{"mcpServers": {...}}`、`{"servers": {...}}` 或单个服务器对象，识别 `url`/`serverUrl`/`endpoint`、`headers` 与 `type`/`transport`（含 `sse`）；解析后跳转到手动填写表单，用户确认提交即可。`Authorization: Bearer <token>` 等请求头值会按前缀/值拆分并填入表单，值作为本地连接凭据保存并触发工具同步；不支持本地 stdio。JSON 中含多个服务器时可在解析页选择。
+- **定期连接检查与凭据状态**：系统默认每 60 秒自动检查已保存凭据：API Key、自定义凭据、OAuth 等有 Provider 校验器的连接通过校验器检查，失败时列表与详情显示「连接异常」；自定义远端 MCP 通过同步检查工具并刷新列表；恢复成功后自动清除异常。连接详情显示最近检查时间和失败提示，无校验器的凭据仍显示「未验证」。可用 `ANY_CONNECTORS_HEALTH_CHECK_INTERVAL_MS` 调整间隔，设为 `0` 关闭后台检查；"测试并同步工具"仍可手动立即检查。
 - **自定义 MCP 回环访问**：默认不允许访问 `127.0.0.1`、`localhost`、`::1` 等回环地址。确需连接受控本机 MCP 服务时，在添加表单中手动勾选「允许访问本机回环网络（仅此服务）」，或在连接器详情中按服务授予；仅 no-auth/headers 支持，OAuth2 不支持回环；JSON 解析不会自动授予权限。授权后仍阻止 link-local、云元数据、multicast 与其他保留地址；撤销后下一次同步或调用即受现有策略拒绝。
 ### 4.4 运行实例验证与重启
 

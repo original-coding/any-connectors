@@ -19,6 +19,18 @@ function packageSummary(service, packageEntry, kind) {
   };
 }
 
+/** Status shared by list and detail; a failed MCP check wins over a saved connection. */
+function connectorStatus({ disabled, checkError, configured, noAuth }) {
+  if (disabled) return "disabled";
+  if (!configured && !noAuth) return "not_configured";
+  return checkError ? "error" : "connected";
+}
+
+function connectionCheckError(connection) {
+  if (!connection) return undefined;
+  return connection.healthErrorCode || (connection.status === "reauth_required" ? "oauth_reauth_required" : undefined);
+}
+
 /** Keep only declared non-secret `clientConfigFields` from the runtime OAuth summary. */
 function safeOAuthExtra(auth, extra) {
   if (!extra || typeof extra !== "object" || Array.isArray(extra)) return {};
@@ -102,9 +114,9 @@ export class ConnectorService {
       const noAuth = (provider.authTypes || []).includes("no_auth");
       const mcp = source.kind === "mcp" ? source.service : customMcp.find((item) => item.service === service);
       const disabled = mcp ? mcp.enabled === false : source.package?.enabled === false;
-      let status = "not_configured";
-      if (disabled) status = "disabled";
-      else if (configured || noAuth) status = "connected";
+      const status = connectorStatus({
+        disabled, checkError: mcp?.syncError || connectionCheckError(connection), configured, noAuth,
+      });
       connectors.push({
         service,
         displayName: provider.displayName || service,
@@ -146,6 +158,9 @@ export class ConnectorService {
         accountId: connection.profile.accountId,
         grantedScopes: connection.profile.grantedScopes || [],
       } : undefined,
+      status: connection.status,
+      healthCheckedAt: connection.healthCheckedAt,
+      healthErrorCode: connection.healthErrorCode,
     };
   }
 
@@ -229,9 +244,15 @@ export class ConnectorService {
         this.logger?.warn("oauth_config_summary_unavailable", { service, errorCode: error?.code });
       }
     }
+    const noAuth = (provider.authTypes || []).includes("no_auth");
+    const disabled = mcp ? mcp.enabled === false : packageEntry?.enabled === false;
+    const status = connectorStatus({
+      disabled, checkError: mcp?.syncError || connectionCheckError(connection), configured: Boolean(connection?.configured), noAuth,
+    });
     return {
       service,
       displayName: provider.displayName || packageEntry?.displayName || service,
+      status,
       description: provider.description,
       categories: provider.categories || [],
       homepageUrl: provider.homepageUrl,
@@ -412,14 +433,70 @@ export class ConnectorService {
     }
   }
 
-  async syncMcpService(service, { test = false } = {}) {
+  async syncMcpService(service, { test = false, quiet = false } = {}) {
     try {
       const result = await this.runtime.json(`/api/custom-mcp/${encodeURIComponent(service)}/sync`, { method: "POST", body: {} });
-      this.logger.info(test ? "mcp_service_tested" : "mcp_service_synced", { service, actions: result.actions?.length || 0 });
+      if (!quiet) this.logger.info(test ? "mcp_service_tested" : "mcp_service_synced", { service, actions: result.actions?.length || 0 });
       return test ? { tested: true, syncError: result.syncError || null, actionCount: (result.actions || []).length, service: result.service } : result;
     } catch (error) {
       throw this.upstreamError(error, test ? "远端 MCP 连接测试失败" : "远端 MCP 工具同步失败");
     }
+  }
+
+  async checkConnectorHealth(reason) {
+    const [records, connections] = await Promise.all([this.customMcpServices(), this.connectionList()]);
+    const mcpServices = new Set(records.map((record) => record.service));
+    const providerCandidates = connections.filter((connection) => connection.configured
+      && connection.authType !== "no_auth" && !mcpServices.has(connection.service));
+    let providerChecked = 0;
+    let providerFailed = 0;
+    for (const connection of providerCandidates) {
+      try {
+        const result = await this.runtime.json(`/api/connections/${encodeURIComponent(connection.service)}/check`, {
+          method: "POST", body: {},
+        });
+        if (result?.checked) {
+          providerChecked += 1;
+          if (!result.ok) providerFailed += 1;
+        }
+      } catch (error) {
+        providerFailed += 1;
+        this.logger.warn("credential_health_check_failed", { service: connection.service, errorCode: error?.code });
+      }
+    }
+    const configured = new Set(connections.filter((connection) => connection.configured).map((connection) => connection.service));
+    const mcpCandidates = records.filter((record) => record.enabled !== false
+      && (record.auth?.type === "none" || configured.has(record.service)));
+    let mcpFailed = 0;
+    for (const record of mcpCandidates) {
+      try {
+        const result = await this.syncMcpService(record.service, { quiet: true });
+        if (result?.syncError) mcpFailed += 1;
+      } catch (error) {
+        mcpFailed += 1;
+        this.logger.warn("mcp_health_sync_failed", { service: record.service, errorCode: error?.code });
+      }
+    }
+    if (providerCandidates.length || mcpCandidates.length) {
+      this.logger.info("connector_health_checked", {
+        reason,
+        providersChecked: providerChecked,
+        providerFailed,
+        mcpChecked: mcpCandidates.length,
+        mcpFailed,
+      });
+    }
+    return { providersChecked: providerChecked, providerFailed, mcpChecked: mcpCandidates.length, mcpFailed };
+  }
+
+  refreshConnectorHealth({ reason = "manual" } = {}) {
+    if (this.healthCheck) return this.healthCheck;
+    this.healthCheck = this.checkConnectorHealth(reason).finally(() => { this.healthCheck = undefined; });
+    return this.healthCheck;
+  }
+
+  async waitForConnectorHealth() {
+    await this.healthCheck;
   }
 
   async deleteMcpService(service) {

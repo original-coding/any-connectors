@@ -10,6 +10,7 @@ async function fakeGitlab() {
   const address = lanAddress();
   if (!address) return undefined;
   const calls = [];
+  let tokenValid = true;
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://x");
     const chunks = [];
@@ -25,7 +26,7 @@ async function fakeGitlab() {
       res.writeHead(status, { "content-type": "application/json", ...headers });
       res.end(JSON.stringify(body));
     };
-    if (req.headers.authorization !== `Bearer ${TOKEN}`) {
+    if (!tokenValid || req.headers.authorization !== `Bearer ${TOKEN}`) {
       return send(401, { message: "401 Unauthorized" });
     }
     if (url.pathname === "/api/v4/user" && req.method === "GET") {
@@ -62,10 +63,53 @@ async function fakeGitlab() {
   return {
     baseUrl: `http://${address}:${server.address().port}`,
     calls,
-    invalidate() { /* the fake only accepts TOKEN; callers use WRONG_TOKEN */ },
+    invalidate() { tokenValid = false; },
+    restore() { tokenValid = true; },
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 }
+
+test("Provider 保存凭据定期检查：失效显示连接异常，恢复后清除", async (t) => {
+  const fake = await fakeGitlab();
+  if (!fake) { t.skip("没有可用于假 REST 服务的非回环 IPv4 地址。"); return; }
+  const ctx = await makeApp({ healthCheckIntervalMs: 100 });
+  const statusOf = async () => {
+    const data = await ctx.json("/api/connectors");
+    return data.data.connectors.find((entry) => entry.service === "gitlab")?.status;
+  };
+  const waitStatus = async (expected) => {
+    const deadline = Date.now() + 4_000;
+    while (Date.now() < deadline) {
+      if (await statusOf() === expected) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error(`等待 GitLab 状态 ${expected} 超时，当前 ${await statusOf()}`);
+  };
+  try {
+    await installBundled(ctx.app, ctx.request, "gitlab");
+    const saved = await saveConnection(ctx.request, "gitlab", {
+      authType: "api_key",
+      values: { apiKey: TOKEN, baseUrl: fake.baseUrl },
+    });
+    assert.equal(saved.status, 200, await saved.text());
+    await waitStatus("connected");
+    const initial = (await ctx.json("/api/connectors/gitlab")).data.connection;
+    assert.ok(initial.healthCheckedAt, "保存成功后应记录最近检查时间");
+    assert.equal(initial.healthErrorCode, undefined);
+
+    fake.invalidate();
+    await waitStatus("error");
+    const failed = (await ctx.json("/api/connectors/gitlab")).data.connection;
+    assert.match(failed.healthErrorCode, /credential|oauth/);
+    assert.ok(failed.healthCheckedAt);
+
+    fake.restore();
+    await waitStatus("connected");
+    const recovered = (await ctx.json("/api/connectors/gitlab")).data.connection;
+    assert.equal(recovered.healthErrorCode, undefined);
+    assert.ok(recovered.healthCheckedAt);
+  } finally { fake.restore(); await ctx.cleanup(); await fake.close(); }
+});
 
 test("GitLab Provider 包：本地实例 URL + PAT、OAuth 声明、动作与凭据不回显", async (t) => {
   const fake = await fakeGitlab();

@@ -15,6 +15,8 @@ export class SqlConnectionStore {
             revision: row.revision,
             service: row.service,
             credential: JSON.parse(await this.codec.decode(row.value)),
+            healthCheckedAt: row.health_checked_at ?? undefined,
+            healthErrorCode: row.health_error ?? undefined,
         };
     }
     async get(service) {
@@ -66,7 +68,8 @@ export class SqlConnectionStore {
                 sql: `insert into connections (service, id, revision, value, updated_at)
           select ?, ?, ?, ?, ? where ${fence.sql}
           on conflict(service) do update set
-            revision = excluded.revision, value = excluded.value, updated_at = excluded.updated_at
+            revision = excluded.revision, value = excluded.value, updated_at = excluded.updated_at,
+            health_checked_at = null, health_error = null
           returning id, revision`,
                 values: [service, id, revision, value, new Date().toISOString(), ...fence.values],
             },
@@ -79,6 +82,16 @@ export class SqlConnectionStore {
             service,
             credential,
         };
+    }
+    async updateHealth(service, id, revision, { checkedAt, errorCode }) {
+        const [[row]] = await this.transaction([
+            {
+                sql: `update connections set health_checked_at = ?, health_error = ?
+          where service = ? and id = ? and revision = ? returning id`,
+                values: [checkedAt, errorCode ?? null, service, id, revision],
+            },
+        ]);
+        return row !== undefined;
     }
     async updateCredential(input, _refresh = false) {
         const value = await this.codec.encode(JSON.stringify(input.credential));

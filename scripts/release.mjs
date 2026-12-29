@@ -235,7 +235,7 @@ async function main() {
     await copyWorkingTree(root, appDir);
     for (const required of [
       "package.json", "package-lock.json", "src/server.js", "vendor/open-connector/src/provider.js",
-      "deploy/docker/Dockerfile", "deploy/linux/install.sh", "deploy/linux/any-connectors.sh", "deploy/linux/compose.yaml", "deploy/linux/INSTALL.md",
+      "deploy/docker/Dockerfile", "deploy/linux/install.sh", "deploy/linux/uninstall.sh", "deploy/linux/any-connectors.sh", "deploy/linux/compose.yaml", "deploy/linux/INSTALL.md",
       "deploy/windows/tray.ps1", "deploy/windows/Any Connectors.vbs", "deploy/windows/start.cmd",
       "deploy/windows/AnyConnectors.ico", "deploy/windows/install.ps1", "deploy/windows/Install Any Connectors.cmd",
       "deploy/windows/uninstall.ps1", "deploy/windows/Uninstall Any Connectors.cmd", "deploy/windows/INSTALL.md",

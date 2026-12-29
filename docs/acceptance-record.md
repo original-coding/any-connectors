@@ -19,7 +19,7 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `npm test` | 98/98 通过，0 失败、0 跳过；覆盖真实 MCP 客户端端到端、`/v1` 等价、鉴权与越界、单连接、无审计、OpenAPI 23 路径、OAuth 配置与回调、自定义 MCP（含 JSON 导入与回环权限手动许可、OAuth2 回环拒绝）、最小 SQLite schema、应用版本号从 package.json 传递到健康检查/MCP/发布元数据、Provider 包安装/导出/重新安装与版本更新提示/加载失败降级/本地模块缓存刷新、禅道假 REST、GitLab 假 REST、企业微信扫码、生命周期与备份恢复 |
+| `npm test` | 101/101 通过，0 失败、0 跳过；覆盖真实 MCP 客户端端到端、`/v1` 等价、鉴权与越界、单连接、无审计、OpenAPI 23 路径、OAuth 配置与回调、已保存 Provider 凭据定期校验与自定义 MCP 定期同步（含 JSON 导入、回环权限手动许可、OAuth2 回环拒绝、连接异常恢复状态、发布卸载脚本默认保留用户数据与显式清除、Windows 卸载选项默认未勾选）、最小 SQLite schema、应用版本号从 package.json 传递到健康检查/MCP/发布元数据、Provider 包安装/导出/重新安装与版本更新提示/加载失败降级/本地模块缓存刷新、禅道假 REST、GitLab 假 REST、企业微信扫码、生命周期与备份恢复 |
 | `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` | 通过；执行真实 Hacker News 外网动作 |
 | `node scripts/check-docs.mjs` | 通过；扫描全部 Markdown 文档，无断链 |
 | `npm run check:release-version` | 通过；当前提交的发布 tag 必须与 `package.json` 的 `version` 一致（不一致会失败） |
@@ -91,7 +91,7 @@
 
 | 项 | 覆盖内容 | 结果 |
 | --- | --- | --- |
-| Windows 10/11 x64 | 发布包安装、托盘、默认端口 4331、开机自启、退出与卸载 | 通过（用户真机确认） |
+| Windows 10/11 x64 | 发布包安装、托盘、默认端口 4331、开机自启、退出与卸载；新增卸载时是否清除用户数据选项（默认保留） | 原安装/托盘/卸载已通过（用户真机确认）；新增卸载选项待真机复验 |
 | Linux | Docker Compose 部署、默认端口 4330、通过 `wecom_bot` 连接器包完成消息通知与文档相关接口 | 通过（用户确认） |
 | 真实企业微信机器人 | 扫码创建/绑定机器人、连接保存、消息与文档接口 | 通过（用户确认） |
 | 真实禅道 21.7.9 | URL + 账号密码登录、凭据校验、54 个只读动作（首轮 10 个真实已验、补齐 44 个按源码核对）、MCP `list_apps`/`search_actions`/`execute_action` | 首轮主流程通过（内网真实实例）；补齐读接口待真实验证，边界见第 7 节 |

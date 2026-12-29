@@ -202,6 +202,55 @@ test("自定义 MCP 回环访问：默认拒绝、显式许可可用、OAuth2/�
   } finally { await ctx.cleanup(); await fake.close(); }
 });
 
+test("自定义 MCP 后台连接检查：失败显示连接异常，恢复后清除并刷新工具", async (t) => {
+  const fake = await fakeMcp();
+  if (!fake) { t.skip("没有可用于假 MCP 服务的非回环 IPv4 地址。"); return; }
+  const ctx = await makeApp({ healthCheckIntervalMs: 100 });
+  const statusOf = async () => {
+    const data = await ctx.json("/api/connectors");
+    return data.data.connectors.find((entry) => entry.service === "periodic_mcp")?.status;
+  };
+  const waitStatus = async (expected) => {
+    const deadline = Date.now() + 4_000;
+    while (Date.now() < deadline) {
+      if (await statusOf() === expected) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error(`等待 MCP 状态 ${expected} 超时，当前 ${await statusOf()}`);
+  };
+  try {
+    const created = await ctx.json("/api/mcp-services", {
+      method: "POST",
+      body: { displayName: "Periodic MCP", service: "periodic_mcp", endpoint: `${fake.baseUrl}/mcp`, auth: { type: "none" } },
+    });
+    assert.equal(created.response.status, 200, JSON.stringify(created.data));
+    await waitStatus("connected");
+
+    fake.control.failTools = true;
+    await waitStatus("error");
+    const failed = await ctx.json("/api/connectors/periodic_mcp");
+    assert.equal(failed.data.status, "error");
+    assert.ok(failed.data.customMcp.syncError);
+    assert.equal(failed.data.actions.some((action) => action.name === "echo"), true, "连接异常时仍保留上次工具快照");
+
+    fake.control.failTools = false;
+    await waitStatus("connected");
+    const recovered = await ctx.json("/api/connectors/periodic_mcp");
+    assert.equal(recovered.data.status, "connected");
+    assert.equal(recovered.data.customMcp.syncError ?? null, null);
+    assert.equal(recovered.data.actions.some((action) => action.name === "echo"), true);
+
+    const concurrent = await Promise.all([
+      ctx.json("/api/custom-mcp/periodic_mcp/sync", { method: "POST", body: {} }),
+      ctx.json("/api/custom-mcp/periodic_mcp/sync", { method: "POST", body: {} }),
+    ]);
+    for (const result of concurrent) {
+      assert.equal(result.response.status, 200, JSON.stringify(result.data));
+      assert.equal(result.data.actions.some((action) => action.name === "echo"), true);
+    }
+  } finally { fake.control.failTools = false; await ctx.cleanup(); await fake.close(); }
+});
+
 test("企业微信复用 OpenConnector wecom_mcp：动作与单 MCP URL 凭据字段", async (t) => {
   const ctx = await makeApp();
   try {

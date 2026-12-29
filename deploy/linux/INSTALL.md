@@ -25,7 +25,7 @@ cd <资源包>
 - 加载镜像到本机 Docker，并标记为 `any-connectors:local`；
 - 创建 `~/any-connectors` 配置目录；
 - 创建宿主机数据目录 `~/any-connectors/data`，并挂载到容器的 `/var/lib/any-connectors`；
-- 生成 `~/any-connectors/.env` 与 `compose.yaml`；
+- 生成 `~/any-connectors/.env`、`compose.yaml`、管理脚本与卸载脚本；
 - 执行 `docker compose up -d` 并等待健康检查通过。
 
 首次安装可指定端口或公开地址：
@@ -120,11 +120,9 @@ Compose 使用 `restart: unless-stopped`；Docker daemon 启动后会重新拉�
 
 ```sh
 cd ~/any-connectors
-docker compose down
-docker image rm any-connectors:local
-docker image ls any-connectors        # 按需删除版本镜像标签
-cd ~
-rm -rf ~/any-connectors
+./uninstall.sh
 ```
 
-卸载会删除本机容器、数据（含凭据）、已安装 Provider 包与本地镜像；不撤销远端账号授权。
+卸载脚本会停止容器、删除安装目录与本地 `any-connectors:local` 镜像，然后询问是否清除用户数据；**默认保留用户数据**。用户数据默认位于 `~/any-connectors/data`，包含 Token、凭据、SQLite 数据库与已安装 Provider 包；保留后重新安装可继续使用。勾选清除后才会删除该数据目录；不撤销远端账号授权。
+
+非交互卸载可使用 `./uninstall.sh --yes`；未指定数据选项时仍保留数据，需要自动删除时显式传 `--delete-data`，明确保留可传 `--keep-data`。

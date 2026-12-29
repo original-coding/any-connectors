@@ -18,6 +18,7 @@ const state = {
   lastRenderedKey: "",
   listHash: "#/connectors",
 };
+let connectorListRefreshTimer;
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -199,7 +200,7 @@ function formatTime(value) {
 }
 
 function statusText(status) {
-  return ({ connected: "已连接", not_configured: "待配置", disabled: "已禁用", load_failed: "加载失败" })[status] || status;
+  return ({ connected: "已连接", error: "连接异常", not_configured: "待配置", disabled: "已禁用", load_failed: "加载失败" })[status] || status;
 }
 
 function kindText(kind) {
@@ -211,7 +212,7 @@ function authLabel(auth) {
 }
 
 const ROUTE_PAGES = ["connectors", "agent", "settings"];
-const FILTER_STATUSES = ["all", "connected", "not_configured", "disabled"];
+const FILTER_STATUSES = ["all", "connected", "error", "not_configured", "disabled"];
 const DETAIL_TABS = ["overview", "actions", "logs"];
 
 function safeDecode(value) {
@@ -260,6 +261,7 @@ function goBackToList() {
 }
 
 async function route() {
+  stopConnectorListRefresh();
   if (!state.token) { showLogin(); return; }
   const parsed = parseHash();
   state.page = parsed.page;
@@ -300,6 +302,36 @@ async function route() {
   }
 }
 
+function stopConnectorListRefresh() {
+  if (connectorListRefreshTimer) {
+    clearTimeout(connectorListRefreshTimer);
+    connectorListRefreshTimer = undefined;
+  }
+}
+
+function scheduleConnectorListRefresh() {
+  stopConnectorListRefresh();
+  connectorListRefreshTimer = setTimeout(async () => {
+    connectorListRefreshTimer = undefined;
+    if (!state.token || state.page !== "connectors" || state.service) return;
+    if (document.hidden) {
+      scheduleConnectorListRefresh();
+      return;
+    }
+    try {
+      const data = await api("/api/connectors");
+      if (state.page === "connectors" && !state.service && Array.isArray(data?.connectors)
+        && JSON.stringify(data.connectors) !== JSON.stringify(state.connectors)) {
+        state.connectors = data.connectors;
+        renderConnectorList();
+      }
+    } catch {
+      // Best-effort refresh; the page-level error path remains available on explicit navigation.
+    }
+    scheduleConnectorListRefresh();
+  }, 15_000);
+}
+
 async function renderPage() {
   if (state.page === "connectors") {
     if (state.service) await renderDetail(); else await renderConnectors();
@@ -329,13 +361,14 @@ async function renderConnectors() {
   $("#add-mcp").addEventListener("click", openAddMcpModal);
   $("#install-package").addEventListener("click", openPackageModal);
   renderConnectorList();
+  scheduleConnectorListRefresh();
 }
 
 function renderConnectorList() {
   const list = state.connectors || [];
-  const counts = { all: list.length, connected: 0, not_configured: 0, disabled: 0 };
+  const counts = { all: list.length, connected: 0, error: 0, not_configured: 0, disabled: 0 };
   for (const item of list) counts[item.status] = (counts[item.status] || 0) + 1;
-  $("#filters").innerHTML = ["all", "connected", "not_configured", "disabled"].map((status) => `
+  $("#filters").innerHTML = ["all", "connected", "error", "not_configured", "disabled"].map((status) => `
     <button class="filter ${state.filter === status ? "active" : ""}" data-filter="${status}">${status === "all" ? "全部" : esc(statusText(status))}<span class="count">${counts[status] || 0}</span></button>
   `).join("");
   $$("#filters [data-filter]").forEach((button) => button.addEventListener("click", () => { state.filter = button.dataset.filter; syncListHash(); renderConnectorList(); }));
@@ -354,15 +387,20 @@ function renderConnectorList() {
   $("#connector-list").innerHTML = `<div class="cards">${filtered.map((item) => {
     const description = item.status === "load_failed"
       ? "Provider 包加载失败，动作未注册；请在详情中查看错误并处理。"
-      : item.kind === "mcp" ? (item.endpoint || "远端 MCP 服务") : (item.description || item.authLabels?.join(" / ") || "Provider");
+      : item.status === "error"
+        ? item.kind === "mcp"
+          ? "最近一次连接检查失败，当前连接异常；请在详情中查看错误并重试同步。"
+          : "最近一次凭据检查失败，当前连接异常；请在详情中重新保存或更新凭据。"
+        : item.kind === "mcp" ? (item.endpoint || "远端 MCP 服务") : (item.description || item.authLabels?.join(" / ") || "Provider");
     const descriptionHtml = item.kind === "mcp" || item.status === "load_failed" ? esc(description) : linkify(description);
     const categories = (item.categories || []).slice(0, 2).join(" / ");
-    const footText = item.status === "connected" || item.status === "load_failed" ? "查看详情" : item.status === "disabled" ? "已禁用" : "配置 →";
+    const footText = item.status === "connected" || item.status === "error" || item.status === "load_failed" ? "查看详情" : item.status === "disabled" ? "已禁用" : "配置 →";
+    const footCount = item.status === "error" && item.kind === "mcp" ? `上次工具 ${item.actionCount || 0} 个` : `${item.actionCount || 0} 个动作`;
     return `
     <article class="card" data-service="${esc(item.service)}">
       <div class="card-top"><div><h3>${esc(item.displayName)}</h3><div class="meta">${esc(item.service)} · ${esc(kindText(item.kind))}${categories ? ` · ${esc(categories)}` : ""}</div></div><span class="badge ${item.status}">${esc(statusText(item.status))}</span></div>
       <p class="desc">${descriptionHtml}</p>
-      <div class="card-foot"><span>${item.actionCount || 0} 个动作${item.version ? ` · v${esc(item.version)}` : ""}</span><span>${footText}</span></div>
+      <div class="card-foot"><span>${footCount}${item.version ? ` · v${esc(item.version)}` : ""}</span><span>${footText}</span></div>
     </article>`;
   }).join("")}</div>`;
   $$("#connector-list .card").forEach((card) => card.addEventListener("click", (event) => {
@@ -443,7 +481,7 @@ async function renderDetail() {
     <div class="detail-head">
       <div><h1>${esc(detail.displayName)}</h1>
         <div class="detail-meta">
-          <span class="badge ${disabled ? "disabled" : connected ? "connected" : "not_configured"}">${disabled ? "已禁用" : connected ? "已连接" : "待配置"}</span>
+          <span class="badge ${esc(detail.status || (disabled ? "disabled" : connected ? "connected" : "not_configured"))}">${esc(statusText(detail.status || (disabled ? "disabled" : connected ? "connected" : "not_configured")))}</span>
           <span class="tag">${esc(kindText(detail.kind))}</span><span>${esc(detail.service)}</span>
           ${packageInfo ? `<span>${esc(packageVersionLabel(packageInfo))}</span>` : ""}
           ${detail.actionCount ? `<span>${detail.actionCount} 个动作</span>` : ""}
@@ -509,10 +547,26 @@ async function refreshDetailBody() {
   }
 }
 
+function credentialCheckErrorText(code) {
+  return ({
+    credential_verification_failed: "最近一次检查未通过，请检查或重新保存凭据。",
+    oauth_reauth_required: "OAuth 授权已失效，请重新连接。",
+    oauth_token_expired: "OAuth 令牌已过期，请重新连接。",
+    oauth_refresh_unavailable: "当前无法刷新 OAuth 令牌，请重新连接。",
+  })[code] || "最近一次检查失败，请检查凭据或稍后重试。";
+}
+
+function connectionCheckError(detail) {
+  const connection = detail.connection;
+  if (!connection) return undefined;
+  return connection.healthErrorCode || (connection.status === "reauth_required" ? "oauth_reauth_required" : undefined);
+}
+
 function connectionValidationLabel(detail) {
   const connection = detail.connection;
   if (!connection?.configured) return "";
   if (connection.authType === "no_auth") return "无需凭据";
+  if (connectionCheckError(detail)) return "凭据异常";
   if (connection.authType === "oauth2") return "OAuth 已授权";
   if (detail.credentialValidation) return "已校验";
   return "未验证";
@@ -520,13 +574,14 @@ function connectionValidationLabel(detail) {
 
 function validationBadgeClass(label) {
   if (label === "已校验" || label === "OAuth 已授权") return "connected";
-  if (label === "未验证") return "red";
+  if (label === "未验证" || label === "凭据异常") return "red";
   return "neutral";
 }
 
 function overviewHtml(detail) {
   const pkg = detail.package;
   const mcp = detail.customMcp;
+  const checkError = connectionCheckError(detail);
   const validationLabel = connectionValidationLabel(detail);
   const disabled = mcp?.enabled === false;
   return `
@@ -536,7 +591,8 @@ function overviewHtml(detail) {
       ${detail.connection?.configured ? `
         <div class="kv">
           <dt>连接类型</dt><dd>${esc(authLabel(detail.connection.authType))}</dd>
-          <dt>校验状态</dt><dd><span class="badge ${validationBadgeClass(validationLabel)}">${esc(validationLabel)}</span>${detail.connection.authType === "no_auth" || detail.connection.authType === "oauth2" ? "" : detail.credentialValidation ? `<span class="small-text"> 保存时已通过 Provider 校验，失败不会覆盖旧连接。</span>` : `<span class="small-text"> 此 Provider 未声明凭据校验器，连接标记为未验证。</span>`}</dd>
+          <dt>校验状态</dt><dd><span class="badge ${validationBadgeClass(validationLabel)}">${esc(validationLabel)}</span>${checkError ? `<span class="small-text"> ${esc(credentialCheckErrorText(checkError))}</span>` : detail.connection.authType === "no_auth" || detail.connection.authType === "oauth2" ? "" : detail.credentialValidation ? `<span class="small-text"> 保存时已通过 Provider 校验，失败不会覆盖旧连接。</span>` : `<span class="small-text"> 此 Provider 未声明凭据校验器，连接标记为未验证。</span>`}</dd>
+          <dt>最近检查</dt><dd>${mcp ? "由 MCP 同步状态判定" : detail.connection.authType === "no_auth" ? "无需检查" : detail.connection.healthCheckedAt ? esc(formatTime(detail.connection.healthCheckedAt)) : "尚未检查"}</dd>
           ${detail.connection.profile?.displayName ? `<dt>账号</dt><dd>${esc(detail.connection.profile.displayName)}</dd>` : ""}
           ${detail.connection.profile?.accountId ? `<dt>账号标识</dt><dd>${esc(detail.connection.profile.accountId)}</dd>` : ""}
           ${detail.connection.profile?.grantedScopes?.length ? `<dt>Provider 授权范围</dt><dd>${esc(detail.connection.profile.grantedScopes.join(", "))}</dd>` : ""}

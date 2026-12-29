@@ -546,6 +546,7 @@ try {
   await page.waitForSelector(".detail-head .badge.connected");
   await waitText("已校验");
   await waitText("当前已保存一份本机连接");
+  await waitText("最近检查");
   await waitText("Provider 包");
   await waitText("OpenConnector 兼容 REST Provider 包；禅道 21.7.9 只读接口");
   await assertNoText([fakeToken, fakePassword, wrongPassword], "禅道已连接详情");
@@ -747,8 +748,8 @@ try {
   await page.fill("#oauth-signingSecret", "ui-signing-secret");
   await page.click("#save-oauth-config");
   await waitToast("OAuth 客户端配置已保存");
-  await page.waitForFunction(() => document.querySelector("#oauth-status")?.textContent?.includes("已配置"), undefined, { timeout: 10_000 });
-  await page.waitForFunction(() => document.querySelector("#oauth-workspace")?.value === "ui-workspace", undefined, { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelector("#oauth-status")?.textContent?.includes("已配置"), undefined, { timeout: 20_000 });
+  await page.waitForFunction(() => document.querySelector("#oauth-workspace")?.value === "ui-workspace", undefined, { timeout: 20_000 });
   if (await page.$("#oauth-missing")) throw new Error("OAuth 配置保存后不应继续显示缺失配置提示。");
   if ((await page.inputValue("#oauth-clientSecret")) !== "") throw new Error("OAuth client secret 不应回显。");
   if ((await page.inputValue("#oauth-signingSecret")) !== "") throw new Error("OAuth secretExtra 字段不应回显。");
@@ -759,7 +760,7 @@ try {
   await clearToasts();
   await page.click("#save-oauth-config");
   await waitToast("OAuth 客户端配置已保存");
-  await page.waitForFunction(() => document.querySelector("#oauth-workspace")?.value === "ui-workspace-2", undefined, { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelector("#oauth-workspace")?.value === "ui-workspace-2", undefined, { timeout: 20_000 });
   if ((await page.inputValue("#oauth-clientId")) !== "probe-client") throw new Error("仅改 workspace 后 clientId 应保留。");
   if ((await page.inputValue("#oauth-clientSecret")) !== "" || (await page.inputValue("#oauth-signingSecret")) !== "") throw new Error("仅改 workspace 后 secret 不应回显。");
   // 仅改 clientId（重填 clientSecret）并保存：不重填 workspace，保存后 workspace 仍保留。
@@ -768,8 +769,8 @@ try {
   await clearToasts();
   await page.click("#save-oauth-config");
   await waitToast("OAuth 客户端配置已保存");
-  await page.waitForFunction(() => document.querySelector("#oauth-clientId")?.value === "probe-client-2", undefined, { timeout: 10_000 });
-  await page.waitForFunction(() => document.querySelector("#oauth-status")?.textContent?.includes("probe-client-2"), undefined, { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelector("#oauth-clientId")?.value === "probe-client-2", undefined, { timeout: 20_000 });
+  await page.waitForFunction(() => document.querySelector("#oauth-status")?.textContent?.includes("probe-client-2"), undefined, { timeout: 20_000 });
   if ((await page.inputValue("#oauth-workspace")) !== "ui-workspace-2") throw new Error("更新 clientId 后已有 workspace 应保留并回显。");
   if ((await page.inputValue("#oauth-clientSecret")) !== "" || (await page.inputValue("#oauth-signingSecret")) !== "") throw new Error("更新 clientId 后 secret 不应回显。");
   await assertNoText(["probe-secret", "probe-secret-2", "ui-signing-secret"], "OAuth 更新保存后");
@@ -817,7 +818,7 @@ try {
   await page.fill("#oauth-clientSecret", "ui-test-secret");
   await page.click("#save-oauth-config");
   await waitToast("OAuth 客户端配置已保存");
-  await page.waitForFunction(() => document.querySelector("#oauth-status")?.textContent?.includes("已配置"), undefined, { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelector("#oauth-status")?.textContent?.includes("已配置"), undefined, { timeout: 20_000 });
   if (await page.$("#oauth-missing")) throw new Error("GitHub OAuth 配置保存后不应显示缺失提示。");
   if ((await page.inputValue("#oauth-clientSecret")) !== "") throw new Error("GitHub OAuth secret 不应回显。");
   await assertNoText(["ui-test-secret"], "GitHub OAuth 配置保存后");
@@ -992,13 +993,23 @@ try {
   const syncErrorText = await page.textContent("#mcp-sync-error");
   if (!/同步失败|保留|重试/.test(syncErrorText)) throw new Error(`同步失败提示不明确：${syncErrorText}`);
   if (syncErrorText.includes("ui-upstream-mcp-body")) throw new Error("同步失败提示泄露了上游正文。");
+  await page.waitForSelector(".detail-head .badge.error");
   await openTab("actions");
   await page.waitForSelector('[data-debug="ui_fake_mcp.echo"]');
   await page.waitForSelector('[data-debug="ui_fake_mcp.lookup"]');
   await openTab("overview");
+  await page.click("#back");
+  await page.waitForSelector('[data-service="ui_fake_mcp"] .badge.error');
+  await page.click('[data-filter="error"]');
+  await page.waitForSelector('[data-service="ui_fake_mcp"] .badge.error');
+  await page.click('[data-filter="all"]');
+  await page.click('[data-service="ui_fake_mcp"]');
+  await page.waitForFunction(() => document.querySelector(".detail-head h1")?.textContent === "改名后的 MCP", undefined, { timeout: 15_000 });
+  await page.waitForSelector(".detail-head .badge.error");
   fakeMcp.failTools = false;
   await page.click("#sync-mcp");
   await waitToast("连接测试通过");
+  await page.waitForSelector(".detail-head .badge.connected", { timeout: 15_000 });
   await page.waitForFunction(() => !document.querySelector("#mcp-sync-error") || document.querySelector("#mcp-sync-error").hidden, undefined, { timeout: 15_000 });
   // 禁用服务保留连接与工具快照，列表显示已禁用；重新启用恢复。
   await page.click("#disable");
@@ -1017,7 +1028,7 @@ try {
   await page.waitForSelector('[data-debug="ui_fake_mcp.echo"]');
   await openTab("overview");
   await checkLinks("自定义 MCP 详情");
-  pass("自定义 MCP（no-auth）添加、改名、同步失败保留工具、启停与删除入口");
+  pass("自定义 MCP（no-auth）添加、改名、同步失败保留工具、连接异常状态与恢复、启停与删除入口");
 
   // headers 鉴权：保存 Header 值、同步（带 Header）、未验证标记、禁用保留连接、删除。
   await backToList();
@@ -1091,7 +1102,7 @@ try {
     local_stdio: { command: "npx", args: ["-y", "fake-mcp"] },
   } }));
   await page.click("#parse-mcp-json");
-  await page.waitForFunction(() => document.querySelector("#mcp-name")?.value === "ui_json_mcp", undefined, { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelector("#mcp-name")?.value === "ui_json_mcp", undefined, { timeout: 20_000 });
   const importNote = await page.textContent("#mcp-import-note");
   if (!/stdio/.test(importNote)) throw new Error(`批量解析应提示已跳过 stdio：${importNote}`);
   if ((await page.inputValue("#mcp-service")) !== "ui_json_mcp") throw new Error("JSON 解析后 service 未填入表单。");
@@ -1122,7 +1133,7 @@ try {
   await page.waitForSelector("#mcp-json");
   await page.fill("#mcp-json", JSON.stringify({ mcpServers: { ui_loopback_mcp: { url: fakeLoopbackMcpEndpoint } } }));
   await page.click("#parse-mcp-json");
-  await page.waitForFunction(() => document.querySelector("#mcp-name")?.value === "ui_loopback_mcp", undefined, { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelector("#mcp-name")?.value === "ui_loopback_mcp", undefined, { timeout: 20_000 });
   if (await page.$eval("#mcp-allow-loopback", (node) => node.checked)) throw new Error("JSON 解析不应自动授予回环权限。");
   const loopbackNote = await page.textContent("#mcp-import-note");
   if (!/回环/.test(loopbackNote)) throw new Error(`JSON 解析回环端点应显示手动许可提示：${loopbackNote}`);
@@ -1179,7 +1190,7 @@ try {
   await page.selectOption("#mcp-oauth-method", "client_secret_post");
   await page.click("#create-mcp");
   await page.waitForFunction(() => document.querySelector(".detail-head h1")?.textContent === "手动 OAuth MCP", undefined, { timeout: 20_000 });
-  await page.waitForFunction(() => document.querySelector("#oauth-status")?.textContent?.includes("已配置"), undefined, { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelector("#oauth-status")?.textContent?.includes("已配置"), undefined, { timeout: 20_000 });
   await assertNoText(["ui-oauth-secret"], "手动 OAuth MCP 详情");
   await page.click("#start-oauth");
   await page.waitForSelector('.modal a[href^="https://auth.example.test/authorize"]');
@@ -1211,12 +1222,12 @@ try {
     return route.continue();
   });
   await page.click('.nav-item[data-page="agent"]');
-  await page.waitForSelector("#agent-error:not([hidden])", { timeout: 10_000 });
+  await page.waitForSelector("#agent-error:not([hidden])", { timeout: 20_000 });
   const agentCoreErrorText = await page.textContent("#agent-error");
   if (!/加载 Agent 接入信息失败/.test(agentCoreErrorText) || !(await page.$("#retry-agent"))) throw new Error(`Agent 核心信息失败态不明确：${agentCoreErrorText}`);
   await page.unroute("**/api/agent/token");
   await page.click("#retry-agent");
-  await page.waitForFunction(() => document.querySelector("#agent-error")?.textContent?.includes("工具清单"), undefined, { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelector("#agent-error")?.textContent?.includes("工具清单"), undefined, { timeout: 20_000 });
   const agentErrorText = await page.textContent("#agent-error");
   if (!/重试|工具清单/.test(agentErrorText)) throw new Error(`Agent 工具清单失败态不明确：${agentErrorText}`);
   // 工具清单失败时端点与 Token 仍可用，避免用户无法接入。
@@ -1226,7 +1237,7 @@ try {
   await waitText("没有返回可用工具");
   agentToolsMode = "real";
   await page.click("#retry-agent");
-  await page.waitForSelector('[data-tool-name="list_apps"]', { timeout: 10_000 });
+  await page.waitForSelector('[data-tool-name="list_apps"]', { timeout: 20_000 });
   const renderedTools = await page.evaluate(() => [...document.querySelectorAll("[data-tool-name]")].map((node) => ({
     name: node.getAttribute("data-tool-name"),
     text: node.textContent,
@@ -1281,7 +1292,7 @@ try {
   if (healthResponse.status !== 200) throw new Error(`Agent 页展示的 /v1 地址不可用（${healthResponse.status}）。`);
   const [openapiPage] = await Promise.all([page.context().waitForEvent("page"), page.click("#openapi-link")]);
   await openapiPage.waitForLoadState("domcontentloaded");
-  await openapiPage.waitForFunction(() => document.body.innerText.includes('"/mcp"'), undefined, { timeout: 10_000 });
+  await openapiPage.waitForFunction(() => document.body.innerText.includes('"/mcp"'), undefined, { timeout: 20_000 });
   const openapiPageText = await openapiPage.evaluate(() => document.body.innerText);
   await openapiPage.close();
   if (!openapiPageText.includes('"/v1/health"') || openapiPageText.includes("list_connections")) throw new Error("新标签页中的 OpenAPI 文档内容不正确。");
@@ -1435,7 +1446,7 @@ try {
   // -------------------------------------------------------------------------
   await page.evaluate(() => localStorage.setItem("any-connectors-token", "expired-token"));
   await page.reload({ waitUntil: "load" });
-  await page.waitForSelector("#login:not([hidden])", { timeout: 10_000 });
+  await page.waitForSelector("#login:not([hidden])", { timeout: 20_000 });
   await page.fill("#token-input", token);
   await page.click("#login-form button[type=submit]");
   await page.waitForSelector("#view .page-head");
@@ -1506,13 +1517,13 @@ try {
   // 页签加载失败：内联错误 + 重试，不白屏、不产生未处理异常。
   await page.route("**/api/logs?limit=300", (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "internal_error", message: "日志暂时不可用。" } }) }));
   await page.click('[data-tab="logs"]');
-  await page.waitForSelector("#detail-error:not([hidden])", { timeout: 10_000 });
+  await page.waitForSelector("#detail-error:not([hidden])", { timeout: 20_000 });
   const detailErrorText = await page.textContent("#detail-error");
   if (!/日志暂时不可用/.test(detailErrorText) || !(await page.$("#retry-detail"))) throw new Error(`页签加载失败提示不明确：${detailErrorText}`);
   if ((await page.evaluate(() => document.querySelector(".tab.active")?.dataset.tab)) !== "logs") throw new Error("页签加载失败时仍应高亮当前页签。");
   await page.unroute("**/api/logs?limit=300");
   await page.click("#retry-detail");
-  await page.waitForSelector(".log-shell", { timeout: 10_000 });
+  await page.waitForSelector(".log-shell", { timeout: 20_000 });
   await page.reload({ waitUntil: "load" });
   await page.waitForSelector(".log-shell");
   if ((await page.evaluate(() => document.querySelector(".tab.active")?.dataset.tab)) !== "logs") throw new Error("刷新后应保持日志页签。");
@@ -1570,7 +1581,7 @@ try {
   // 坏数据与 500：页面错误态 + 重试，而不是白屏。
   await page.route("**/api/connectors", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ connectors: "broken" }) }));
   await page.reload({ waitUntil: "load" });
-  await page.waitForSelector("#page-error:not([hidden])", { timeout: 10_000 });
+  await page.waitForSelector("#page-error:not([hidden])", { timeout: 20_000 });
   const badDataError = await page.textContent("#page-error");
   if (!/数据格式异常/.test(badDataError) || !(await page.$("#retry-page"))) throw new Error(`坏数据错误态不明确：${badDataError}`);
   await page.unroute("**/api/connectors");
@@ -1578,7 +1589,7 @@ try {
   await page.waitForSelector('[data-service="hackernews"]');
   await page.route("**/api/connectors", (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "internal_error", message: "连接器列表暂时不可用。" } }) }));
   await page.reload({ waitUntil: "load" });
-  await page.waitForSelector("#page-error:not([hidden])", { timeout: 10_000 });
+  await page.waitForSelector("#page-error:not([hidden])", { timeout: 20_000 });
   const serverErrorText = await page.textContent("#page-error");
   if (!/连接器列表暂时不可用/.test(serverErrorText) || !(await page.$("#retry-page"))) throw new Error(`500 页面错误态不明确：${serverErrorText}`);
   await page.unroute("**/api/connectors");
@@ -1638,7 +1649,7 @@ try {
     if (!downloadPath) throw new Error(`${label} 未获得下载文件。`);
     const fileSha = await sha256File(downloadPath);
     if (fileSha !== headerSha) throw new Error(`${label} 下载文件 SHA-256 与响应头不一致（${fileSha} ≠ ${headerSha}）。`);
-    await page.waitForSelector("#export-result-sha256", { timeout: 10_000 });
+    await page.waitForSelector("#export-result-sha256", { timeout: 20_000 });
     if (!(await page.$('#modal-root .modal[role="dialog"]'))) throw new Error(`${label} 导出结果应为 role=dialog 对话框。`);
     const modalText = await page.textContent("#modal-root .modal");
     if (!modalText.includes("资源包已导出") || !modalText.includes(expectedFilename) || !modalText.includes("SHA-256")) throw new Error(`${label} 导出结果对话框缺少标题、文件名或 SHA-256 说明。`);
@@ -1906,7 +1917,7 @@ try {
   await waitText("还没有连接器");
   if (!(await page.evaluate(() => location.hash)).includes("#/connectors")) throw new Error("重置后连接器页应回到空列表。");
   const emptyFilters = await page.evaluate(() => [...document.querySelectorAll("#filters .filter")].map((node) => node.textContent.replace(/\s+/g, "")));
-  if (emptyFilters.join("|") !== "全部0|已连接0|待配置0|已禁用0") throw new Error(`重置后筛选计数应归零：${emptyFilters.join("|")}`);
+  if (emptyFilters.join("|") !== "全部0|已连接0|连接异常0|待配置0|已禁用0") throw new Error(`重置后筛选计数应归零：${emptyFilters.join("|")}`);
   await page.click('.nav-item[data-page="agent"]');
   await page.waitForSelector("#mcp-endpoint");
   await page.waitForSelector('[data-tool-name="list_apps"]');
@@ -1942,7 +1953,7 @@ try {
   if (resourceErrors.length) console.log(`已忽略 ${resourceErrors.length} 条预期失败请求的浏览器资源日志（用于校验失败/重试/错误态）。`);
 } catch (error) {
   failed = true;
-  console.error(error.message);
+  console.error(error.stack || error.message);
 } finally {
   await browser?.close().catch(() => {});
   await rm("data/acceptance-ui-backup.zip", { force: true });

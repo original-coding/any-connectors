@@ -118,6 +118,18 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
         }, "connection rejected");
         return jsonError(context, 400, "unsupported_auth_type", `${service} does not support ${authType}.`);
     });
+    app.post("/api/connections/:service/check", async (context) => {
+        const service = context.req.param("service");
+        try {
+            return context.json(await connections.checkStoredConnection(service, context.req.raw.signal));
+        }
+        catch (error) {
+            if (error instanceof ConnectionError) {
+                return jsonError(context, error.code === "unknown_service" ? 404 : 400, error.code, error.message);
+            }
+            throw error;
+        }
+    });
     app.delete("/api/connections/:service", async (context) => {
         const service = context.req.param("service");
         const body = await readJsonBody(context);

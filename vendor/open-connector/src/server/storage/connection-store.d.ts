@@ -16,5 +16,9 @@ export declare class SqlConnectionStore implements IConnectionStore {
     setIfCurrentGeneration(service: string, credential: StoredConnection["credential"], retirementGeneration: string): Promise<StoredConnection | undefined>;
     private writeCredential;
     updateCredential(input: StoredConnection, refresh?: boolean): Promise<boolean>;
+    updateHealth(service: string, id: string, revision: string, health: {
+        checkedAt: string;
+        errorCode?: string | null;
+    }): Promise<boolean>;
     delete(service: string, target?: Pick<StoredConnection, "id" | "revision">): Promise<void>;
 }

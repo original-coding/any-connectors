@@ -16,6 +16,10 @@ export interface ConnectionSummary {
     profile: CredentialProfile;
     /** Completed OAuth consent state; absent for legacy and non-OAuth connections. */
     oauthAuthorizationId?: string;
+    /** Last periodic credential check time for a stored credential. */
+    healthCheckedAt?: string;
+    /** Last periodic credential check failure code; absent after a successful check. */
+    healthErrorCode?: string;
     notion?: {
         duplicatedTemplateId: string;
     };
@@ -38,6 +42,12 @@ interface ConnectionServiceOptions {
 interface DisconnectOptions {
     /** `true` also requests OAuth token revocation at the provider once the credential is deleted here. */
     revoke?: boolean;
+}
+export interface CredentialCheckResult {
+    checked: boolean;
+    ok: boolean;
+    errorCode?: string;
+    connection?: ConnectionSummary;
 }
 export interface DisconnectedConnectionSummary {
     service: string;
@@ -85,6 +95,7 @@ export declare class ConnectionService {
     prepareOAuthCredential(service: string, credential: OAuthCredential, signal?: AbortSignal): Promise<OAuthCredential>;
     private selectStoredConnection;
     getStoredConnection(id: string): Promise<StoredConnection>;
+    checkStoredConnection(service: string, signal?: AbortSignal): Promise<CredentialCheckResult>;
     private saveCredential;
     connectionSaved(connectionId: string): Promise<void>;
     disconnect(service: string, options?: DisconnectOptions): Promise<(ConnectionSummary & {
