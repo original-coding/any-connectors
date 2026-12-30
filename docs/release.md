@@ -35,7 +35,7 @@ bash scripts/release.sh --skip-checks         # 跳过发布前检查
 - `scripts/setup-env.sh` 默认准备项目 Node 与 UI 检查依赖 `playwright-core`（安装到 `tmp/ui-deps`）；`--list` 查看默认/全量列表，`--full` 只用于在 Ubuntu/Debian 上把可选系统依赖安装到系统。
 - 构建所用 Node 同时作为 Linux 镜像与 Windows 包内的运行时版本；版本必须满足 `engines.node`。Linux 镜像以 `ubuntu:22.04` 为基础，复制构建机 Node 与系统 CA 证书；Windows Node 从 nodejs.org 下载并按 `SHASUMS256.txt` 校验。
 - 工作区有未提交改动或未跟踪文件时，这些内容进入产物，产物名带 `-dirty`，`release.json` 标记 `dirty: true`；正式发布应使用干净 checkout 的 tag 或提交。
-- 当前提交若带 `vX.Y.Z` 发布 tag，tag 必须与 `package.json` 的 `version` 完全一致；不一致会中止构建。发布 tag 与版本检查由 `scripts/release.mjs` 与 `npm run verify` 共同执行。
+- 当前提交若带 `release-vX.Y.Z` 发布 tag，tag 必须与 `package.json` 的 `version` 完全一致；不一致会中止构建。发布 tag 与版本检查由 `scripts/release.mjs` 与 `npm run verify` 共同执行。
 - 当前状态必须包含 `deploy/linux/`、`deploy/windows/` 与 `deploy/docker/` 发布套件；不包含这些文件的旧 tag 会构建失败。
 - Linux 镜像构建需要本机 Docker；只构建 Windows 包不需要 Docker。Windows 包在 Linux 上交叉构建；Windows 安装入口、托盘、菜单与开机自启已在 Windows 10/11 真机验收。
 - 构建输出：Linux 与 Windows 产物及 `.sha256` 位于 `dist/release/`；可用 `sha256sum -c <产物>.sha256` 校验。

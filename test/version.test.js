@@ -17,8 +17,9 @@ test("应用版本号来自 package.json，并传递到健康检查、MCP 与 Wi
   assert.match(installScript, /release\.json/);
   assert.match(installScript, /app\\package\.json/);
   assert.equal(installScript.includes(`$version = '${manifest.version}'`), false, "Windows 安装脚本不应硬编码应用版本");
-  assert.doesNotThrow(() => assertReleaseVersion(manifest.version, [`v${manifest.version}`, "release-note"]));
-  assert.throws(() => assertReleaseVersion("0.0.1", [`v${manifest.version}`]), /不一致/);
+  assert.doesNotThrow(() => assertReleaseVersion(manifest.version, [`release-v${manifest.version}`, "release-note"]));
+  assert.doesNotThrow(() => assertReleaseVersion(manifest.version, [`v${manifest.version}`]), "非发布 tag 不参与发布版本校验");
+  assert.throws(() => assertReleaseVersion("0.0.1", [`release-v${manifest.version}`]), /不一致/);
 
   const ctx = await makeApp({ version: "9.9.9" });
   const mounted = await mountApp(ctx.app);
