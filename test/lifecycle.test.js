@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { createApp } from "../src/app.js";
 import { makeApp, installBundled, installPath, saveConnection } from "./helpers.js";
@@ -130,11 +132,46 @@ test("重置清空包、连接、设置与日志，并生成新 Token", async ()
   } finally { await ctx.cleanup(); }
 });
 
+test("运行时队列在启动失败后仍可继续启停", async () => {
+  const ctx = await makeApp();
+  try {
+    const originalOpen = ctx.app.runtime.open.bind(ctx.app.runtime);
+    let attempts = 0;
+    ctx.app.runtime.open = async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error("sanitized startup failure");
+      return originalOpen();
+    };
+    await assert.rejects(ctx.app.runtime.restart(), /sanitized startup failure/);
+    await ctx.app.runtime.restart();
+    const status = await ctx.json("/api/status");
+    assert.equal(status.response.status, 200);
+  } finally { await ctx.cleanup(); }
+});
+
+test("安装元数据损坏时包仍可列出并重新启用", async () => {
+  const ctx = await makeApp();
+  try {
+    await installBundled(ctx.app, ctx.request, "hackernews");
+    const metadataPath = join(ctx.dataDir, "packages", "hackernews", ".installed.json");
+    await writeFile(metadataPath, "{broken", { mode: 0o600 });
+    const list = await ctx.json("/api/packages");
+    assert.equal(list.data.installed.some((entry) => entry.service === "hackernews"), true);
+    const disabled = await ctx.json("/api/connectors/hackernews/disable", { method: "POST" });
+    assert.equal(disabled.response.status, 200);
+    const metadata = JSON.parse(await readFile(metadataPath, "utf8"));
+    assert.equal(metadata.enabled, false);
+    assert.match(metadata.checksum, /^[0-9a-f]{64}$/);
+  } finally { await ctx.cleanup(); }
+});
+
 test("凭据不进入日志、错误或备份文件名", async () => {
   const ctx = await makeApp();
   try {
     await installPath(ctx.app, ctx.request, "packages/zentao");
-    await saveConnection(ctx.request, "zentao", { authType: "custom_credential", values: { baseUrl: "https://zentao.invalid", account: "zentao-account", password: "very-secret-zentao-password" } }).catch(() => {});
+    const saved = await saveConnection(ctx.request, "zentao", { authType: "custom_credential", values: { baseUrl: "https://zentao.invalid", account: "zentao-account", password: "very-secret-zentao-password" } });
+    assert.equal(saved.status, 400);
+    assert.equal((await saved.text()).includes("very-secret-zentao-password"), false);
     const logs = await ctx.json("/api/logs");
     assert.equal(JSON.stringify(logs.data).includes("very-secret-zentao-password"), false);
     const backup = await ctx.request("/api/backup", { method: "POST" });

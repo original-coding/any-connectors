@@ -196,7 +196,7 @@ let token = `ac_${randomBytes(24).toString("hex")}`;
 addSensitive(token);
 const child = spawn(process.execPath, ["src/server.js"], {
   cwd: process.cwd(),
-  env: { ...process.env, ANY_CONNECTORS_DATA_DIR: dataDir, ANY_CONNECTORS_PORT: String(port), ANY_CONNECTORS_HOST: "127.0.0.1", ANY_CONNECTORS_TOKEN: token },
+  env: { ...process.env, ANY_CONNECTORS_DATA_DIR: dataDir, ANY_CONNECTORS_PORT: String(port), ANY_CONNECTORS_HOST: "127.0.0.1", ANY_CONNECTORS_TOKEN: token, NODE_USE_ENV_PROXY: "0" },
   stdio: "ignore",
 });
 async function waitForHealth() {
@@ -1067,7 +1067,12 @@ try {
   await openTab("actions");
   await page.waitForSelector('[data-debug="ui_headers_mcp.echo"]');
   await openTab("overview");
-  // 删除服务：移除服务与本地连接。
+  // 删除服务：移除服务与本地连接；Esc 取消不应删除。
+  await page.click("#delete-mcp");
+  await page.waitForSelector(".modal");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".modal"));
+  if (!(await page.$("#delete-mcp"))) throw new Error("按 Esc 取消删除后应保留 MCP 服务。");
   await page.click("#delete-mcp");
   await page.click(".modal [data-ok]");
   await page.waitForSelector("#install-package");

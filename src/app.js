@@ -161,7 +161,7 @@ export class App {
       this.healthTimer = undefined;
     }
     if (this.healthCheckPromise) await this.healthCheckPromise.catch(() => {});
-    await this.runtime.close();
+    await this.runtime.stop();
   }
 
   authorized(request) {

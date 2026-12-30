@@ -9,4 +9,9 @@ if [ -x "$_any_connectors_node_dir/bin/node" ]; then
   esac
   export PATH
 fi
+if [ -z "${npm_config_cache:-}" ]; then
+  npm_config_cache="$_any_connectors_root/tmp/npm-cache"
+  export npm_config_cache
+fi
+mkdir -p "$npm_config_cache" 2>/dev/null || true
 unset _any_connectors_root _any_connectors_node_dir

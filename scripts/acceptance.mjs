@@ -17,6 +17,8 @@ const child = spawn(process.execPath, ["src/server.js"], {
     ANY_CONNECTORS_PORT: String(port),
     ANY_CONNECTORS_HOST: "127.0.0.1",
     ANY_CONNECTORS_TOKEN: token,
+    // Fake LAN services must not be routed through a user's HTTP proxy.
+    NODE_USE_ENV_PROXY: "0",
   },
   stdio: ["ignore", "pipe", "pipe"],
 });

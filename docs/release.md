@@ -31,7 +31,7 @@ bash scripts/release.sh --skip-checks         # 跳过发布前检查
 ```
 
 - 构建始终基于**当前项目状态**，不需要 `--ref`/`--tag` 之类的分支或标签参数。要发布某个 tag，先 `git checkout <tag>`，再执行同一命令；当前分支、HEAD 上的 tag 与提交写入两个产物的 `release.json`。
-- `scripts/release.sh` 通过 `scripts/run.sh` 使用项目 Node/npm，默认执行 `npm ci`、`npm test` 与 `node scripts/check-docs.mjs`，再调用 `scripts/release.mjs`；`--skip-checks` 跳过发布前检查。
+- `scripts/release.sh` 通过 `scripts/run.sh` 使用项目 Node/npm，默认执行 `npm ci`、`npm test`、`node scripts/check-package-versions.mjs` 与 `node scripts/check-docs.mjs`，再调用 `scripts/release.mjs`；`--skip-checks` 跳过发布前检查。Provider 包内容变化必须递增 `connector.json` 的 `version`，否则发布会中止。
 - `scripts/setup-env.sh` 默认准备项目 Node 与 UI 检查依赖 `playwright-core`（安装到 `tmp/ui-deps`）；`--list` 查看默认/全量列表，`--full` 只用于在 Ubuntu/Debian 上把可选系统依赖安装到系统。
 - 构建所用 Node 同时作为 Linux 镜像与 Windows 包内的运行时版本；版本必须满足 `engines.node`。Linux 镜像以 `ubuntu:22.04` 为基础，复制构建机 Node 与系统 CA 证书；Windows Node 从 nodejs.org 下载并按 `SHASUMS256.txt` 校验。
 - 工作区有未提交改动或未跟踪文件时，这些内容进入产物，产物名带 `-dirty`，`release.json` 标记 `dirty: true`；正式发布应使用干净 checkout 的 tag 或提交。

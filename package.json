@@ -10,7 +10,7 @@
   "scripts": {
     "start": "bash scripts/run.sh node src/server.js",
     "token": "bash scripts/run.sh node scripts/token.mjs",
-    "test": "bash scripts/run.sh node --test --test-concurrency=1 test/*.test.js",
+    "test": "NODE_USE_ENV_PROXY=0 bash scripts/run.sh node --test --test-concurrency=1 test/*.test.js",
     "check": "bash scripts/run.sh node scripts/check-docs.mjs",
     "check:packages": "bash scripts/run.sh node scripts/check-package-versions.mjs",
     "check:release-version": "bash scripts/run.sh node scripts/check-release-version.mjs",

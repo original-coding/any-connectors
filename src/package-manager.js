@@ -33,11 +33,17 @@ function invalidPackage(message) {
   return packageError(400, "invalid_package", message);
 }
 
+async function writeInstalledMetadata(path, metadata) {
+  const temporary = `${path}.tmp-${process.pid}`;
+  await writeFile(temporary, `${JSON.stringify(metadata, null, 2)}\n`, { mode: 0o600 });
+  await rename(temporary, path);
+}
+
 // A failing entry import can put stack frames or host paths into error.message
 // (e.g. "Cannot find module '/data/packages/x/missing.js' imported from ...").
 // Keep the console message actionable while never exposing stack traces,
 // credentials or absolute paths outside the package directory.
-function loadFailureMessage(error, { service, installedPath }, importRoot) {
+function sanitizeLoadErrorMessage(error, installedPath, importRoot) {
   const raw = typeof error?.message === "string" ? error.message : "";
   let message = raw.split(/\r?\n\s+at\s/)[0];
   if (importRoot) {
@@ -60,7 +66,11 @@ function loadFailureMessage(error, { service, installedPath }, importRoot) {
   // character after the prefix must be non-whitespace so prose slashes are kept.
   // The lookbehind keeps URLs and the already-inserted <package>/<path> markers intact.
   message = message.replace(/(?<![>\w:/])(?:file:\/\/\/?|[A-Za-z]:[\\/]|\/)[^\s"'`\r\n][^"'`\r\n]*/g, "<path>");
-  message = message.replace(/\s+/g, " ").trim().replace(/[。.;；]+$/g, "");
+  return message.replace(/\s+/g, " ").trim().replace(/[。.;；]+$/g, "");
+}
+
+function loadFailureMessage(error, { service, installedPath }, importRoot) {
+  let message = sanitizeLoadErrorMessage(error, installedPath, importRoot);
   const prefix = `Provider 包 ${service} 加载失败：`;
   const suffix = "。请修复包入口后重启或重新安装。";
   if (!message) return `Provider 包 ${service} 加载失败。请检查包入口后重启或重新安装。`;
@@ -274,7 +284,17 @@ export class PackageManager {
     if (!(await exists(join(directory, MANIFEST)))) return undefined;
     const manifest = JSON.parse(await readFile(join(directory, MANIFEST), "utf8"));
     let metadata = {};
-    if (await exists(join(directory, INSTALLED))) metadata = JSON.parse(await readFile(join(directory, INSTALLED), "utf8"));
+    if (await exists(join(directory, INSTALLED))) {
+      try {
+        metadata = JSON.parse(await readFile(join(directory, INSTALLED), "utf8"));
+      } catch {
+        // A damaged metadata file must not make an installed package disappear
+        // or block reinstalling/enabling it. Default to the enabled state used
+        // by the original installation and let the next metadata write repair it.
+        this.logger.warn("package_metadata_unreadable", { service });
+        metadata = {};
+      }
+    }
     return {
       ...manifest,
       enabled: metadata.enabled !== false,
@@ -389,7 +409,8 @@ export class PackageManager {
       try {
         loaded = await import(`${pathToFileURL(importEntry).href}?v=${Date.now()}-${Math.random().toString(16).slice(2)}`);
       } catch (error) {
-        throw packageError(400, "package_load_failed", `Provider 入口加载失败：${error.message}`);
+        const message = sanitizeLoadErrorMessage(error, directory, this.importRoot) || "无法加载入口模块。";
+        throw packageError(400, "package_load_failed", `Provider 入口加载失败：${message}`);
       }
       const provider = loaded.provider ?? loaded.default;
       if (!provider || !provider.definition || typeof provider.load !== "function") {
@@ -469,7 +490,7 @@ export class PackageManager {
       }
     }
     const destination = this.installedDir(manifest.service);
-    const previously = await this.readInstalled(manifest.service);
+    const previously = await this.readInstalled(manifest.service).catch(() => undefined);
 
     const staging = await mkdtemp(join(this.root, ".install-"));
     try {
@@ -556,10 +577,12 @@ export class PackageManager {
   async setEnabled(service, enabled) {
     const installed = await this.readInstalled(service);
     if (!installed) throw packageError(404, "package_not_found", "Provider 包未安装。");
-    const metadataPath = join(installed.installedPath, INSTALLED);
-    const metadata = JSON.parse(await readFile(metadataPath, "utf8"));
-    metadata.enabled = enabled;
-    await writeFile(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`, { mode: 0o600 });
+    await writeInstalledMetadata(join(installed.installedPath, INSTALLED), {
+      enabled,
+      checksum: installed.checksum ?? await treeChecksum(installed.installedPath),
+      installedAt: installed.installedAt ?? new Date().toISOString(),
+      source: installed.source,
+    });
     this.logger.info(enabled ? "package_enabled" : "package_disabled", { service });
     return this.readInstalled(service);
   }

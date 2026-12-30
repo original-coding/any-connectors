@@ -1,5 +1,9 @@
 import { isServiceId } from "./identifiers.js";
 
+// Bound background health checks so a hanging Provider/MCP call cannot block
+// later checks or local shutdown forever.
+const HEALTH_CHECK_TIMEOUT_MS = 30_000;
+
 function authLabel(auth) {
   return ({ no_auth: "无需凭据", api_key: "API Key / Token", oauth2: "OAuth", custom_credential: "自定义凭据" })[auth] || auth;
 }
@@ -433,9 +437,9 @@ export class ConnectorService {
     }
   }
 
-  async syncMcpService(service, { test = false, quiet = false } = {}) {
+  async syncMcpService(service, { test = false, quiet = false, signal } = {}) {
     try {
-      const result = await this.runtime.json(`/api/custom-mcp/${encodeURIComponent(service)}/sync`, { method: "POST", body: {} });
+      const result = await this.runtime.json(`/api/custom-mcp/${encodeURIComponent(service)}/sync`, { method: "POST", body: {}, signal });
       if (!quiet) this.logger.info(test ? "mcp_service_tested" : "mcp_service_synced", { service, actions: result.actions?.length || 0 });
       return test ? { tested: true, syncError: result.syncError || null, actionCount: (result.actions || []).length, service: result.service } : result;
     } catch (error) {
@@ -453,7 +457,7 @@ export class ConnectorService {
     for (const connection of providerCandidates) {
       try {
         const result = await this.runtime.json(`/api/connections/${encodeURIComponent(connection.service)}/check`, {
-          method: "POST", body: {},
+          method: "POST", body: {}, signal: AbortSignal.timeout(HEALTH_CHECK_TIMEOUT_MS),
         });
         if (result?.checked) {
           providerChecked += 1;
@@ -470,7 +474,7 @@ export class ConnectorService {
     let mcpFailed = 0;
     for (const record of mcpCandidates) {
       try {
-        const result = await this.syncMcpService(record.service, { quiet: true });
+        const result = await this.syncMcpService(record.service, { quiet: true, signal: AbortSignal.timeout(HEALTH_CHECK_TIMEOUT_MS) });
         if (result?.syncError) mcpFailed += 1;
       } catch (error) {
         mcpFailed += 1;
@@ -493,10 +497,6 @@ export class ConnectorService {
     if (this.healthCheck) return this.healthCheck;
     this.healthCheck = this.checkConnectorHealth(reason).finally(() => { this.healthCheck = undefined; });
     return this.healthCheck;
-  }
-
-  async waitForConnectorHealth() {
-    await this.healthCheck;
   }
 
   async deleteMcpService(service) {

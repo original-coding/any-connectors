@@ -201,7 +201,7 @@ UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs 
 ./scripts/run.sh node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网安装原生依赖，见第 7 节）
 ```
 
-`npm run verify` 运行包版本检查、测试、文档检查、独立验收环境（`data/acceptance`、端口 `4515`）与无头 UI 检查；完成后清理自动化验收数据，不读取/覆盖 `data/default` 与人工验收环境。UI 检查使用 `data/acceptance-ui` 与端口 `4516`；缺少本机 Chrome 或 `tmp/ui-deps` 中的 `playwright-core` 时明确跳过；先执行 `bash scripts/setup-env.sh` 准备。普通 `ui-check` 只写被忽略的 `data/acceptance-ui-result.png`；仅当设置 `UI_SCREENSHOT_DIR` 时写入 `docs/acceptance/ui/`（脱敏 PNG + README，完整清单见 [docs/acceptance/ui/](acceptance/ui/README.md)）；自动化数量以 [acceptance-record.md](acceptance-record.md) 为准。
+`npm run verify` 运行包版本检查、测试、文档检查、独立验收环境（`data/acceptance`、端口 `4515`）与无头 UI 检查；完成后清理自动化验收数据，不读取/覆盖 `data/default` 与人工验收环境。自动化测试、独立验收与 UI 检查默认禁用 Node 环境代理（`NODE_USE_ENV_PROXY=0`），避免测试用的假 REST/MCP 服务被用户代理转发；外网网络测试需要可直连外网。UI 检查使用 `data/acceptance-ui` 与端口 `4516`；缺少本机 Chrome 或 `tmp/ui-deps` 中的 `playwright-core` 时明确跳过；先执行 `bash scripts/setup-env.sh` 准备。普通 `ui-check` 只写被忽略的 `data/acceptance-ui-result.png`；仅当设置 `UI_SCREENSHOT_DIR` 时写入 `docs/acceptance/ui/`（脱敏 PNG + README，完整清单见 [docs/acceptance/ui/](acceptance/ui/README.md)）；自动化数量以 [acceptance-record.md](acceptance-record.md) 为准。
 
 `./scripts/run.sh node scripts/baseline.mjs` 从完整 1.12.1 tarball 解出原生包到 `tmp/baseline/native/package`，首次或依赖缺失时在解出目录内执行 `npm install --omit=dev --ignore-scripts --no-audit --no-fund`（使用可写 `npm_config_cache`，默认仓库 `tmp/npm-cache`；需网络）；之后复用已装依赖。输出 `test/fixtures/native-baseline-1.12.1.json` 与 `tmp/baseline/samples.json`，自检失败或依赖安装失败以非 0 退出。复现与基线事实见 [baseline-comparison.md](reference/baseline-comparison.md)。
 

@@ -15,17 +15,36 @@ export class RuntimeManager {
     this.queue = Promise.resolve();
   }
 
+  /**
+   * Run a lifecycle operation after all previously queued operations. A failed
+   * operation must not poison the queue: later enable/disable/install/restore
+   * calls still need to be able to reopen or stop the runtime.
+   */
+  enqueue(operation) {
+    const result = this.queue.catch(() => {}).then(operation);
+    this.queue = result.catch(() => {});
+    return result;
+  }
+
+  /** Serialize an operation that manages runtime close/open itself (backup, restore, reset). */
+  runExclusive(operation) {
+    return this.enqueue(operation);
+  }
+
   async start() {
-    this.queue = this.queue.then(() => this.open());
-    return this.queue;
+    return this.enqueue(() => this.open());
   }
 
   async restart() {
-    this.queue = this.queue.then(async () => {
+    return this.enqueue(async () => {
       await this.close();
       await this.open();
     });
-    return this.queue;
+  }
+
+  /** Stop after previously queued lifecycle work has completed. */
+  async stop() {
+    return this.enqueue(() => this.close());
   }
 
   async open() {
@@ -110,7 +129,7 @@ export class RuntimeManager {
     return this.runtime.fetch(new Request(target, init));
   }
 
-  async request(path, { method = "GET", body, headers = {} } = {}) {
+  async request(path, { method = "GET", body, headers = {}, signal } = {}) {
     if (!this.runtime) throw new Error("Runtime is not ready.");
     const requestHeaders = new Headers(headers);
     requestHeaders.set("authorization", `Bearer ${this.settings.token()}`);
@@ -122,7 +141,7 @@ export class RuntimeManager {
       payload = body;
     }
     const response = await this.runtime.fetch(new Request(`${this.config.publicOrigin}${path}`, {
-      method, headers: requestHeaders, body: payload,
+      method, headers: requestHeaders, body: payload, signal,
     }));
     return response;
   }
@@ -140,15 +159,5 @@ export class RuntimeManager {
       throw error;
     }
     return parsed;
-  }
-
-  async text(path, options) {
-    const response = await this.request(path, options);
-    if (!response.ok) {
-      const error = new Error(`Runtime request failed (${response.status}).`);
-      error.status = response.status;
-      throw error;
-    }
-    return response.text();
   }
 }

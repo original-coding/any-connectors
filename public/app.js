@@ -71,6 +71,8 @@ function externalLink(url, label, attrs = "") {
 function toast(message, type = "") {
   const node = document.createElement("div");
   node.className = `toast ${type}`;
+  node.setAttribute("role", type === "error" ? "alert" : "status");
+  node.setAttribute("aria-live", type === "error" ? "assertive" : "polite");
   node.textContent = message;
   $("#toast-root").append(node);
   setTimeout(() => node.remove(), 4200);
@@ -124,7 +126,7 @@ async function request(path, { method = "GET", body, formData, raw = false, text
   const response = await fetch(path, { method, headers, body: payload });
   if (response.status === 401) {
     logout();
-    throw new Error("认证失败，请重新输入 Token。");
+    throw Object.assign(new Error("认证失败，请重新输入 Token。"), { code: "unauthorized", status: 401 });
   }
   if (raw) {
     if (!response.ok) {
@@ -168,29 +170,66 @@ function apiText(path) {
   return request(path, { text: true });
 }
 
-function openModal(html, { wide = false } = {}) {
+let modalKeydown = null;
+
+function openModal(html, { wide = false, onDismiss } = {}) {
+  closeModal();
   const root = $("#modal-root");
   root.innerHTML = `<div class="modal-backdrop"><div class="modal ${wide ? "wide" : ""}" role="dialog" aria-modal="true">${html}</div></div>`;
-  root.querySelector(".modal-backdrop").addEventListener("click", (event) => { if (event.target.classList.contains("modal-backdrop")) closeModal(); });
-  return root.querySelector(".modal");
+  const backdrop = root.querySelector(".modal-backdrop");
+  const modal = root.querySelector(".modal");
+  const heading = modal.querySelector("h2");
+  if (heading) {
+    heading.id = heading.id || "modal-title";
+    modal.setAttribute("aria-labelledby", heading.id);
+  }
+  const dismiss = () => {
+    if (onDismiss) onDismiss();
+    closeModal();
+  };
+  backdrop.addEventListener("click", (event) => { if (event.target === backdrop) dismiss(); });
+  modalKeydown = (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    dismiss();
+  };
+  document.addEventListener("keydown", modalKeydown);
+  modal.tabIndex = -1;
+  modal.focus();
+  return modal;
 }
 
-function closeModal() { $("#modal-root").innerHTML = ""; }
+function closeModal() {
+  if (modalKeydown) {
+    document.removeEventListener("keydown", modalKeydown);
+    modalKeydown = null;
+  }
+  $("#modal-root").innerHTML = "";
+}
 
 function confirmDialog({ title, message, confirmLabel = "确认", danger = false, requireText = undefined }) {
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      closeModal();
+      resolve(value);
+    };
     const modal = openModal(`
       <h2>${esc(title)}</h2>
       <p class="modal-sub">${esc(message)}</p>
       ${requireText ? `<div class="field"><label for="confirm-text">输入 <code>${esc(requireText)}</code> 继续</label><input id="confirm-text" class="input" autocomplete="off"></div>` : ""}
       <div class="modal-actions"><button class="button" data-cancel>取消</button><button class="button ${danger ? "danger" : "primary"}" data-ok ${requireText ? "disabled" : ""}>${esc(confirmLabel)}</button></div>
-    `);
+    `, { onDismiss: () => finish(false) });
     const ok = $("[data-ok]", modal);
     if (requireText) {
-      $("#confirm-text", modal).addEventListener("input", (event) => { ok.disabled = event.target.value !== requireText; });
+      const input = $("#confirm-text", modal);
+      input.addEventListener("input", (event) => { ok.disabled = event.target.value !== requireText; });
+      input.focus();
     }
-    $("[data-cancel]", modal).addEventListener("click", () => { closeModal(); resolve(false); });
-    ok.addEventListener("click", () => { closeModal(); resolve(true); });
+    $("[data-cancel]", modal).addEventListener("click", () => finish(false));
+    ok.addEventListener("click", () => finish(true));
   });
 }
 
@@ -352,7 +391,7 @@ async function renderConnectors() {
       <button class="button" id="add-mcp">添加远端 MCP</button>
       <button class="button primary" id="install-package">安装 Provider 包</button>`)}
     <div class="toolbar">
-      <div class="search-input"><input id="connector-search" class="input" placeholder="搜索连接器名称或 service" value="${esc(state.query)}"></div>
+      <div class="search-input"><input id="connector-search" class="input" aria-label="搜索连接器" placeholder="搜索连接器名称或 service" value="${esc(state.query)}"></div>
       <div class="filters" id="filters"></div>
     </div>
     <div id="connector-list"></div>
@@ -400,7 +439,7 @@ function renderConnectorList() {
     <article class="card" data-service="${esc(item.service)}">
       <div class="card-top"><div><h3>${esc(item.displayName)}</h3><div class="meta">${esc(item.service)} · ${esc(kindText(item.kind))}${categories ? ` · ${esc(categories)}` : ""}</div></div><span class="badge ${item.status}">${esc(statusText(item.status))}</span></div>
       <p class="desc">${descriptionHtml}</p>
-      <div class="card-foot"><span>${footCount}${item.version ? ` · v${esc(item.version)}` : ""}</span><span>${footText}</span></div>
+      <div class="card-foot"><span>${footCount}${item.version ? ` · v${esc(item.version)}` : ""}</span><a class="card-link" href="#/connectors/${encodeURIComponent(item.service)}">${footText}</a></div>
     </article>`;
   }).join("")}</div>`;
   $$("#connector-list .card").forEach((card) => card.addEventListener("click", (event) => {
@@ -947,7 +986,7 @@ function openOAuthModal(detail, result, client) {
     <div class="code-block">${esc(authUrl)}</div>
     <p class="hint">回调地址必须与之前登记的 <code>${esc(redirect)}</code> 一致；授权完成后 Provider 会跳转到本地 /oauth/callback。若 Provider 页面提示授权失败或已过期，请关闭后重新发起授权。</p>
     <div class="modal-actions"><button class="button" id="refresh-oauth">我已完成授权，刷新连接状态</button><button class="button" data-close>关闭</button></div>
-  `, { wide: true });
+  `, { wide: true, onDismiss: () => stop() });
   let finished = false;
   const stop = () => { finished = true; if (timer) clearInterval(timer); timer = undefined; };
   const statusNode = () => $("#oauth-modal-status");
@@ -1016,7 +1055,7 @@ function openWecomScanDialog(scan, regenerate) {
     <p class="hint" style="text-align:center"><a href="${esc(scan.pageUrl)}" target="_blank" rel="noopener noreferrer">在浏览器中打开扫码页面</a></p>
     <p class="hint">如果扫码结果无人读取、二维码过期或保存失败，企业微信中可能已经创建了机器人；请在企业微信管理端找到它，再手动填写 Bot ID 和 Secret。Secret 只在服务端读取一次，不会返回浏览器。</p>
     <div class="modal-actions"><button class="button" id="wecom-scan-manual" type="button">改为手动填写</button><button class="button primary" id="wecom-scan-regenerate" type="button" hidden>重新生成二维码</button><button class="button" data-close type="button">取消</button></div>
-  `);
+  `, { onDismiss: () => cleanup() });
   const status = $("#wecom-scan-status", modal);
   const regenerateButton = $("#wecom-scan-regenerate", modal);
   const manualButton = $("#wecom-scan-manual", modal);
@@ -1113,7 +1152,7 @@ async function deleteMcpService(service) {
 async function renderActionsTab(detail) {
   $("#detail-body").innerHTML = `
     <div class="panel">
-      <div class="row between"><div><h3>动作</h3><p class="panel-sub">只展示摘要。调试会通过真实执行路径（POST /v1/actions/:actionId），指南来自 /api/actions/:actionId/agent.md（与 MCP 同源）。</p></div><div class="search-input"><input id="action-search" class="input" placeholder="搜索动作名称或描述"></div></div>
+      <div class="row between"><div><h3>动作</h3><p class="panel-sub">只展示摘要。调试会通过真实执行路径（POST /v1/actions/:actionId），指南来自 /api/actions/:actionId/agent.md（与 MCP 同源）。</p></div><div class="search-input"><input id="action-search" class="input" aria-label="搜索动作" placeholder="搜索动作名称或描述"></div></div>
       <div id="action-error" class="alert error" hidden></div>
       <div id="action-list" class="action-list"></div>
     </div>`;
@@ -1949,6 +1988,8 @@ $("#login-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const token = $("#token-input").value.trim();
   if (!token) return;
+  const button = $("#login-form button[type=submit]");
+  setBusy(button, true, "验证中…");
   state.token = token;
   try {
     await api("/api/status");
@@ -1962,9 +2003,11 @@ $("#login-form").addEventListener("submit", async (event) => {
     showApp();
     if (!location.hash) history.replaceState(null, "", "#/connectors");
     await route();
-  } catch {
+  } catch (error) {
     state.token = "";
-    showLogin("Token 无效或本地服务尚未启动。");
+    showLogin(error?.status === 401 ? "Token 无效，请重新输入。" : "无法连接本地服务，请确认服务已启动。");
+  } finally {
+    setBusy(button, false);
   }
 });
 

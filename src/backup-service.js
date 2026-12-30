@@ -18,7 +18,7 @@ async function collectFiles(root) {
     try { entries = await readdir(directory, { withFileTypes: true }); } catch { return; }
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
-      if (entry.name === ".install-") continue;
+      if (entry.name.startsWith(".install-")) continue;
       const full = join(directory, entry.name);
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) await walk(full);
@@ -42,6 +42,10 @@ export class BackupService {
   }
 
   async backup() {
+    return this.runtime.runExclusive(() => this.backupUnlocked());
+  }
+
+  async backupUnlocked() {
     await this.runtime.close();
     try {
       const files = [];
@@ -76,6 +80,10 @@ export class BackupService {
   }
 
   async restore(buffer) {
+    return this.runtime.runExclusive(() => this.restoreUnlocked(buffer));
+  }
+
+  async restoreUnlocked(buffer) {
     let files;
     try { files = unzipSync(new Uint8Array(buffer)); }
     catch { throw this.error(400, "invalid_backup", "备份文件不是有效的 zip。"); }
@@ -197,6 +205,10 @@ export class BackupService {
   }
 
   async rotateToken() {
+    return this.runtime.runExclusive(() => this.rotateTokenUnlocked());
+  }
+
+  async rotateTokenUnlocked() {
     await this.runtime.close();
     const previous = this.settings.token();
     const token = this.settings.rotateToken();
@@ -208,6 +220,10 @@ export class BackupService {
   }
 
   async reset() {
+    return this.runtime.runExclusive(() => this.resetUnlocked());
+  }
+
+  async resetUnlocked() {
     await this.runtime.close();
     for (const name of ["runtime", "packages", "logs", "settings.json", "master.key"]) {
       await rm(join(this.config.dataDir, name), { recursive: true, force: true });

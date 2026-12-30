@@ -11,8 +11,7 @@ COPY runtime/node/LICENSE /usr/local/share/doc/any-connectors/NODE-LICENSE
 COPY runtime/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY app/ /opt/any-connectors/
 
-RUN chmod 0755 /usr/local/bin/node \
- && mkdir -p /var/lib/any-connectors
+# The data directory is the mounted volume; the app creates it when running without a mount.
 
 EXPOSE 4330
 

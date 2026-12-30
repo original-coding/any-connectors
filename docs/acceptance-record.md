@@ -19,7 +19,7 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `npm test` | 101/101 通过，0 失败、0 跳过；覆盖真实 MCP 客户端端到端、`/v1` 等价、鉴权与越界、单连接、无审计、OpenAPI 23 路径、OAuth 配置与回调、已保存 Provider 凭据定期校验与自定义 MCP 定期同步（含 JSON 导入、回环权限手动许可、OAuth2 回环拒绝、连接异常恢复状态、发布卸载脚本默认保留用户数据与显式清除、Windows 卸载选项默认未勾选）、最小 SQLite schema、应用版本号从 package.json 传递到健康检查/MCP/发布元数据、Provider 包安装/导出/重新安装与版本更新提示/加载失败降级/本地模块缓存刷新、禅道假 REST、GitLab 假 REST、企业微信扫码、生命周期与备份恢复 |
+| `npm test` | 103/103 通过，0 失败、0 跳过；覆盖真实 MCP 客户端端到端、`/v1` 等价、鉴权与越界、单连接、无审计、OpenAPI 23 路径、OAuth 配置与回调、已保存 Provider 凭据定期校验与自定义 MCP 定期同步（含 JSON 导入、回环权限手动许可、OAuth2 回环拒绝、连接异常恢复状态、发布卸载脚本默认保留用户数据与显式清除、Windows 卸载选项默认未勾选）、最小 SQLite schema、应用版本号从 package.json 传递到健康检查/MCP/发布元数据、Provider 包安装/导出/重新安装与版本更新提示/加载失败降级/本地模块缓存刷新、禅道假 REST、GitLab 假 REST、企业微信扫码、生命周期与备份恢复、运行时队列失败恢复与安装元数据损坏恢复 |
 | `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` | 通过；执行真实 Hacker News 外网动作 |
 | `node scripts/check-docs.mjs` | 通过；扫描全部 Markdown 文档，无断链 |
 | `npm run check:release-version` | 通过；当前提交的发布 tag 必须与 `package.json` 的 `version` 一致（不一致会失败） |
@@ -84,6 +84,7 @@
 | 根直接依赖 | 3 个：`@oomol-lab/open-connector`（`file:vendor`）、`fflate`、`qrcode-svg`；`@modelcontextprotocol/client` 为开发依赖 |
 | `node_modules` | 92 个包、29,639,067 bytes（28.3 MiB） |
 | 启动（5 内置 Provider） | `startMs` 10；RSS 79 → 84.3 → 89.9 MB；5 Provider / 237 动作（GitHub 147、GitLab 20、Hacker News 14、企业微信机器人 54、企业微信 MCP 2） |
+| 发布产物 | Windows 1.1.0 tar.gz 40.0 MiB；Linux 1.1.0 tar.gz 77.0 MiB（去除 Dockerfile 中重复的 Node 层前为 119.4 MiB） |
 
 资源包导出复用 `fflate` 与 Node `crypto`，未新增运行时依赖；构建不强制生成 Provider zip 或 `.sha256`。
 
