@@ -53,10 +53,6 @@ function headingsOf(markdown) {
   return (markdown.match(/^#{1,2} .+$/gm) || []).map((line) => line.trim());
 }
 
-function jsonCodeBlockAfter(markdown, heading, nextHeading) {
-  const section = markdown.split(heading)[1].split(nextHeading)[0];
-  return JSON.parse(section.match(/```json\n([\s\S]*?)\n```/)[1]);
-}
 
 test("真实 MCP 客户端端到端：恰 5 工具、发现链路、指南与执行成功/错误、无审计", async () => {
   const baseline = JSON.parse(await readFile("test/fixtures/native-baseline-1.12.1.json", "utf8"));
@@ -141,7 +137,7 @@ test("真实 MCP 客户端端到端：恰 5 工具、发现链路、指南与执
       }],
     });
 
-    // get_action_guide：能力对象含完整输入/输出 schema 与默认连接，不含策略。
+    // get_action_guide：能力对象与上游对齐，不含策略与原始 schema；动作详情仍提供 schema。
     const guideResult = await client.callTool({ name: "get_action_guide", arguments: { actionId: `${ECHO_PROVIDER.service}.echo` } });
     assert.equal(guideResult.isError, undefined);
     const guide = guideResult.structuredContent;
@@ -149,8 +145,8 @@ test("真实 MCP 客户端端到端：恰 5 工具、发现链路、指南与执
     assert.deepEqual(Object.keys(guide.data).sort(), ["capability", "markdown"]);
     const capability = guide.data.capability;
     assert.deepEqual(Object.keys(capability).sort(), [
-      "authTypes", "connection", "execution", "inputSchema", "operationType",
-      "outputSchema", "providerPermissions", "requiredScopes",
+      "authTypes", "connection", "execution", "operationType",
+      "providerPermissions", "requiredScopes",
     ]);
     assert.equal(capability.operationType, "read");
     assert.deepEqual(capability.authTypes, ["no_auth"]);
@@ -163,8 +159,6 @@ test("真实 MCP 客户端端到端：恰 5 工具、发现链路、指南与执
     assert.equal(capability.connection.authType, "no_auth");
 
     const detail = (await ctx.json(`/api/actions/${ECHO_PROVIDER.service}.echo`)).data;
-    assert.deepEqual(capability.inputSchema, detail.inputSchema);
-    assert.deepEqual(capability.outputSchema, detail.outputSchema);
     assert.equal(detail.inputSchema.properties.message.type, "string");
     assert.equal(detail.outputSchema.properties.echo.type, "object");
 
@@ -174,8 +168,6 @@ test("真实 MCP 客户端端到端：恰 5 工具、发现链路、指南与执
     for (const heading of [
       "## Execute",
       "## Input Parameters",
-      "## Input Schema",
-      "## Output Schema",
       "## Required Scopes",
       "## Provider Permissions",
       "## Current Connection",
@@ -184,16 +176,11 @@ test("真实 MCP 客户端端到端：恰 5 工具、发现链路、指南与执
       assert.ok(headings.includes(heading), `MCP guide 缺少 ${heading}；实际：${headings.join(" | ")}`);
     }
     assert.equal(headings.includes("## Execution Policy"), false);
+    assert.equal(headings.includes("## Input Schema"), false);
+    assert.equal(headings.includes("## Output Schema"), false);
     assert.doesNotMatch(markdown, /Execution Policy|executionId|auditPersisted|\bpolicy\b/i);
     assert.match(markdown.split("## Execute")[1].split("## Input Parameters")[0], /execute_action/);
-    assert.deepEqual(
-      jsonCodeBlockAfter(markdown, "## Input Schema", "## Output Schema"),
-      detail.inputSchema,
-    );
-    assert.deepEqual(
-      jsonCodeBlockAfter(markdown, "## Output Schema", "## Required Scopes"),
-      detail.outputSchema,
-    );
+    assert.match(markdown.split("## Execute")[1].split("## Input Parameters")[0], /connectionName/);
 
     // HTTP 指南与 MCP 指南同源，仅 Execute 传输示例不同。
     const httpGuide = await ctx.request(`/api/actions/${ECHO_PROVIDER.service}.echo/agent.md`);
@@ -212,10 +199,8 @@ test("真实 MCP 客户端端到端：恰 5 工具、发现链路、指南与执
     assert.equal(guideUnconnected.isError, undefined);
     assert.equal(guideUnconnected.structuredContent.ok, true);
     assert.equal("connection" in guideUnconnected.structuredContent.data.capability, false);
-    assert.deepEqual(
-      Object.keys(guideUnconnected.structuredContent.data.capability.inputSchema.properties),
-      ["message"],
-    );
+    assert.equal("inputSchema" in guideUnconnected.structuredContent.data.capability, false);
+    assert.equal("outputSchema" in guideUnconnected.structuredContent.data.capability, false);
     assert.doesNotMatch(guideUnconnected.structuredContent.data.markdown, /Execution Policy|\bpolicy\b/i);
 
     const guideUnknown = await client.callTool({ name: "get_action_guide", arguments: { actionId: "nope.missing" } });
@@ -375,14 +360,8 @@ test("/v1 与 MCP 等价：provider/搜索/执行/错误与 agent.md 同源", as
     assert.deepEqual(v1Unconnected.data.meta, { actionId: `${CREDENTIAL_PROVIDER.service}.whoami` });
     assertNoAuditMetadata(v1Unconnected.data, "/v1 未连接失败结果");
 
-    // /api/actions/:id 详情与 MCP capability 的 schema 一致。
-    const guide = (await client.callTool({ name: "get_action_guide", arguments: { actionId: `${ECHO_PROVIDER.service}.echo` } })).structuredContent;
-    const actionDetail = await ctx.json(`/api/actions/${ECHO_PROVIDER.service}.echo`);
-    assert.equal(actionDetail.response.status, 200);
-    assert.deepEqual(guide.data.capability.inputSchema, actionDetail.data.inputSchema);
-    assert.deepEqual(guide.data.capability.outputSchema, actionDetail.data.outputSchema);
-
     // /api/actions/:id/agent.md 与 MCP guide markdown 同源。
+    const guide = (await client.callTool({ name: "get_action_guide", arguments: { actionId: `${ECHO_PROVIDER.service}.echo` } })).structuredContent;
     const agentMd = await ctx.request(`/api/actions/${ECHO_PROVIDER.service}.echo/agent.md`);
     assert.equal(agentMd.status, 200);
     const httpMarkdown = await agentMd.text();

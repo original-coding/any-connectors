@@ -588,8 +588,8 @@ test("Action ID 边缘校验与 runtime 对齐：含 -/./_ 的合法动作可查
       assert.equal(action.data.id, item.id);
       const guide = await ctx.json(`/api/actions/${item.id}/agent.md`);
       assert.equal(guide.response.status, 200, `${item.id} 指南应可达`);
-      assert.match(String(guide.data), /## Input Schema/);
-      assert.match(String(guide.data), /## Output Schema/);
+      assert.doesNotMatch(String(guide.data), /## Input Schema/);
+      assert.doesNotMatch(String(guide.data), /## Output Schema/);
       assert.match(String(guide.data), new RegExp(item.id.replace(".", "\\.")));
       const executed = await ctx.json(`/v1/actions/${item.id}`, { method: "POST", body: { input: item.input } });
       assert.equal(executed.response.status, 200, `${item.id} 执行应可达：${JSON.stringify(executed.data)}`);
@@ -697,7 +697,7 @@ test("自定义远端 MCP：OAuth2 自动发现失败提示可操作、手动 OA
   }
 });
 
-test("动作：指南与 MCP 同源且含输入/输出 schema，调试执行与错误形状对齐真实链路", async (t) => {
+test("动作：指南与 MCP 同源且不暴露原始 schema，调试执行与错误形状对齐真实链路", async (t) => {
   const fake = await fakeZentao();
   if (!fake) { t.skip("没有可用于假禅道 REST 的非回环 IPv4 地址。"); return; }
   const ctx = await makeApp();
@@ -715,14 +715,16 @@ test("动作：指南与 MCP 同源且含输入/输出 schema，调试执行与�
     assert.equal(manifest.data.inputSchema.type, "object");
     assert.equal(manifest.data.outputSchema.type, "object");
 
-    // HTTP 指南（agent.md）与 MCP get_action_guide 同源，含完整输入/输出 schema，且无多连接/审计措辞。
+    // HTTP 指南（agent.md）与 MCP get_action_guide 同源，不暴露原始 schema，且无多连接/审计措辞。
     const httpGuide = await ctx.request("/api/actions/zentao.projects_list/agent.md");
     assert.equal(httpGuide.status, 200);
     assert.match(httpGuide.headers.get("content-type") ?? "", /text\/markdown/);
     const httpMarkdown = await httpGuide.text();
-    for (const heading of ["## Execute", "## Input Parameters", "## Input Schema", "## Output Schema"]) {
+    for (const heading of ["## Execute", "## Input Parameters"]) {
       assert.equal(httpMarkdown.includes(heading), true, `agent.md 缺少 ${heading}`);
     }
+    assert.equal(httpMarkdown.includes("## Input Schema"), false);
+    assert.equal(httpMarkdown.includes("## Output Schema"), false);
     assert.match(httpMarkdown, /\/v1\/actions\/zentao\.projects_list/);
     assert.doesNotMatch(httpMarkdown, /Execution Policy|executionId|auditPersisted/);
 
@@ -730,8 +732,9 @@ test("动作：指南与 MCP 同源且含输入/输出 schema，调试执行与�
     assert.equal(raw.response.status, 200);
     const mcpGuide = raw.body?.result?.structuredContent ?? JSON.parse(raw.body?.result?.content?.[0]?.text ?? "{}");
     assert.equal(mcpGuide.ok, true);
-    assert.equal(mcpGuide.data.markdown.includes("## Input Schema"), true);
-    assert.equal(mcpGuide.data.markdown.includes("## Output Schema"), true);
+    assert.equal(mcpGuide.data.markdown.includes("## Input Schema"), false);
+    assert.equal(mcpGuide.data.markdown.includes("## Output Schema"), false);
+    assert.match(mcpGuide.data.markdown.split("## Execute")[1].split("## Input Parameters")[0], /connectionName/);
     // 除 Execute 传输示例（HTTP 用 curl/TS，MCP 用 execute_action）外，正文同源。
     const afterExecute = (markdown) => markdown.split("## Input Parameters")[1];
     assert.equal(afterExecute(httpMarkdown), afterExecute(mcpGuide.data.markdown));

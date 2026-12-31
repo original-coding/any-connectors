@@ -80,7 +80,7 @@
 | --- | --- |
 | 目标行为 | 连接状态、已校验/未验证/无需凭据/OAuth 已授权与运行时一致；启停/删除/卸载规则正确；动作列表/搜索、指南、真实调试、成功/失败/未知动作/无效输入提示脱敏；不展示审计字段。 |
 | 实现 | `publicConnection()`/`listConnectors()`；`public/app.js` 的动作页签、调试弹窗、指南弹窗与错误展示。 |
-| 验证证据 | `test/onboarding.test.js`（指南与 MCP 同源、完整输入/输出 schema、调试执行、Action ID 边缘、`/api/runs` 404）；`test/zentao.test.js`（54 动作与错误）；`test/package.test.js`（启停/卸载/重新安装/版本与更新状态/嵌套模块缓存）；UI 检查（状态徽章、动作搜索空态、调试成功/失败、无审计 ID）；截图 05、06、10。 |
+| 验证证据 | `test/onboarding.test.js`（指南与 MCP 同源、动作详情提供完整 schema、调试执行、Action ID 边缘、`/api/runs` 404）；`test/zentao.test.js`（54 动作与错误）；`test/package.test.js`（启停/卸载/重新安装/版本与更新状态/嵌套模块缓存）；UI 检查（状态徽章、动作搜索空态、调试成功/失败、无审计 ID）；截图 05、06、10。 |
 | 状态 | 通过（自动化）；真实 Provider 执行见第 4 节。 |
 
 ### 环节 5：Agent 接入
@@ -105,9 +105,9 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 目标行为 | `get_action_guide` 返回指南与完整输入/输出 schema；HTTP `agent.md` 与 MCP 同源；`execute_action` / `/v1/actions/:id` 返回结果或脱敏错误；无凭据泄露；无审计元数据。 |
+| 目标行为 | `get_action_guide` 返回上游形态指南与参数说明；动作详情提供完整输入/输出 schema；HTTP `agent.md` 与 MCP 同源；`execute_action` / `/v1/actions/:id` 返回结果或脱敏错误；无凭据泄露；无审计元数据。 |
 | 实现 | runtime 原生 guide/execute；`public/app.js` 调试与指南弹窗走真实执行路径。 |
-| 验证证据 | `test/mcp-client.test.js`（guide schema、HTTP 同源、成功/未知动作/无效输入/未连接、无审计/凭据）；`test/onboarding.test.js`（`agent.md` 与 MCP 同源、`/api/runs` 404）；UI 检查（指南 schema、真实执行、错误 details、无审计 ID）。 |
+| 验证证据 | `test/mcp-client.test.js`（guide 上游形态、HTTP 同源、成功/未知动作/无效输入/未连接、无审计/凭据）；`test/onboarding.test.js`（`agent.md` 与 MCP 同源、`/api/runs` 404）；UI 检查（指南、真实执行、错误 details、无审计 ID）。 |
 | 状态 | 通过（自动化）；真实 Provider 上游调用见第 4 节。 |
 
 ## 2. 连接器接入实施标准对照

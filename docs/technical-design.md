@@ -40,7 +40,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 | 连接 | 同一 Provider 多个命名连接（默认连接 `default`）、独立凭据/校验/保存/删除/检查、单独停用/启用、连接状态；停用保留凭据，但不出现在 MCP 列表/动作可用性/指南/执行中；默认连接停用后，未指定 `connectionName` 的调用失败；`connectionName`/`alias` 选择命名连接，未提供时使用 `default`；连接摘要含 `connectionName`/`enabled`/`default`；旧单连接数据目录不迁移，需重置 |
 | 授权 | Provider OAuth 客户端配置（详情回显 `clientId` 与非 secret `extra`，secret 不回显；表单保存合并已有 extra 并只提交非空 secret）、授权发起、`/oauth/callback`；自定义远端 MCP 的 no-auth/headers/OAuth |
 | 自定义 MCP | `/api/custom-mcp` 新增、更新显示名/启停/回环访问许可、同步/测试、删除；控制台「粘贴 JSON」在浏览器解析 `mcpServers`/`servers`/单服务器配置并填充手动表单（不支持 stdio），沿用 `POST /api/mcp-services` 创建；端点、传输与鉴权创建后固定；回环访问许可按服务、默认关闭，仅 no-auth/headers；定期检查并同步工具，失败标记连接异常；工具同步为动作 |
-| 动作 | 目录、搜索、详情、指南（`/api/actions/:actionId/agent.md`，与 MCP `get_action_guide` 同源，含完整输入/输出 schema）、执行（`POST /v1/actions/:actionId`，无审计元数据） |
+| 动作 | 目录、搜索、详情、指南（`/api/actions/:actionId/agent.md`，与 MCP `get_action_guide` 同源，上游形态：示例与参数说明，不含原始 schema）、执行（`POST /v1/actions/:actionId`，无审计元数据） |
 | MCP | `POST /mcp` 恰 5 工具：`list_apps`、`list_connections`、`search_actions`、`get_action_guide`、`execute_action`；`list_connections` 只返回已启用连接；`GET /mcp/tools` 同源摘要；`GET/DELETE /mcp` 由 runtime 返回 405；无 `resources`/`prompts` |
 | Agent 访问 | `/mcp`、`/mcp/tools`、`/v1/health`、`/v1/providers`、`/v1/providers/:service/setup`、`/v1/actions*`、`/openapi.json`（边缘公开发现文档） |
 | 控制面 | 控制台适配器 `/api/status`、`/api/connectors*`、`/api/packages*`、`/api/mcp-services*`、`/api/agent/token*`、`/api/settings`、`/api/backup`、`/api/restore`、`/api/reset`、`/api/logs*`；以及 OpenAPI 列出的 runtime 控制面路径（providers/actions/connections/oauth configs+authorizations/custom-mcp，鉴权后原样转发） |
@@ -71,11 +71,11 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 | `list_apps` | 浏览可用连接器（Provider） | `query`、`cursor`、`limit` |
 | `list_connections` | 列出一个 service 的命名连接摘要 | `service`、`cursor`、`limit` |
 | `search_actions` | 按关键词搜索动作摘要 | `query`、`service`、`limit` |
-| `get_action_guide` | 获取动作指南、完整输入/输出 schema 与选中连接信息 | `actionId`、`connectionName`（可选） |
+| `get_action_guide` | 获取动作指南、参数说明与选中连接信息 | `actionId`、`connectionName`（可选） |
 | `execute_action` | 执行动作 | `actionId`、`input`、`connectionName`（可选） |
 
 - 命名连接：guide/execute 的 `connectionName` 选择连接，省略时使用 `default`；工具说明、instructions 与 `/mcp/tools` 同 5 工具一致；保留 `list_connections`，移除 `redactInputPaths` 与策略/审计说明；`capability.connection` 含 `connectionName`/`enabled`/`default`，`list_connections` 不返回凭据。
-- 结果：`list_apps` 返回 `{ok,data:[{service,displayName}],nextCursor}`；`list_connections` 返回安全连接摘要 `{connectionName,accountLabel,default,available}`；`search_actions` 返回紧凑摘要 `{id,description,available}`；guide 的 `capability` 含 `inputSchema`/`outputSchema` 且无 `policy`，markdown 含 `## Input Schema` 与 `## Output Schema`；`execute_action` 成功仅 `{ok:true,data}`、失败 `{ok:false,error}`，无 `executionId`/`auditPersisted`/`connection` 等元数据；错误码沿用 `unknown_action`、`invalid_input`、`authorization_failed` 等，提示脱敏可诊断。
+- 结果：`list_apps` 返回 `{ok,data:[{service,displayName}],nextCursor}`；`list_connections` 返回安全连接摘要 `{connectionName,accountLabel,default,available}`；`search_actions` 返回紧凑摘要 `{id,description,available}`；guide 的 `capability` 去 `policy`、无 `inputSchema`/`outputSchema`，markdown 为上游形态（示例、参数表、scopes/permissions/connection/notes，不含原始 schema）；`execute_action` 成功仅 `{ok:true,data}`、失败 `{ok:false,error}`，无 `executionId`/`auditPersisted`/`connection` 等元数据；错误码沿用 `unknown_action`、`invalid_input`、`authorization_failed` 等，提示脱敏可诊断。
 - MCP 协议约束：工具结果只使用规范字段；`structuredContent` 如提供必须是 JSON 对象（数组放在 `data` 等对象字段中），`content` 文本与之一致；严格客户端（如 WorkBuddy Private Executor）按规范校验；不添加非标准顶层字段或客户端专用绕过。
 - 实现：直接使用裁剪后的 runtime MCP 实现（`vendor/open-connector/src/mcp.js`）；边缘只做鉴权与转发，不缓冲、不改写响应。`initialize` 的 `serverInfo.name` 沿用 `oomol-connect`，`serverInfo.version` 由宿主传入应用版本（`package.json` → `src/config.js` → runtime），与 `/health`、设置页、`release.json` 使用同一版本来源。
 
@@ -153,7 +153,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 
 ## 7. 测试与验收
 
-- **基线对照**：以 OpenConnector 1.12.1 原生实现为基准，`scripts/baseline.mjs` 重新捕获 fixture（原生 5 工具 → 目标 5 工具、58 → 23 条 OpenAPI 路径、无策略/审计、guide 完整输入/输出 schema 适配）；复现说明见 [baseline-comparison.md](reference/baseline-comparison.md)。
+- **基线对照**：以 OpenConnector 1.12.1 原生实现为基准，`scripts/baseline.mjs` 重新捕获 fixture（原生 5 工具 → 目标 5 工具、58 → 23 条 OpenAPI 路径、无策略/审计、guide 恢复上游形态且不暴露原始 schema）；复现说明见 [baseline-comparison.md](reference/baseline-comparison.md)。
 - **自动化**：`npm test`（含真实 MCP 客户端端到端、`/v1` 等价、鉴权/越界/多命名连接/无审计、OpenAPI、Provider 包安装/更新/导出（已安装与随包、内容排除、稳定 SHA-256、错误映射、往返安装、禁用/失败包可导出）、包版本与随包可更新状态、重新安装后嵌套本地模块缓存刷新、自定义 MCP 回环权限（默认拒绝、显式许可、OAuth2 拒绝、保留地址仍阻止）、已保存凭据与自定义 MCP 后台定期连接检查、连接异常状态、安装期定义注册契约校验（action 归属与唯一性、trigger/triggerPermission 归属、保留 service 名、内置 service 冲突拒绝且不替换现有包）、加载失败降级（坏包不阻断启动、定义契约违反与 service 冲突按包降级、含空格外部路径脱敏、失败状态与详情、不进入工具面、修复/重装/禁用恢复）、禅道假 REST、企业微信扫码、生命周期/备份恢复与运行时队列失败恢复、安装元数据损坏恢复、组成契约、Action ID 边缘对齐、OAuth 配置回显/合并、OAuth 回调换取/重放/拒绝/脱敏与命名连接选择）；`ANY_CONNECTORS_NETWORK_TESTS=1 npm test` 额外执行真实 Hacker News 外网动作。
 - **脚本**：`node scripts/check-docs.mjs`（文档链接）、`node scripts/acceptance.mjs`（独立端口 4515 / `data/acceptance`）、`node scripts/ui-check.mjs`（无头检查 / `data/acceptance-ui`，含导出入口可见性与结果对话框、禁用/加载失败包导出；Chrome/Playwright 缺失时明确跳过；显式设置 `UI_SCREENSHOT_DIR` 时重新生成脱敏截图）、`npm run verify`（上述串联）、`node scripts/measure-runtime.mjs`、`node scripts/baseline.mjs`。
 - **接入链路**：7 环节与接入标准逐项证据见 [core-chain-checklist.md](core-chain-checklist.md)；自动化使用假禅道 REST、假 GitLab REST、LAN 假 MCP、浏览器层模拟扫码与假 GitHub OAuth 配置。

@@ -287,7 +287,7 @@ function assertNoAuditMetadata(value, label) {
   }
 }
 
-test("MCP：恰 5 工具，指南含完整 schema，执行无审计元数据", async () => {
+test("MCP：恰 5 工具，指南不暴露原始 schema，执行无审计元数据", async () => {
   const ctx = await startRuntime();
   try {
     const init = await ctx.mcpRaw("initialize", {
@@ -370,8 +370,8 @@ test("MCP：恰 5 工具，指南含完整 schema，执行无审计元数据", a
     assert.equal(capability.connection.service, "echo_probe");
     assert.equal(capability.connection.authType, "no_auth");
     const detail = (await ctx.json("/api/actions/echo_probe.echo")).data;
-    assert.deepEqual(capability.inputSchema, detail.inputSchema);
-    assert.deepEqual(capability.outputSchema, detail.outputSchema);
+    assert.equal(detail.inputSchema.type, "object");
+    assert.equal(detail.outputSchema.type, "object");
 
     const markdown = guide.data.markdown;
     const headings = markdown.match(/^#{1,2} .+$/gm).map((line) => line.trim());
@@ -379,8 +379,6 @@ test("MCP：恰 5 工具，指南含完整 schema，执行无审计元数据", a
     for (const heading of [
       "## Execute",
       "## Input Parameters",
-      "## Input Schema",
-      "## Output Schema",
       "## Required Scopes",
       "## Provider Permissions",
       "## Current Connection",
@@ -389,12 +387,11 @@ test("MCP：恰 5 工具，指南含完整 schema，执行无审计元数据", a
       assert.ok(headings.includes(heading), `MCP guide 缺少 ${heading}；实际：${headings.join(" | ")}`);
     }
     assert.equal(headings.includes("## Execution Policy"), false);
+    assert.equal(headings.includes("## Input Schema"), false);
+    assert.equal(headings.includes("## Output Schema"), false);
     assert.doesNotMatch(markdown, /Execution Policy|executionId|auditPersisted|\bpolicy\b/i);
-    const inputJson = JSON.parse(markdown.split("## Input Schema")[1].split("## Output Schema")[0].match(/```json\n([\s\S]*?)\n```/)[1]);
-    const outputJson = JSON.parse(markdown.split("## Output Schema")[1].split("## Required Scopes")[0].match(/```json\n([\s\S]*?)\n```/)[1]);
-    assert.deepEqual(inputJson, detail.inputSchema);
-    assert.deepEqual(outputJson, detail.outputSchema);
     assert.match(markdown.split("## Execute")[1].split("## Input Parameters")[0], /execute_action/);
+    assert.match(markdown.split("## Execute")[1].split("## Input Parameters")[0], /connectionName/);
 
     const httpGuideResponse = await ctx.request("/api/actions/echo_probe.echo/agent.md");
     assert.equal(httpGuideResponse.status, 200);

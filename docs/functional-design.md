@@ -27,7 +27,7 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 - **扫码接入**：企业微信机器人支持本地扫码创建智能机器人；二维码本地生成、5 分钟有效；服务端轮询并一次性读取结果，直接保存为连接；Secret 不出服务端；失败/过期提供手动填写回退。
 - **自定义远端 MCP**：添加 Streamable HTTP / SSE 远端服务与鉴权（no-auth/headers/OAuth），支持粘贴 `mcpServers` JSON（或单个服务器对象），解析后提取名称、URL、传输、请求头与认证信息并填充手动表单，由用户确认后添加（含多个服务器时选择其中一个；不支持本地 stdio）；自动发现并同步工具为动作；支持测试、同步、更新显示名/启停、删除（端点、传输与鉴权创建后固定，不提供修改）；同步失败保留上次工具集合并显示错误。系统按固定间隔自动检查已启用且有凭据的自定义 MCP 与其他已保存凭据（Provider 提供校验器时），MCP 成功时刷新工具列表，失败时标记为「连接异常」，恢复后自动清除异常并刷新可用工具；同步结果同时写入所用连接的最近检查时间与失败码，后台连接视图可看到对应状态；默认 1 分钟，可通过环境变量关闭或调整。自定义 MCP 可按服务手动授予「允许访问本机回环网络」权限（默认关闭，仅 no-auth/headers，OAuth2 不支持回环）；未授权时回环端点被拒绝，授权后仍阻止 link-local、云元数据、multicast 与其他保留地址；JSON 解析不自动授予权限，需在手动表单显式勾选，详情可撤销。
 - **连接管理**：同一连接器支持多个命名连接（默认连接 `default`）；每个连接有独立配置/凭据、状态和最近检查结果；支持新增、更新、单独停用/启用、删除与手动检查；停用保留凭据，不参与后台健康检查，且连接不出现在 MCP 接口、动作可用性、指南与执行中；默认连接停用后，未指定 `connectionName` 的调用失败；状态为已连接 / 连接异常 / 待配置 / 已禁用；已保存凭据（API Key、自定义凭据、OAuth）按固定间隔通过 Provider 校验器检查，失败时显示「连接异常」，恢复后自动清除；自定义远端 MCP 通过工具同步检查，最近一次检查失败时显示「连接异常」，并把同步结果写入所用连接的最近检查时间与失败码；无校验器或自定义 MCP 凭据按现有「未验证」语义展示；启用包加载失败时显示为「加载失败」（启用状态下的加载状态，不等同于已禁用，也不显示为可用）。
-- **动作**：目录、搜索、详情、指南（markdown + 完整输入/输出 schema）、调试执行；执行走真实执行路径，返回结果或脱敏错误。
+- **动作**：目录、搜索、详情、指南（上游形态 markdown，含示例与参数说明；动作详情提供完整输入/输出 schema）、调试执行；执行走真实执行路径，返回结果或脱敏错误。
 
 ### 2.2 Provider 包与人工分发
 
@@ -44,8 +44,8 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 
 ### 2.3 Agent 访问链路
 
-- **MCP**：`POST /mcp` 无状态 JSON-RPC（Streamable HTTP 兼容）；单一本地 Token；恰 5 个工具：`list_apps`、`list_connections`、`search_actions`、`get_action_guide`、`execute_action`；`list_connections` 只返回已启用连接；`/mcp/tools` 提供工具摘要；支持 `initialize`、`ping`、`tools/list`、`tools/call`，不提供 `resources`/`prompts`；`initialize` 的 `serverInfo.version` 使用应用版本。工具名称、描述、输入 schema、结果与错误语义沿用 OpenConnector 已验证的 MCP 实现；`get_action_guide` 返回完整输入/输出 schema，`execute_action` 不返回执行审计或连接元数据。
-- **发现顺序**：`list_apps` 找到连接器 → `search_actions` 找到工具 → `get_action_guide` 获取说明与 schema → `execute_action` 调用；搜索只返回摘要，schema 按需获取。
+- **MCP**：`POST /mcp` 无状态 JSON-RPC（Streamable HTTP 兼容）；单一本地 Token；恰 5 个工具：`list_apps`、`list_connections`、`search_actions`、`get_action_guide`、`execute_action`；`list_connections` 只返回已启用连接；`/mcp/tools` 提供工具摘要；支持 `initialize`、`ping`、`tools/list`、`tools/call`，不提供 `resources`/`prompts`；`initialize` 的 `serverInfo.version` 使用应用版本。工具名称、描述、输入 schema、结果与错误语义沿用 OpenConnector 已验证的 MCP 实现；`get_action_guide` 按 OpenConnector 上游形态返回指南、参数说明与选中连接信息，不把原始 JSON Schema 拼入 agent 提示；动作详情接口仍提供完整输入/输出 schema。`execute_action` 不返回执行审计或连接元数据。
+- **发现顺序**：`list_apps` 找到连接器 → `search_actions` 找到工具 → `get_action_guide` 获取说明与参数要求 → `execute_action` 调用；搜索只返回摘要，完整 schema 通过动作详情按需获取。
 - **HTTP 等价链路**：`/v1/health`、`/v1/providers`、`/v1/providers/:service/setup`、`/v1/actions`、`/v1/actions/search`、`/v1/actions/:actionId` 等；动作指南可通过 `/api/actions/:actionId/agent.md` 获取，与 MCP guide 同源；Provider OAuth 回调 `/oauth/callback`；成功响应 `meta:{}`、无审计元数据；请求可用 `connectionName`/`alias` 选择命名连接，未提供时使用默认连接。动作 ID 为 `<service>.<tool>`（service `[a-z0-9_-]{1,100}`，tool `[A-Za-z0-9_.-]{1,128}`），含 `-`/`.` 的合法工具名（如自定义 MCP 的 `get-item`、`sum.v1`）在详情、指南、`/v1` 与调试中可用。
 - **OpenAPI**：`/openapi.json` 是公开发现文档（浏览器可直接打开；边缘注入本地 Token 后转发 runtime，Token 不进入 URL 或响应），内容恰为实际暴露的 23 条路径；`/v1/health` 需 Token，其余 `/v1`、`/mcp`、`/api/*` 均需 Token。
 - **认证与访问**：单一本地 Token，管理面与 Agent 共用；轮换/重置后旧 Token 立即失效；只监听本机回环；同一连接器可有多份命名连接，默认连接名为 `default`，请求中的 `connectionName`/`alias` 选择对应连接，未提供时使用 default；未知连接返回连接不存在；目标外与未知路径返回 404（未授权统一 401）。
@@ -81,7 +81,7 @@ Any Connectors 是本机单用户连接器网关：**用户以最小配置把外
 | 4 | 确认连接与动作 | 连接状态、已校验/未验证、动作列表与调试 | 状态与运行时一致；动作可浏览；调试走真实执行（清单环节 4） |
 | 5 | Agent 接入 | 只配置 MCP 地址 + Token；initialize、tools/list 成功；恰为 5 工具 | 真实 MCP 客户端接入通过（清单环节 5） |
 | 6 | 找到连接器与工具 | `list_apps` → `search_actions` 返回摘要与可用性 | 客户端找到目标连接器与工具；结果与 OpenConnector 对照（清单环节 6） |
-| 7 | 取说明并调用 | `get_action_guide` 返回指南与完整输入/输出 schema；`execute_action` 返回结果或脱敏错误 | guide → execute 成功/失败通过；无凭据泄露、无审计元数据（清单环节 7） |
+| 7 | 取说明并调用 | `get_action_guide` 返回上游形态指南与参数说明；`execute_action` 返回结果或脱敏错误 | guide → execute 成功/失败通过；无凭据泄露、无审计元数据（清单环节 7） |
 
 逐项证据与真实环境人工验证项见 [core-chain-checklist.md](core-chain-checklist.md)；最终验收环境、命令与结果见 [acceptance-record.md](acceptance-record.md)。
 

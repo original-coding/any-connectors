@@ -26,7 +26,7 @@
 | `npm run check:packages` | 通过；`packages/<service>/` 内容变更必须递增 `connector.json` 的独立版本号（未升版本会失败） |
 | `node scripts/acceptance.mjs` | 通过；独立端口 4515 / `data/acceptance`，覆盖健康检查、公开 `/openapi.json`、鉴权、Provider 包、`/v1`、MCP 5 工具与越界 404 |
 | `node scripts/ui-check.mjs` | 22 组通过；无 pageerror / JS console 错误；浏览器预期失败请求单独计数；`data/acceptance-ui` 隔离并清理 |
-| `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` | 通过；生成 10 张脱敏截图（69–233KB），逐张检查 |
+| `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` | 通过；生成 10 张脱敏截图（69–234KB），逐张检查 |
 | `npm run verify` | 通过；串联发布版本检查、包版本检查、测试、文档检查、独立验收与 UI 检查 |
 | `node scripts/baseline.mjs` | 通过；原生 1.12.1 fixture 可复现，SHA-256 不变 |
 | `node scripts/measure-runtime.mjs` | 通过；数据见第 5 节 |
@@ -40,12 +40,12 @@
 | MCP 工具 | 5 个，含 `list_connections`，声明 `resources` | 恰 5 个：`list_apps`、`list_connections`、`search_actions`、`get_action_guide`、`execute_action`；`list_connections` 保留，只返回已启用连接；`connectionName` 可选；无 `resources`/`prompts` | `test/runtime-composition.test.js`、`test/mcp-client.test.js`、`test/agent.test.js` |
 | OpenAPI | 58 条路径 | 23 条目标路径；`/openapi.json` 公开发现并由边缘注入 Token；边缘方法集与文档一致 | `test/runtime-composition.test.js`、`test/agent.test.js`、`scripts/acceptance.mjs` |
 | 审计与连接 | `executionId`、`auditPersisted`、`connection` 元数据、runs 表、多连接 | 成功 `meta:{}`、失败 `meta:{actionId}`；无审计/连接元数据；`/api/runs` 404；多命名连接，`connectionName`/`alias` 选择，缺省 `default`；连接可单独停用，停用后不出现在 MCP 列表/动作可用性/执行中 | `test/mcp-client.test.js`、`test/runtime-composition.test.js`、`test/onboarding.test.js` |
-| Guide | 无完整输入/输出 schema | `capability` 含 `inputSchema`/`outputSchema`；markdown 含完整 Schema；MCP 与 HTTP `agent.md` 同源 | `test/mcp-client.test.js`、`test/onboarding.test.js` |
+| Guide | 无完整输入/输出 schema | `capability` 去 `policy`，不含 schema；markdown 保持上游形态（示例 + 参数表 + MCP `connectionName` 提示），不暴露原始 schema；MCP 与 HTTP `agent.md` 同源 | `test/mcp-client.test.js`、`test/onboarding.test.js` |
 | 鉴权 | admin/runtime 双 Token、会话、scope、OAuth AS | 单一本地 Token；公开 `/health`、`/oauth/callback*`、静态控制台与 `/openapi.json`；其余需 Token | `test/agent.test.js`、`test/lifecycle.test.js`、`test/runtime-composition.test.js` |
 | 存储 | SQLite 多迁移或 PostgreSQL | 仅 SQLite，最小 `schema.sql` 5 张表；无迁移框架、`runs` 等历史表；不兼容旧数据目录 | `test/lifecycle.test.js`、`test/runtime-composition.test.js` |
 | Provider 行为 | OpenConnector 内置 Provider | KEEP Provider 源码与 catalog 与上游逐字节一致（含 GitLab）；禅道为同格式自定义包 | `test/provider-list.test.js`、`test/zentao.test.js` |
 
-结论：差异均来自目标组成收敛（5 工具、23 路径、单 Token/多命名连接（可单独停用）、无策略/审计、无目标外能力）与明确的 guide 完整 schema、`/openapi.json` 公开发现适配；Provider 执行逻辑未被改写。
+结论：差异均来自目标组成收敛（5 工具、23 路径、单 Token/多命名连接（可单独停用）、无策略/审计、无目标外能力）与明确的 guide 上游形态、`/openapi.json` 公开发现适配；Provider 执行逻辑未被改写。
 
 ## 4. 范围核对
 

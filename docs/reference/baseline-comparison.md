@@ -26,7 +26,7 @@
 | `list_apps` | 保留 | 参数与结果形状沿用；说明去掉策略措辞 |
 | `list_connections` | 保留 | 只返回已启用连接，返回 `connectionName/accountLabel/default/available`；不返回凭据 |
 | `search_actions` | 保留 | 参数与摘要结果沿用；`available` 仍依据本地连接状态 |
-| `get_action_guide` | 保留并适配 | `actionId` + 可选 `connectionName`；`capability` 去 `policy`，增加 `inputSchema`/`outputSchema`；markdown 含完整输入/输出 Schema |
+| `get_action_guide` | 保留并适配 | `actionId` + 可选 `connectionName`；`capability` 去 `policy`，不增加 `inputSchema`/`outputSchema`；markdown 保持上游形态（示例 + 参数表 + MCP `connectionName` 提示），不暴露原始 Schema |
 | `execute_action` | 保留并收敛 | `actionId`、`input` + 可选 `connectionName`；移除审计与连接元数据；错误码与脱敏语义沿用 |
 
 补充：

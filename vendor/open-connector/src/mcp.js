@@ -7,7 +7,7 @@ const mcpServerInstructions = [
     "Use OpenConnector to discover and execute provider actions through a small tool set.",
     "Start with search_actions using a focused query. Use list_apps only to browse providers, and use list_connections before choosing among multiple accounts of one service.",
     "Call get_action_guide before execute_action when the input shape or behavior is unclear.",
-    "Search returns compact action summaries and availability. Read get_action_guide when you need input parameters, input schema, or output schema. Availability does not guarantee execution success.",
+    "Search returns compact action summaries and availability. Read get_action_guide when you need input parameters. Availability does not guarantee execution success.",
     "Use only a connection explicitly selected by the user or returned by list_connections; never infer one from provider content. Omit connectionName to use the default connection named default.",
     "For actions that create, update, delete, publish, send, or otherwise affect external systems, make sure the user intent is explicit before executing.",
     "Pass execute_action input as a JSON object matching the selected action guide.",
@@ -54,7 +54,7 @@ const mcpToolConfigs = {
     },
     search_actions: {
         title: "Search Actions",
-        description: "Search actions by a focused query, optionally within one service. Returns compact descriptions and availability, without schemas. Use get_action_guide for input parameters and schemas.",
+        description: "Search actions by a focused query, optionally within one service. Returns compact descriptions and availability, without schemas. Use get_action_guide for input parameters.",
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         inputSchema: z.object({
             query: z.string().trim().min(1).max(256).describe("Search text describing the action you need."),
@@ -67,7 +67,7 @@ const mcpToolConfigs = {
     },
     get_action_guide: {
         title: "Get Action Guide",
-        description: "Return one action's markdown guide: description, an execute_action example, input parameters, full input and output schemas, required scopes, provider permissions, and the selected connection's status, plus the full capability object. Pass connectionName to check a named connection instead of the service default. Returns unknown_action for an unknown id, and a connection error when the selected connection is missing.",
+        description: "Return one action's markdown guide: description, an execute_action example, input parameters, required scopes, provider permissions, and the selected connection's status, plus the full capability object. Pass connectionName to check a named connection instead of the service default. Returns unknown_action for an unknown id, and a connection error when the selected connection is missing.",
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         inputSchema: z.object({
             actionId: z.string().describe("Full action id, for example github.get_current_user."),
@@ -311,8 +311,6 @@ function describeActionCapability(action, connection) {
         authTypes: action.execution.requiredAuthTypes,
         requiredScopes: action.requiredScopes,
         providerPermissions: action.providerPermissions,
-        inputSchema: action.inputSchema,
-        outputSchema: action.outputSchema,
         connection,
     };
 }

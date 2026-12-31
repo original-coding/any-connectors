@@ -547,7 +547,7 @@ try {
   await backToList();
 
   // -------------------------------------------------------------------------
-  // 3. 禅道：字段引导、校验成功/失败保留旧连接、真实调试、指南 schema、启停/卸载
+  // 3. 禅道：字段引导、校验成功/失败保留旧连接、真实调试、指南、启停/卸载
   // -------------------------------------------------------------------------
   await backToList();
   await installBundledViaUi("zentao", "禅道");
@@ -610,13 +610,13 @@ try {
   await page.waitForFunction(() => document.querySelector("#action-output")?.textContent?.includes("UI 假项目"), undefined, { timeout: 30_000 });
   await waitText("执行成功");
   await assertNoAuditIds("动作调试成功结果");
-  // 输入/输出 schema 可查看；指南来自 agent.md 且含完整 schema。
+  // 输入/输出 schema 可从动作详情查看；指南来自 agent.md，按上游形态不包含原始 schema。
   await waitText("输入 schema");
   await page.click("#open-guide");
   await page.waitForFunction(() => {
     const modal = document.querySelector("#modal-root .modal");
     const text = modal?.textContent || "";
-    return text.includes("动作指南") && text.includes("## Input Schema") && text.includes("## Output Schema") && text.includes("zentao.projects_list");
+    return text.includes("动作指南") && text.includes("## Execute") && text.includes("## Input Parameters") && text.includes("zentao.projects_list") && !text.includes("## Input Schema");
   }, undefined, { timeout: 15_000 });
   await captureScreenshot("06-action-guide.png");
   await clearModal();
@@ -993,7 +993,7 @@ try {
   await page.click("#open-guide");
   await page.waitForFunction(() => {
     const text = document.querySelector("#modal-root .modal")?.textContent || "";
-    return text.includes("ui_fake_mcp.get-item") && text.includes("## Input Schema") && text.includes("## Output Schema");
+    return text.includes("ui_fake_mcp.get-item") && text.includes("## Execute") && text.includes("## Input Parameters") && !text.includes("## Input Schema");
   }, undefined, { timeout: 15_000 });
   await clearModal();
   await runAction({ search: "get-item", actionId: "ui_fake_mcp.get-item", input: { id: "42" }, exampleIncludes: '"id"' });

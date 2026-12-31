@@ -1372,7 +1372,7 @@ async function openActionDebug(actionId) {
     showError($("#guide-error", modal), "");
     try {
       const markdown = await apiText(`/api/actions/${encodeURIComponent(actionId)}/agent.md`);
-      const guideModal = openModal(`<h2>${esc(actionId)} 动作指南</h2><p class="modal-sub">来自 /api/actions/${esc(actionId)}/agent.md，与 MCP get_action_guide 同源；含完整输入/输出 schema。</p><pre class="code-block" id="guide-markdown">${esc(markdown)}</pre><div class="modal-actions"><button class="button" data-close>关闭</button></div>`, { wide: true });
+      const guideModal = openModal(`<h2>${esc(actionId)} 动作指南</h2><p class="modal-sub">来自 /api/actions/${esc(actionId)}/agent.md，与 MCP get_action_guide 同源。</p><pre class="code-block" id="guide-markdown">${esc(markdown)}</pre><div class="modal-actions"><button class="button" data-close>关闭</button></div>`, { wide: true });
       $("[data-close]", guideModal).addEventListener("click", closeModal);
     } catch (error) {
       showError($("#guide-error", modal), `加载动作指南失败：${error.message || "请稍后重试。"}`);
@@ -1858,7 +1858,7 @@ async function renderAgent() {
       <div class="code-block" id="mcp-config">${esc(config)}<button class="copy-button" id="copy-config">复制</button></div>
     </div>
     <div class="panel">
-      <div class="row between"><div><h3>MCP 工具与发现顺序（与 /mcp/tools 一致）</h3><p class="panel-sub">发现顺序：list_apps → list_connections → search_actions → get_action_guide → execute_action。搜索只返回摘要；需要参数说明与 schema 时调用 get_action_guide，再按指南调用 execute_action。同一服务有多个连接时，用 list_connections 返回的 connectionName 选择账号；不传时使用默认连接 default。</p></div><button class="button small" id="retry-agent" type="button">刷新工具清单</button></div>
+      <div class="row between"><div><h3>MCP 工具与发现顺序（与 /mcp/tools 一致）</h3><p class="panel-sub">发现顺序：list_apps → list_connections → search_actions → get_action_guide → execute_action。搜索只返回摘要；需要参数说明时调用 get_action_guide，再按指南调用 execute_action。同一服务有多个连接时，用 list_connections 返回的 connectionName 选择账号；不传时使用默认连接 default。</p></div><button class="button small" id="retry-agent" type="button">刷新工具清单</button></div>
       ${toolsHtml}
       <p class="hint">工具名称、标题与说明直接读取运行时 /mcp/tools，与真实 tools/list 同源；本页不展示额外参数。</p>
     </div>`;

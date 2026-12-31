@@ -24,7 +24,7 @@
 ## 参考资料
 
 - [参考资料](reference/README.md) — OpenConnector 运行时事实、基线捕获与禅道 REST 接口参考；
-- [原生基线对照](reference/baseline-comparison.md) — 原生 1.12.1 捕获事实、5 工具保留与 23 路径对照；
+- [原生基线对照](reference/baseline-comparison.md) — 原生 1.12.1 捕获事实、5 工具保留、guide 上游形态与 23 路径对照；
 - [Issue tracker](agents/issue-tracker.md) — 本地 Markdown 任务约定；
 - [Triage 标签](agents/triage-labels.md) — 任务状态标签。
 

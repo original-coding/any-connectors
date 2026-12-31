@@ -19,10 +19,6 @@ export function renderActionMarkdown(action, context) {
             ...describeExecute(action, context.transport, exampleInput),
             heading(2, "Input Parameters"),
             ...describeParameters(action.inputSchema),
-            heading(2, "Input Schema"),
-            ...describeSchema(action.inputSchema),
-            heading(2, "Output Schema"),
-            ...describeSchema(action.outputSchema),
             heading(2, "Required Scopes"),
             ...describeStringList(action.requiredScopes, "No provider scopes are declared."),
             heading(2, "Provider Permissions"),
@@ -49,6 +45,11 @@ function describeExecute(action, transport, exampleInput) {
         return [
             paragraph(["Call the ", inlineCode("execute_action"), " tool with these arguments:"]),
             code("json", JSON.stringify({ actionId: action.id, input: exampleInput }, null, 2)),
+            paragraph([
+                "Add ",
+                inlineCode("connectionName"),
+                " to run the action with a named connection instead of the default one.",
+            ]),
         ];
     }
     const endpoint = `${transport.origin}/v1/actions/${action.id}`;
@@ -68,9 +69,6 @@ function describeExecute(action, transport, exampleInput) {
             `const result = await response.json();`,
         ].join("\n")),
     ];
-}
-function describeSchema(schema) {
-    return [code("json", JSON.stringify(schema ?? {}, null, 2))];
 }
 function describeConnection(connection) {
     if (!connection) {

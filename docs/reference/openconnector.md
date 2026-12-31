@@ -37,7 +37,7 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 | 维度 | 原生 1.12.1 | 目标运行时 |
 | --- | --- | --- |
 | MCP 工具 | 5 工具（含 `list_connections`） | 恰 5 工具（保留 `list_connections`）；无 `resources`/`prompts`；instructions 描述 5 工具、`connectionName` 选择与默认连接、无策略/审计 |
-| Guide | `capability` 含 `policy`/`connection`，无 schema；markdown 只有参数表、无输出 schema | `capability` 去 `policy`、增 `inputSchema`/`outputSchema`；markdown 含 `## Input Schema`/`## Output Schema`；MCP 与 HTTP `agent.md` 除 Execute 传输示例外同源 |
+| Guide | `capability` 含 `policy`/`connection`，无 schema；markdown 只有参数表、无输出 schema | `capability` 去 `policy`，保持无 schema；markdown 保持上游形态（示例 + 参数表 + MCP `connectionName` 提示），不含原始 schema；MCP 与 HTTP `agent.md` 除 Execute 传输示例外同源 |
 | 执行与审计 | `executionId`/`auditPersisted`/`remoteExecutionId`/`connection`；写入 runs | 无审计/运行历史；成功 `{ok:true,data}` / `meta:{}`，失败 `{ok:false,error}` / `meta:{actionId}`；schema 不含 `runs` 表；`/api/runs` 404 |
 | 鉴权 | admin/runtime 双 Token、cookie 会话、scoped token、OAuth AS | 单一本地 Token；`/health`、`/oauth/callback*`、`/openapi.json`（边缘公开发现并注入 Token）公开；`/v1/health`、`/mcp*`、`/api/*` 需 Token；401 形状对齐原生 |
 | 连接 | 多连接/命名连接/别名/虚拟连接 | 同一 Provider 支持多个命名连接（默认 `default`）；连接可单独停用/启用，停用保留凭据但不出现在 MCP 列表与执行中；`connectionName`/`alias` 选择连接；连接摘要含 `connectionName`/`enabled`/`default`；OAuth 授权 state 绑定连接名；连接请求流/多租户与 appId 选择器未恢复 |
@@ -53,7 +53,7 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 - **脚本**：`scripts/baseline.mjs` 从完整 1.12.1 tarball 解出原生包到 `tmp/baseline/native/package/`，按上游 `package.json` 安装/复用隔离依赖（首次联网；`npm install --omit=dev --ignore-scripts --no-audit --no-fund`，缓存默认 `tmp/npm-cache`），启动原生 runtime、假禅道 REST 与假远端 MCP，用真实 `@modelcontextprotocol/client` 与 HTTP 调用捕获脱敏基线。
 - **产物**：稳定 fixture `test/fixtures/native-baseline-1.12.1.json`（测试锚点，捕获 58 条 OpenAPI 路径、5 个 MCP 工具与 94 次调用样例）；完整脱敏样例 `tmp/baseline/samples.json`（被忽略）。
 - **复现**：`node scripts/baseline.mjs`（首次需网络；`--tarball`/`--package`/`BASELINE_NATIVE_*` 可指定输入）；复跑后 fixture 字节一致（SHA-256 `c1adcbf79ccbaadb7d0f953478c79ef729708899aff809be2b78b719dc80749e`）。说明与基线事实见 [baseline-comparison.md](baseline-comparison.md)。
-- **5 工具保留**：保留 `list_connections`，并保留 `list_apps`、`search_actions`、`get_action_guide`、`execute_action`；guide 增加完整输入/输出 schema；execute 移除审计/连接元数据；`list_connections` 返回 `connectionName/accountLabel/default/available` 安全摘要；`get_action_guide`/`execute_action` 支持 `connectionName`。
+- **5 工具保留**：保留 `list_connections`，并保留 `list_apps`、`search_actions`、`get_action_guide`、`execute_action`；guide 保持上游形态，不增加原始 schema；execute 移除审计/连接元数据；`list_connections` 返回 `connectionName/accountLabel/default/available` 安全摘要；`get_action_guide`/`execute_action` 支持 `connectionName`。
 - **基线约束**：假服务（禅道、远端 MCP）绑定非回环 LAN 地址并启用 `allowPrivateNetwork`（OpenConnector 网络策略始终阻止回环/链路本地）；基线脚本注册的 `baseline_echo` 仅用于捕获语义，不属于目标 Provider 集。
 
 ### 体积观察与 vendored 事实
@@ -80,7 +80,7 @@ OpenConnector 提供可嵌入的 headless runtime（npm 包 `@oomol-lab/open-con
 ## 6. 复用范围与限制
 
 - OpenConnector 内置 Provider（GitHub、GitLab、Hacker News、企业微信 `wecom_bot`、`wecom_mcp`）直接复用；通用远端 MCP 复用其自定义 MCP 服务；禅道按同一 Provider 包格式实现。
-- 核心链路（目录/setup、连接与凭据、OAuth、自定义 MCP、动作搜索/指南/执行、MCP、`/v1`、OpenAPI）沿用其已验证的实现与契约；按目标组成做最小适配（5 工具、多命名连接、单 Token、无策略/审计、guide schema、23 条路径、OAuth 配置安全回显与保留、自定义 MCP 更新仅显示名/启停）。
+- 核心链路（目录/setup、连接与凭据、OAuth、自定义 MCP、动作搜索/指南/执行、MCP、`/v1`、OpenAPI）沿用其已验证的实现与契约；按目标组成做最小适配（5 工具、多命名连接、单 Token、无策略/审计、guide 上游形态、23 条路径、OAuth 配置安全回显与保留、自定义 MCP 更新仅显示名/启停）。
 - 目标外能力与模块已移除，当前 vendor 差异记录在 [UPSTREAM.md](../../vendor/open-connector/UPSTREAM.md)；清理不改变上述 Provider 与核心链路契约；路径语法、OpenAPI 方法集与连接选择语义在边缘与 runtime 保持一致。
 - 移除能力：多租户/连接请求流与 `v1/apps`/`v1/connections*`、策略/令牌/scope、runs 审计、transit files、触发器、marketplace、代理、入站 OAuth AS/SaaS、MCP resources、`/docs`、PostgreSQL。依赖 transit files 的 Provider 动作不可用；KEEP Provider 引用的 trigger 公共模块与签名模块保留但不暴露触发器能力。
 - 依赖保持最小：Provider 包不新增运行时依赖，仅使用根 `package.json` 中已记录的 3 个直接依赖。

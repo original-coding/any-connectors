@@ -21,7 +21,7 @@
   `/oauth/callback`；自定义远端 MCP 的 no-auth / headers / OAuth。
 - **自定义远端 MCP**：`/api/custom-mcp` 新增、更新显示名/启停、同步、删除；工具同步为动作。
 - **动作**：目录、搜索、详情、指南（`/api/actions/:actionId/agent.md`）与执行
-  （`POST /v1/actions/:actionId`）；指南与 MCP `get_action_guide` 同源，含完整输入/输出 schema；
+  （`POST /v1/actions/:actionId`）；指南与 MCP `get_action_guide` 同源，保持上游形态（示例与参数说明，不含原始 schema）；
   执行结果无审计元数据。
 - **MCP**：`POST /mcp` 恰 5 个工具：`list_apps`、`list_connections`、`search_actions`、`get_action_guide`、
   `execute_action`；`GET /mcp/tools` 同源摘要；无 `resources`/`prompts`。
