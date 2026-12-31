@@ -305,6 +305,11 @@ export function createOpenApiDocument(options = {}) {
                     connectionName: jsonSchema.string({ description: "Stable local connection name." }),
                     enabled: jsonSchema.boolean({ description: "Whether this connection is selectable by MCP and HTTP actions. Disabled connections remain in the local console." }),
                     default: jsonSchema.boolean({ description: "Whether this connection is the provider's default for calls that omit connectionName." }),
+                    publicValues: {
+                        type: "object",
+                        additionalProperties: { type: "string" },
+                        description: "Non-secret credential field values for local console prefill. Agent-facing payloads omit this field.",
+                    },
                     authType: jsonSchema.string({ description: "Connection authentication type." }),
                     configured: jsonSchema.boolean({ description: "Whether the provider is connected." }),
                     status: jsonSchema.string({ description: "Current connection status." }),

@@ -96,6 +96,8 @@ test("Provider 保存凭据定期检查：失效显示连接异常，恢复后�
     const initial = (await ctx.json("/api/connectors/gitlab")).data.connection;
     assert.ok(initial.healthCheckedAt, "保存成功后应记录最近检查时间");
     assert.equal(initial.healthErrorCode, undefined);
+    assert.equal(initial.publicValues.baseUrl, fake.baseUrl, "控制台应收到非敏感字段用于编辑预填");
+    assert.equal("apiKey" in initial.publicValues, false, "不应向控制台返回 secret 字段");
 
     fake.invalidate();
     await waitStatus("error");

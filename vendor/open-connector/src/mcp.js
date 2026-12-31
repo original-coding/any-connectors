@@ -304,6 +304,12 @@ async function executeAction(options, actionId, input, connectionName) {
         data: run.result.output,
     };
 }
+function agentConnectionSummary(connection) {
+    if (!connection)
+        return undefined;
+    const { publicValues, ...rest } = connection;
+    return rest;
+}
 function describeActionCapability(action, connection) {
     return {
         operationType: action.operationType,
@@ -311,7 +317,7 @@ function describeActionCapability(action, connection) {
         authTypes: action.execution.requiredAuthTypes,
         requiredScopes: action.requiredScopes,
         providerPermissions: action.providerPermissions,
-        connection,
+        connection: agentConnectionSummary(connection),
     };
 }
 async function getSelectedConnectionSummary(options, service, connectionName, policy) {

@@ -609,7 +609,19 @@ try {
   await waitText("OpenConnector 兼容 REST Provider 包；禅道 21.7.9 只读接口");
   await assertNoText([fakeToken, fakePassword, wrongPassword], "禅道已连接详情");
   await captureScreenshot("03-connector-detail-zentao.png", { fullPage: true });
-  pass("禅道字段引导、凭据校验成功与已校验标记、包版本与来源可见");
+
+  // 编辑凭据复用正常接入表单：仅预填名称和非敏感字段，密码不读浏览器缓存。
+  const zentaoDefault = (await authedJson("/api/connections")).data.find((entry) => entry.service === "zentao" && entry.default);
+  if (!zentaoDefault) throw new Error("禅道应有默认连接。");
+  await page.click(`[data-edit-connection="${zentaoDefault.connectionName}"]`);
+  await page.waitForSelector("#cred-baseUrl");
+  if ((await page.inputValue("#connection-name")) !== zentaoDefault.connectionName) throw new Error("编辑凭据应预填当前连接名称。");
+  if ((await page.inputValue("#cred-baseUrl")) !== fakeBaseUrl) throw new Error("编辑凭据应预填非敏感字段 baseUrl。");
+  if ((await page.inputValue("#cred-account")) !== fakeAccount) throw new Error("编辑凭据应预填非敏感字段 account。");
+  if ((await page.inputValue("#cred-password")) !== "") throw new Error("编辑凭据不应预填密码，也不能读取浏览器保存的密码。");
+  await page.click("#new-connection");
+  await page.waitForFunction((name) => document.querySelector("#connection-name")?.value !== name, zentaoDefault.connectionName, { timeout: 5_000 });
+  pass("禅道字段引导、凭据校验成功与已校验标记、编辑凭据预填充、包版本与来源可见");
 
   // 校验失败：脱敏可操作提示；旧连接保留；校验中按钮不可重复提交。
   await page.route("**/api/connectors/zentao/connection", async (route) => {

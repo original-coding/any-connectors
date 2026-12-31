@@ -735,6 +735,7 @@ test("动作：指南与 MCP 同源且不暴露原始 schema，调试执行与�
     assert.equal(mcpGuide.data.markdown.includes("## Input Schema"), false);
     assert.equal(mcpGuide.data.markdown.includes("## Output Schema"), false);
     assert.match(mcpGuide.data.markdown.split("## Execute")[1].split("## Input Parameters")[0], /connectionName/);
+    assert.equal("publicValues" in (mcpGuide.data.capability.connection || {}), false, "Agent 面部不应暴露控制台预填字段");
     // 除 Execute 传输示例（HTTP 用 curl/TS，MCP 用 execute_action）外，正文同源。
     const afterExecute = (markdown) => markdown.split("## Input Parameters")[1];
     assert.equal(afterExecute(httpMarkdown), afterExecute(mcpGuide.data.markdown));

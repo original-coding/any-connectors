@@ -20,6 +20,8 @@ export interface ConnectionSummary {
     profile: CredentialProfile;
     /** Completed OAuth consent state; absent for legacy and non-OAuth connections. */
     oauthAuthorizationId?: string;
+    /** Non-secret credential field values for console prefill; omitted from agent-facing payloads. */
+    publicValues?: Record<string, string>;
     /** Last periodic credential check time for a stored credential. */
     healthCheckedAt?: string;
     /** Last periodic credential check failure code; absent after a successful check. */

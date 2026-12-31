@@ -474,6 +474,7 @@ export class ConnectionService {
         return this.createStoredConnectionSummary(provider, id, connectionName, credential, connection);
     }
     createStoredConnectionSummary(provider, id, connectionName, credential, connection) {
+        const publicValues = publicCredentialValues(provider, credential);
         const summary = {
             id,
             service: provider.service,
@@ -488,6 +489,7 @@ export class ConnectionService {
                 : "active",
             virtual: false,
             default: connection?.default === true,
+            ...(publicValues ? { publicValues } : {}),
             profile: credential.profile,
             ...(connection?.healthCheckedAt ? { healthCheckedAt: connection.healthCheckedAt } : {}),
             ...(connection?.healthErrorCode ? { healthErrorCode: connection.healthErrorCode } : {}),
@@ -663,6 +665,26 @@ export class ConnectionService {
     createDefaultDisplayName(provider, authType) {
         return `${provider.displayName} ${authType === "api_key" ? "API Key" : "Credential"}`;
     }
+}
+function publicCredentialValues(provider, credential) {
+    if (credential.authType === "oauth2")
+        return undefined;
+    const auth = provider.auth?.find((item) => item.type === credential.authType);
+    const fields = credential.authType === "api_key"
+        ? (auth?.extraFields ?? [])
+        : credential.authType === "custom_credential"
+            ? (auth?.fields ?? [])
+            : [];
+    const values = credential.values ?? {};
+    const publicValues = {};
+    for (const field of fields) {
+        if (field.secret === true)
+            continue;
+        const value = values[field.key];
+        if (value !== undefined && value !== null && value !== "")
+            publicValues[field.key] = value;
+    }
+    return Object.keys(publicValues).length > 0 ? publicValues : undefined;
 }
 export function normalizeConnectionName(value) {
     const name = value?.trim() || defaultConnectionName;

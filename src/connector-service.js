@@ -175,6 +175,7 @@ export class ConnectorService {
         grantedScopes: connection.profile.grantedScopes || [],
       } : undefined,
       status: connection.status,
+      publicValues: connection.publicValues,
       healthCheckedAt: connection.healthCheckedAt,
       healthErrorCode: connection.healthErrorCode,
     };

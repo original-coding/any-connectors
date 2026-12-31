@@ -37,7 +37,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 | 能力 | 内容 |
 | --- | --- |
 | Provider 与包 | 目录与 setup、执行器加载、`customProviders` 注册、内置可选 Provider 打包、目录资产生成（`getConnectorBuildOptions`）、包安装后重建 runtime、自定义入口独立加载副本避免 ESM 旧缓存 |
-| 连接 | 同一 Provider 多个命名连接、连接名称独立编辑、服务级默认连接指针（第一个连接自动成为默认，可指定任意已接入连接）、独立凭据/校验/保存/删除/检查、单独停用/启用、连接状态；停用保留凭据，但不出现在 MCP 列表/动作可用性/指南/执行中；默认连接停用后，未指定 `connectionName` 的调用失败；`connectionName` 选择命名连接，未提供时使用服务默认连接；连接摘要含 `connectionName`/`enabled`/`default`；旧单连接数据目录不迁移，需重置 |
+| 连接 | 同一 Provider 多个命名连接、连接名称独立编辑、服务级默认连接指针（第一个连接自动成为默认，可指定任意已接入连接）、独立凭据/校验/保存/删除/检查、单独停用/启用、连接状态；停用保留凭据，但不出现在 MCP 列表/动作可用性/指南/执行中；默认连接停用后，未指定 `connectionName` 的调用失败；`connectionName` 选择命名连接，未提供时使用服务默认连接；连接摘要含 `connectionName`/`enabled`/`default`/`publicValues`（仅非敏感字段供控制台预填，Agent 面剥离）；旧单连接数据目录不迁移，需重置 |
 | 授权 | Provider OAuth 客户端配置（详情回显 `clientId` 与非 secret `extra`，secret 不回显；表单保存合并已有 extra 并只提交非空 secret）、授权发起、`/oauth/callback`；自定义远端 MCP 的 no-auth/headers/OAuth |
 | 自定义 MCP | `/api/custom-mcp` 新增、更新显示名/启停/回环访问许可、同步/测试、删除；控制台「粘贴 JSON」在浏览器解析 `mcpServers`/`servers`/单服务器配置并填充手动表单（不支持 stdio），沿用 `POST /api/mcp-services` 创建；端点、传输与鉴权创建后固定；回环访问许可按服务、默认关闭，仅 no-auth/headers；定期检查并同步工具，失败标记连接异常；工具同步为动作 |
 | 动作 | 目录、搜索、详情、指南（`/api/actions/:actionId/agent.md`，与 MCP `get_action_guide` 同源，上游形态：示例与参数说明，不含原始 schema）、执行（`POST /v1/actions/:actionId`，无审计元数据） |
@@ -74,7 +74,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 | `get_action_guide` | 获取动作指南、参数说明与选中连接信息 | `actionId`、`connectionName`（可选） |
 | `execute_action` | 执行动作 | `actionId`、`input`、`connectionName`（可选） |
 
-- 命名连接：guide/execute 的 `connectionName` 选择连接，省略时使用服务默认连接；工具说明、instructions 与 `/mcp/tools` 同 5 工具一致；保留 `list_connections`，移除 `redactInputPaths` 与策略/审计说明；`capability.connection` 含 `connectionName`/`enabled`/`default`，`list_connections` 不返回凭据。
+- 命名连接：guide/execute 的 `connectionName` 选择连接，省略时使用服务默认连接；工具说明、instructions 与 `/mcp/tools` 同 5 工具一致；保留 `list_connections`，移除 `redactInputPaths` 与策略/审计说明；`capability.connection` 含 `connectionName`/`enabled`/`default`，Agent 面剥离控制台 `publicValues`；`list_connections` 不返回凭据。
 - 结果：`list_apps` 返回 `{ok,data:[{service,displayName}],nextCursor}`；`list_connections` 返回安全连接摘要 `{connectionName,accountLabel,default,available}`；`search_actions` 返回紧凑摘要 `{id,description,available}`；guide 的 `capability` 去 `policy`、无 `inputSchema`/`outputSchema`，markdown 为上游形态（示例、参数表、scopes/permissions/connection/notes，不含原始 schema）；`execute_action` 成功仅 `{ok:true,data}`、失败 `{ok:false,error}`，无 `executionId`/`auditPersisted`/`connection` 等元数据；错误码沿用 `unknown_action`、`invalid_input`、`authorization_failed` 等，提示脱敏可诊断。
 - MCP 协议约束：工具结果只使用规范字段；`structuredContent` 如提供必须是 JSON 对象（数组放在 `data` 等对象字段中），`content` 文本与之一致；严格客户端（如 WorkBuddy Private Executor）按规范校验；不添加非标准顶层字段或客户端专用绕过。
 - 实现：直接使用裁剪后的 runtime MCP 实现（`vendor/open-connector/src/mcp.js`）；边缘只做鉴权与转发，不缓冲、不改写响应。`initialize` 的 `serverInfo.name` 沿用 `oomol-connect`，`serverInfo.version` 由宿主传入应用版本（`package.json` → `src/config.js` → runtime），与 `/health`、设置页、`release.json` 使用同一版本来源。
@@ -121,7 +121,7 @@ OpenAPI /openapi.json ────────┘        ├── 边缘：回�
 ### 4.5 控制台
 
 - 原生 HTML/CSS/JS 最小实现，页面：连接器、Agent 接入、设置；沿用 OpenConnector 已验证的视觉语言、字段引导、状态徽章、错误/空态与动作调试交互。
-- 连接器页覆盖：列表/搜索/状态筛选、详情、多命名连接列表/新增/编辑/检查/停用/启用/删除、凭据/OAuth/扫码/自定义 MCP 接入、连接状态与启停/删除、动作浏览与调试（指南走 `agent.md`、调试走 `POST /v1/actions/:id`）、Provider 包管理（内置/目录/zip、导出、启停、卸载）。
+- 连接器页覆盖：列表/搜索/状态筛选、详情、多命名连接列表/新增/编辑凭据/检查/停用/启用/删除、编辑凭据复用正常接入表单和扫码/手动/OAuth 流程（预填名称与非敏感字段，Secret 不预填，输入禁用浏览器自动填充）、凭据/OAuth/扫码/自定义 MCP 接入、连接状态与启停/删除、动作浏览与调试（指南走 `agent.md`、调试走 `POST /v1/actions/:id`）、Provider 包管理（内置/目录/zip、导出、启停、卸载）。
 - 导出入口与结果：正常、已禁用、加载失败的 custom entry 包详情页提供「导出资源包」（导出已安装版本）；「安装 Provider 包」弹窗仅对未安装且为 custom entry 的随包行提供「导出」（导出随包版本）；已安装行显示已安装版本与随包版本的差异/可更新提示并提供「重新安装」，不重复提供导出，`builtinService` 不提供导出；详情页在有随包来源时同样提供「重新安装」。导出复用原始响应解析 `Content-Disposition` 文件名与 `X-Package-SHA256`，触发 zip 下载后显示结果对话框：文件名、完整 SHA-256（可复制）与关闭；不提供 `.sha256` 下载或额外文件。
 - 加载失败：列表卡片显示「加载失败」徽章与「查看详情」，该状态只出现在「全部」筛选中（不新增筛选项、不计入已禁用）；失败详情显示包加载失败说明、脱敏 `loadError.message` 与导出、重新安装、禁用、卸载入口，不显示动作与接入表单；其他连接器正常展示与操作。
 - Agent 接入页覆盖：MCP/HTTP/OpenAPI 地址（OpenAPI 为 `publicOrigin` 绝对地址并在新窗口打开）、Token 查看/复制/轮换、仅含 URL 与 Bearer Token 的 MCP 配置片段（服务器名 `any_connectors`）、5 工具说明（直接读取 `/mcp/tools` 与真实 `tools/list` 对齐）、`connectionName` 选择说明。

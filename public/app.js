@@ -671,7 +671,7 @@ function overviewHtml(detail) {
       <p class="panel-sub">同一连接器可配置多个命名连接；连接名称可单独修改。默认连接用于未指定 <code>connectionName</code> 的调用，可在任意连接上设置。停用的连接保留凭据，但不出现在 MCP 接口和动作执行中。凭据不会回显。</p>
       ${connectionRowsHtml(detail)}
       ${disabled ? `<div class="alert warn">服务已禁用，连接仍保留；重新启用后可继续使用。</div>` : ""}
-      <p class="hint">新连接会自动生成名称，可在下方修改；保存已有名称会更新该连接。默认连接停用或删除后，未指定 connectionName 的调用会失败，需要重新选择默认连接。</p>
+      <div class="row between"><p class="hint">新连接会自动生成名称，可在下方修改；保存已有名称会更新该连接。默认连接停用或删除后，未指定 connectionName 的调用会失败，需要重新选择默认连接。</p><button class="button small" id="new-connection" type="button">新建连接</button></div>
     </div>
     <div class="panel" id="onboarding-panel">
       <h3>接入</h3>
@@ -752,6 +752,12 @@ function openConnectionNameModal(detail, connection) {
 
 function bindOverview(detail) {
   $("#connection-panel")?.addEventListener("click", async (event) => {
+    if (event.target.closest("#new-connection")) {
+      state.connectionFormTarget = undefined;
+      renderConnectionForm(detail);
+      $("#connection-form")?.scrollIntoView({ block: "start" });
+      return;
+    }
     const checkButton = event.target.closest("[data-check-connection]");
     if (checkButton) {
       const name = checkButton.dataset.checkConnection;
@@ -893,17 +899,9 @@ function renderConnectionForm(detail) {
   const targetName = target?.connectionName;
   const initialName = targetName || generatedConnectionName();
   const select = methods.length > 1 ? `<div class="field"><label for="auth-type">连接方式</label><select id="auth-type">${methods.map((auth) => `<option value="${esc(auth.type)}">${esc(auth.label || authLabel(auth.type))}</option>`).join("")}</select></div>` : "";
-  const modeBar = target
-    ? `<div class="row between"><span class="small-text">正在编辑连接 <strong>${esc(targetName)}</strong> 的凭据；改名请使用连接列表的「名称/默认」。</span><button class="button small" id="new-connection" type="button">新增连接</button></div>`
-    : `<div class="row between"><span class="small-text">新连接已自动生成名称，可修改。</span></div>`;
-  container.innerHTML = `${target ? "" : wecomScanHtml(detail)}${modeBar}
-    <div class="field"><label for="connection-name">连接名称</label><input id="connection-name" class="input" value="${esc(initialName)}" placeholder="自动生成" autocomplete="off"${target ? " readonly" : ""}><p class="help">${target ? "正在编辑此连接的凭据；名称请使用连接列表的「名称/默认」修改。" : "名称为自动生成，可修改；保存后可与凭据分开重命名。"}</p></div>
+  container.innerHTML = `${wecomScanHtml(detail)}
+    <div class="field"><label for="connection-name">连接名称</label><input id="connection-name" class="input" value="${esc(initialName)}" placeholder="自动生成" autocomplete="off" data-lpignore="true" data-1p-ignore="true"><p class="help">名称为自动生成，可修改；保存后可与凭据分开重命名。</p></div>
     ${select}<div id="auth-fields"></div>`;
-  $("#new-connection")?.addEventListener("click", () => {
-    state.connectionFormTarget = undefined;
-    renderConnectionForm(detail);
-    $("#connection-form")?.scrollIntoView({ block: "start" });
-  });
   $("#start-wecom-scan")?.addEventListener("click", () => openWecomScanModal());
   const typeSelect = $("#auth-type", container);
   if (typeSelect && target?.authType && [...typeSelect.options].some((option) => option.value === target.authType)) {
@@ -933,6 +931,10 @@ function wecomScanHtml(detail) {
 function credentialFormHtml(detail, auth) {
   const type = auth.type;
   const fields = auth.fields || [];
+  const target = state.connectionFormTarget
+    ? (detail.connections || []).find((connection) => connection.connectionName === state.connectionFormTarget)
+    : undefined;
+  const targetValues = target?.publicValues || {};
   const alreadyNoAuth = type === "no_auth" && Boolean(detail.connection?.configured);
   const help = detail.help;
   const mcpHeader = detail.customMcp && detail.customMcp.auth?.type === "headers";
@@ -948,9 +950,10 @@ function credentialFormHtml(detail, auth) {
     const id = `cred-${field.key}`;
     const full = field.inputType === "textarea" || field.inputType === "json";
     const inputType = field.secret ? "password" : (["text", "url", "email", "number"].includes(field.inputType) ? field.inputType : "text");
+    const currentValue = field.secret ? "" : (targetValues[field.key] ?? "");
     const control = full
-      ? `<textarea id="${esc(id)}" data-cred="${esc(field.key)}" placeholder="${esc(field.placeholder || "")}"></textarea>`
-      : `<input id="${esc(id)}" class="input" data-cred="${esc(field.key)}" type="${inputType}" placeholder="${esc(field.placeholder || "")}" autocomplete="off">`;
+      ? `<textarea id="${esc(id)}" data-cred="${esc(field.key)}" placeholder="${esc(field.placeholder || "")}" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true">${esc(currentValue)}</textarea>`
+      : `<input id="${esc(id)}" class="input" data-cred="${esc(field.key)}" type="${inputType}" value="${esc(currentValue)}" placeholder="${esc(field.placeholder || "")}" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true">`;
     return `<div class="field ${full ? "full" : ""}">
       <label for="${esc(id)}">${esc(field.label)}${field.required ? " *" : ` <span class="small-text">（可选）</span>`}</label>
       ${control}
@@ -981,8 +984,8 @@ function bindCredentialForm(detail, auth) {
     showError(errorNode, "");
     setBusy(button, true, type === "no_auth" ? "启用中…" : detail.credentialValidation ? "校验中…" : "保存中…");
     try {
-      let connectionName = state.connectionFormTarget || $("#connection-name")?.value.trim();
-      if (!state.connectionFormTarget && !connectionName) {
+      let connectionName = $("#connection-name")?.value.trim();
+      if (!connectionName) {
         connectionName = generatedConnectionName();
         const input = $("#connection-name");
         if (input) input.value = connectionName;
@@ -1039,7 +1042,7 @@ function oauthFormHtml(detail, auth) {
           ? (client.clientId || "")
           : (!field.secret && location === "extra" ? (clientExtra[field.key] ?? "") : "");
         return `<div class="field"><label for="oauth-${esc(field.key)}">${esc(field.label)}${field.required ? " *" : ` <span class="small-text">（可选）</span>`}</label>
-        <input id="oauth-${esc(field.key)}" class="input" data-oauth="${esc(field.key)}" type="${field.secret ? "password" : "text"}" placeholder="${esc(field.placeholder || (configuredSecret ? "留空表示保留已保存的密钥" : ""))}" value="${esc(prefill)}" autocomplete="off">
+        <input id="oauth-${esc(field.key)}" class="input" data-oauth="${esc(field.key)}" type="${field.secret ? "password" : "text"}" placeholder="${esc(field.placeholder || (configuredSecret ? "留空表示保留已保存的密钥" : ""))}" value="${esc(prefill)}" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true">
         ${field.description ? `<p class="help">${linkify(field.description)}</p>` : ""}</div>`;
       }).join("")}
     </div>
@@ -1114,7 +1117,7 @@ function bindOAuthForm(detail, auth) {
       return;
     }
     const optionIds = $$("[data-auth-option]:checked").map((input) => input.dataset.authOption);
-    let connectionName = state.connectionFormTarget || $("#connection-name")?.value.trim();
+    let connectionName = $("#connection-name")?.value.trim();
     if (!connectionName) {
       connectionName = generatedConnectionName();
       const input = $("#connection-name");
@@ -1202,7 +1205,7 @@ function openWecomScanModal() {
   const start = async () => {
     let scan;
     try {
-      let connectionName = state.connectionFormTarget || $("#connection-name")?.value.trim();
+      let connectionName = $("#connection-name")?.value.trim();
       if (!connectionName) {
         connectionName = generatedConnectionName();
         const input = $("#connection-name");
