@@ -282,8 +282,7 @@ export class App {
       }
       if (method === "PATCH" && rest === "connection") {
         const body = await this.readJson(request, true);
-        if (typeof body.enabled !== "boolean") return adminError(400, "invalid_input", "enabled 必须是布尔值。");
-        return json(await this.connectors.setConnectionEnabled(service, body.connectionName, body.enabled));
+        return json(await this.connectors.updateConnection(service, body));
       }
       if (method === "DELETE" && rest === "connection") {
         const contentType = request.headers.get("content-type") || "";

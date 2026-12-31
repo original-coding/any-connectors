@@ -106,6 +106,14 @@ export class ConnectionService {
         if (connection || !connectionName?.trim() || this.supportsAuth(provider, "no_auth")) return;
         throw new ConnectionError("connection_not_found", `${provider.service} connection not found: ${normalizeConnectionName(connectionName)}.`);
     }
+    async resolveConnectionName(service, connectionNameInput) {
+        if (connectionNameInput?.trim())
+            return normalizeConnectionName(connectionNameInput);
+        const stored = await this.store.getDefault(service);
+        if (!stored)
+            throw new ConnectionError("connection_not_found", `${service} has no default connection. Specify connectionName.`);
+        return stored.connectionName;
+    }
     /**
      * Return a per-request credential scope for one named connection.
      *
@@ -181,13 +189,16 @@ export class ConnectionService {
         const stored = await this.store.setIfCurrentGeneration(service, normalized, storedCredential, generation);
         if (!stored)
             throw new ConnectionError("connection_retired", "The connection was disconnected during authorization.");
-        await this.recordHealth(stored, null);
-        await this.connectionSaved(stored.id);
-        return this.createStoredConnectionSummary(this.getAvailableProvider(service), stored.id, normalized, storedCredential, stored);
+        await this.store.ensureDefault(service, normalized);
+        const current = await this.store.get(service, normalized) ?? stored;
+        await this.recordHealth(current, null);
+        await this.connectionSaved(current.id);
+        return this.createStoredConnectionSummary(this.getAvailableProvider(service), current.id, normalized, storedCredential, current);
     }
     /** Capture the durable disconnect fence before sending the user to the provider. */
-    async getRetirementGeneration(service, connectionName = defaultConnectionName) {
-        return this.store.getRetirementGeneration(service, normalizeConnectionName(connectionName));
+    async getRetirementGeneration(service, connectionName) {
+        const name = await this.resolveConnectionName(service, connectionName);
+        return this.store.getRetirementGeneration(service, name);
     }
     async prepareOAuthCredential(service, credential, signal) {
         const provider = this.getAvailableProvider(service);
@@ -202,7 +213,10 @@ export class ConnectionService {
         };
     }
     async selectStoredConnection(service, connectionName) {
-        const stored = await this.store.get(service, normalizeConnectionName(connectionName));
+        const requested = connectionName?.trim();
+        const stored = requested
+            ? await this.store.get(service, normalizeConnectionName(requested))
+            : await this.store.getDefault(service);
         return stored?.enabled === false ? undefined : stored;
     }
     async getStoredConnection(id) {
@@ -215,20 +229,25 @@ export class ConnectionService {
         this.assertNotCancelled(input.signal);
         const connectionName = normalizeConnectionName(input.connectionName);
         const stored = await this.store.set(provider.service, connectionName, credential);
-        await this.recordHealth(stored, null);
-        await this.connectionSaved(stored.id);
-        return this.createStoredConnectionSummary(provider, stored.id, connectionName, credential, stored);
+        await this.store.ensureDefault(provider.service, connectionName);
+        const current = await this.store.get(provider.service, connectionName) ?? stored;
+        await this.recordHealth(current, null);
+        await this.connectionSaved(current.id);
+        return this.createStoredConnectionSummary(provider, current.id, connectionName, credential, current);
     }
     /** Record a service-level health result (for example a custom MCP tool sync) on one stored connection. */
-    async markHealth(service, connectionName = defaultConnectionName, errorCode = null) {
-        const name = normalizeConnectionName(connectionName);
+    async markHealth(service, connectionName, errorCode = null) {
+        const name = connectionName?.trim()
+            ? normalizeConnectionName(connectionName)
+            : (await this.store.getDefault(service))?.connectionName;
+        if (!name) return false;
         const stored = await this.store.get(service, name);
         if (!stored || stored.enabled === false) return false;
         return this.recordHealth(stored, errorCode);
     }
-    async setConnectionEnabled(service, connectionNameInput = defaultConnectionName, enabled) {
+    async setConnectionEnabled(service, connectionNameInput, enabled) {
         const provider = this.getProvider(service);
-        const connectionName = normalizeConnectionName(connectionNameInput);
+        const connectionName = await this.resolveConnectionName(service, connectionNameInput);
         const stored = await this.store.get(service, connectionName);
         if (!stored) {
             throw new ConnectionError("connection_not_found", `${service} connection not found: ${connectionName}.`);
@@ -238,6 +257,42 @@ export class ConnectionService {
             throw new ConnectionError("connection_changed", "The connection changed before its state could be updated.");
         }
         const current = await this.store.get(service, connectionName);
+        return this.createConfiguredConnectionSummary(provider, current.id, current.connectionName, current.credential, current);
+    }
+    async setDefaultConnection(service, connectionNameInput) {
+        const provider = this.getProvider(service);
+        const connectionName = await this.resolveConnectionName(service, connectionNameInput);
+        const stored = await this.store.get(service, connectionName);
+        if (!stored) {
+            throw new ConnectionError("connection_not_found", `${service} connection not found: ${connectionName}.`);
+        }
+        const updated = await this.store.setDefault(service, connectionName);
+        if (!updated) {
+            throw new ConnectionError("connection_changed", "The connection changed before it could become the default.");
+        }
+        const current = await this.store.get(service, connectionName);
+        return this.createConfiguredConnectionSummary(provider, current.id, current.connectionName, current.credential, current);
+    }
+    async renameConnection(service, connectionNameInput, newConnectionNameInput) {
+        const provider = this.getProvider(service);
+        const connectionName = await this.resolveConnectionName(service, connectionNameInput);
+        const newConnectionName = normalizeConnectionName(newConnectionNameInput);
+        if (newConnectionName === connectionName) {
+            const current = await this.store.get(service, connectionName);
+            if (!current) {
+                throw new ConnectionError("connection_not_found", `${service} connection not found: ${connectionName}.`);
+            }
+            return this.createConfiguredConnectionSummary(provider, current.id, current.connectionName, current.credential, current);
+        }
+        const existing = await this.store.get(service, newConnectionName);
+        if (existing) {
+            throw new ConnectionError("connection_name_exists", `${service} connection already exists: ${newConnectionName}.`);
+        }
+        const moved = await this.store.rename(service, connectionName, newConnectionName);
+        if (!moved) {
+            throw new ConnectionError("connection_not_found", `${service} connection not found: ${connectionName}.`);
+        }
+        const current = await this.store.get(service, newConnectionName);
         return this.createConfiguredConnectionSummary(provider, current.id, current.connectionName, current.credential, current);
     }
     async recordHealth(connection, errorCode) {
@@ -330,8 +385,8 @@ export class ConnectionService {
         const summary = this.createStoredConnectionSummary(this.getProvider(stored.service), stored.id, stored.connectionName, stored.credential, stored);
         await this.onConnected(summary, stored.credential);
     }
-    async disconnect(service, connectionNameInput = defaultConnectionName, options = {}) {
-        const connectionName = normalizeConnectionName(connectionNameInput);
+    async disconnect(service, connectionNameInput, options = {}) {
+        const connectionName = await this.resolveConnectionName(service, connectionNameInput);
         // The credential is read before the delete and revoked after it: a delete the store
         // refuses then ends nothing at the provider, where revoking first would leave a dead
         // grant behind a row that stays.
@@ -413,6 +468,7 @@ export class ConnectionService {
                 ...this.createNoAuthConnectionSummary(provider, connectionName),
                 id,
                 virtual: false,
+                default: connection?.default === true,
             };
         }
         return this.createStoredConnectionSummary(provider, id, connectionName, credential, connection);
@@ -431,7 +487,7 @@ export class ConnectionService {
                 ? "reauth_required"
                 : "active",
             virtual: false,
-            default: connectionName === defaultConnectionName,
+            default: connection?.default === true,
             profile: credential.profile,
             ...(connection?.healthCheckedAt ? { healthCheckedAt: connection.healthCheckedAt } : {}),
             ...(connection?.healthErrorCode ? { healthErrorCode: connection.healthErrorCode } : {}),

@@ -291,7 +291,7 @@ test("接入引导：目标 Provider 的 setup 字段、官网/帮助、回调�
     assert.deepEqual(afterConfig.data.oauthClient.extra, {});
     assert.equal(JSON.stringify(afterConfig.data).includes("onboarding-secret"), false);
 
-    const authorization = await ctx.json("/api/oauth/authorizations", { method: "POST", body: { service: "github" } });
+    const authorization = await ctx.json("/api/oauth/authorizations", { method: "POST", body: { service: "github", connectionName: "github-work" } });
     assert.equal(authorization.response.status, 200, JSON.stringify(authorization.data));
     const defaultUrl = new URL(authorization.data.authorizationUrl);
     assert.equal(defaultUrl.origin, "https://github.com");
@@ -303,7 +303,7 @@ test("接入引导：目标 Provider 的 setup 字段、官网/帮助、回调�
     assert.equal(JSON.stringify(authorization.data).includes("onboarding-secret"), false);
 
     const optionAuthorization = await ctx.json("/api/oauth/authorizations", {
-      method: "POST", body: { service: "github", authorizationOptionIds: ["workflow"] },
+      method: "POST", body: { service: "github", connectionName: "github-work", authorizationOptionIds: ["workflow"] },
     });
     assert.equal(optionAuthorization.response.status, 200, JSON.stringify(optionAuthorization.data));
     const optionScopes = new URL(optionAuthorization.data.authorizationUrl).searchParams.get("scope").split(" ");
@@ -353,7 +353,7 @@ test("接入引导：目标 Provider 的 setup 字段、官网/帮助、回调�
     assert.equal(JSON.stringify(probeDetail.data).includes("probe-secret-2"), false);
 
     const probeAuthorization = await ctx.json("/api/oauth/authorizations", {
-      method: "POST", body: { service: "oauth_probe", authorizationOptionIds: ["extra"] },
+      method: "POST", body: { service: "oauth_probe", connectionName: "oauth-probe-work", authorizationOptionIds: ["extra"] },
     });
     assert.equal(probeAuthorization.response.status, 200, JSON.stringify(probeAuthorization.data));
     const probeUrl = new URL(probeAuthorization.data.authorizationUrl);
@@ -677,14 +677,14 @@ test("自定义远端 MCP：OAuth2 自动发现失败提示可操作、手动 OA
     assert.equal(JSON.stringify(detail.data).includes("manual-client-secret"), false);
     // 手动 OAuth 创建时可提供客户端凭据，授权入口应可直接给出 Provider 授权地址。
     if (detail.data.oauthClient?.configured) {
-      const started = await ctx.json("/api/connectors/oauth_manual/oauth/start", { method: "POST", body: {} });
+      const started = await ctx.json("/api/connectors/oauth_manual/oauth/start", { method: "POST", body: { connectionName: "oauth-manual-work" } });
       assert.equal(started.response.status, 200, JSON.stringify(started.data));
       const url = new URL(started.data.authorizationUrl);
       assert.equal(url.origin, "https://auth.example.test");
       assert.equal(url.pathname, "/authorize");
       assert.equal(url.searchParams.get("client_id"), "manual-client");
     } else {
-      const missing = await ctx.json("/api/connectors/oauth_manual/oauth/start", { method: "POST", body: {} });
+      const missing = await ctx.json("/api/connectors/oauth_manual/oauth/start", { method: "POST", body: { connectionName: "oauth-manual-work" } });
       assert.equal(missing.response.status, 400);
       assert.notEqual(missing.data.error.message, "OAuth 授权启动失败");
       assert.match(missing.data.error.message, /OAuth|client/i);

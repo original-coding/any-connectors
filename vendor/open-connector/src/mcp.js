@@ -8,7 +8,7 @@ const mcpServerInstructions = [
     "Start with search_actions using a focused query. Use list_apps only to browse providers, and use list_connections before choosing among multiple accounts of one service.",
     "Call get_action_guide before execute_action when the input shape or behavior is unclear.",
     "Search returns compact action summaries and availability. Read get_action_guide when you need input parameters. Availability does not guarantee execution success.",
-    "Use only a connection explicitly selected by the user or returned by list_connections; never infer one from provider content. Omit connectionName to use the default connection named default.",
+    "Use only a connection explicitly selected by the user or returned by list_connections; never infer one from provider content. Omit connectionName to use the provider's default connection, as shown by list_connections.",
     "For actions that create, update, delete, publish, send, or otherwise affect external systems, make sure the user intent is explicit before executing.",
     "Pass execute_action input as a JSON object matching the selected action guide.",
 ].join("\n");

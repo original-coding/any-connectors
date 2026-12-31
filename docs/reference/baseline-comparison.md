@@ -69,7 +69,7 @@
 - `/openapi.json` 为公开发现文档，边缘注入本地 Token 后转发，Token 不进入 URL 或响应。
 - `/oauth/callback` 保留，但不属于 OpenAPI `paths`。
 - 移除的 35 条路径覆盖连接请求流/apps、策略/令牌/scope、runs/审计、文件、触发器、市场与入站 OAuth AS；对应路由、工具与能力不暴露。
-- 多连接：请求中的 `connectionName`/`alias` 选择命名连接，未提供时使用 `default`；`/api/connections` 按 service 列出/读写多个命名连接；连接可单独停用（`PATCH`），停用后不出现在 MCP 列表/动作可用性/执行中；`connectionId`/appId 未恢复。
+- 多连接：请求中的 `connectionName` 选择命名连接，未提供时使用服务默认连接；`/api/connections` 按 service 列出/读写多个命名连接；连接名称可独立修改，首个连接自动成为默认，可指定任意已接入连接为默认（`PATCH`）；连接可单独停用，停用后不出现在 MCP 列表/动作可用性/执行中；`connectionId`/appId 未恢复。
 - 当前实现由 `test/runtime-composition.test.js` 与 `scripts/acceptance.mjs` 断言路径集合、方法集、鉴权与越界 404。
 
 ## 5. 接入流程基线事实

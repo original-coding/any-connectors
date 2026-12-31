@@ -16,6 +16,7 @@ export class SqlConnectionStore {
             service: row.service,
             connectionName: row.connection_name,
             enabled: row.enabled !== 0,
+            default: row.is_default === 1,
             credential: JSON.parse(await this.codec.decode(row.value)),
             healthCheckedAt: row.health_checked_at ?? undefined,
             healthErrorCode: row.health_error ?? undefined,
@@ -32,6 +33,9 @@ export class SqlConnectionStore {
             { sql: "select * from connections order by service, connection_name", values: [] },
         ]);
         return Promise.all(rows.map((row) => this.read(row)));
+    }
+    async getDefault(service) {
+        return this.selectOne("service = ? and is_default = 1", [service]);
     }
     async selectOne(sql, values) {
         const [[row]] = await this.transaction([
@@ -73,7 +77,7 @@ export class SqlConnectionStore {
           on conflict(service, connection_name) do update set
             revision = excluded.revision, value = excluded.value, updated_at = excluded.updated_at,
             health_checked_at = null, health_error = null
-          returning id, revision, enabled`,
+          returning id, revision, enabled, is_default`,
                 values: [
                     crypto.randomUUID(),
                     crypto.randomUUID(),
@@ -93,6 +97,7 @@ export class SqlConnectionStore {
             service,
             connectionName,
             enabled: row.enabled !== 0,
+            default: row.is_default === 1,
             credential,
         };
     }
@@ -107,6 +112,45 @@ export class SqlConnectionStore {
             },
         ]);
         return row !== undefined;
+    }
+    async ensureDefault(service, connectionName) {
+        const [updated] = await this.transaction([
+            {
+                sql: `update connections set is_default = 1
+          where service = ? and connection_name = ?
+            and not exists (select 1 from connections where service = ? and is_default = 1)
+          returning id`,
+                values: [service, connectionName, service],
+            },
+        ]);
+        return updated.length > 0;
+    }
+    async setDefault(service, connectionName) {
+        const results = await this.transaction([
+            { sql: "update connections set is_default = 0 where service = ? and is_default = 1", values: [service] },
+            {
+                sql: "update connections set is_default = 1 where service = ? and connection_name = ? returning id",
+                values: [service, connectionName],
+            },
+        ]);
+        return results[1].length > 0;
+    }
+    async rename(service, oldConnectionName, newConnectionName) {
+        const results = await this.transaction([
+            {
+                sql: "delete from oauth_states where service = ? and connection_name in (?, ?)",
+                values: [service, oldConnectionName, newConnectionName],
+            },
+            {
+                sql: "delete from connection_retirements where service = ? and connection_name in (?, ?)",
+                values: [service, oldConnectionName, newConnectionName],
+            },
+            {
+                sql: "update connections set connection_name = ? where service = ? and connection_name = ? returning id",
+                values: [newConnectionName, service, oldConnectionName],
+            },
+        ]);
+        return results[2].length > 0;
     }
     async setEnabled(service, connectionName, enabled) {
         const [[row]] = await this.transaction([

@@ -45,15 +45,31 @@ export class SqliteRuntimeDatabase {
         if (!connectionColumns.some((entry) => entry.name === "connection_name")) {
             throw new Error("The data directory uses the previous single-connection schema. Reset the data directory before starting this version.");
         }
+        const connectionColumnsBefore = this.database.prepare("pragma table_info(connections)").all();
+        const hadDefaultColumn = connectionColumnsBefore.some((entry) => entry.name === "is_default");
         for (const [table, column, definition] of [
             ["custom_mcp", "allow_loopback", "integer not null default 0"],
             ["connections", "enabled", "integer not null default 1"],
+            ["connections", "is_default", "integer not null default 0"],
             ["connections", "health_checked_at", "text"],
             ["connections", "health_error", "text"],
         ]) {
             const columns = this.database.prepare(`pragma table_info(${table})`).all();
             if (!columns.some((entry) => entry.name === column)) {
                 this.database.exec(`alter table ${table} add column ${column} ${definition}`);
+            }
+        }
+        this.database.exec("create unique index if not exists connections_default_per_service on connections(service) where is_default = 1");
+        if (!hadDefaultColumn) {
+            const services = this.database.prepare("select distinct service from connections").all();
+            const chooseDefault = this.database.prepare(`select connection_name from connections
+                where service = ?
+                order by case when connection_name = 'default' then 0 else 1 end, rowid
+                limit 1`);
+            const markDefault = this.database.prepare("update connections set is_default = 1 where service = ? and connection_name = ?");
+            for (const { service } of services) {
+                const row = chooseDefault.get(service);
+                if (row) markDefault.run(service, row.connection_name);
             }
         }
         logger?.info("sqlite schema ready");

@@ -507,7 +507,7 @@ try {
   await assertNoText([fakeGitlabToken, fakeGitlabWrongToken], "GitLab 已连接详情");
   if (!gitlabCalls.some((call) => call.path === "/api/v4/user")) throw new Error("假 GitLab 未收到 /api/v4/user 校验请求。");
 
-  // 同一连接器多命名连接：新增 work，列表中与 default 并存，删除 work 保留 default。
+  // 同一连接器多命名连接：新增 work，连接名称可独立修改，默认连接可切换，删除非默认连接保留默认连接。
   await switchAuth("api_key");
   await page.fill("#connection-name", "work");
   await page.fill("#cred-apiKey", fakeGitlabToken);
@@ -515,31 +515,62 @@ try {
   await page.click("#save-connection");
   await page.waitForSelector('[data-connection="work"]');
   const gitlabConnections = await authedJson("/api/connections");
-  if (gitlabConnections.data.filter((entry) => entry.service === "gitlab").length !== 2) throw new Error("GitLab 应保存 default 与 work 两个连接。");
+  const defaultName = gitlabConnections.data.find((entry) => entry.service === "gitlab" && entry.default)?.connectionName;
+  if (!defaultName) throw new Error("GitLab 首个连接应自动成为默认连接。");
+  if (gitlabConnections.data.filter((entry) => entry.service === "gitlab").length !== 2) throw new Error("GitLab 应保存默认连接与 work 两个连接。");
 
-  // 停用 default：凭据保留、服务仍可由 work 使用，但 MCP 不应再返回 default。
-  await page.click('[data-toggle-connection="default"]');
-  await page.waitForSelector('[data-toggle-connection="default"][data-enabled="false"]', { timeout: 10_000 });
+  const waitGitlabDefault = async (expected) => {
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline) {
+      const list = await authedJson("/api/connections");
+      if (list.data.find((entry) => entry.service === "gitlab" && entry.default)?.connectionName === expected) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error(`等待 GitLab 默认连接 ${expected} 超时。`);
+  };
+
+  // 名称可独立修改，不需要重新输入凭据。
+  await page.click('[data-edit-name="work"]');
+  await page.waitForSelector("#connection-rename-input");
+  await page.fill("#connection-rename-input", "work2");
+  await page.click("#save-connection-name");
+  await page.waitForSelector('[data-connection="work2"]');
+  if ((await authedJson("/api/connections")).data.some((entry) => entry.service === "gitlab" && entry.connectionName === "work")) throw new Error("连接改名后旧名称不应存在。");
+
+  // 任意现有连接都可设为默认；未指定连接名称时使用默认连接。
+  await page.click('[data-edit-name="work2"]');
+  await page.waitForSelector("#connection-default-input");
+  await page.check("#connection-default-input");
+  await page.click("#save-connection-name");
+  await waitGitlabDefault("work2");
+  await page.click(`[data-edit-name="${defaultName}"]`);
+  await page.check("#connection-default-input");
+  await page.click("#save-connection-name");
+  await waitGitlabDefault(defaultName);
+
+  // 停用默认连接：凭据保留、服务仍可由 work2 使用，但 MCP 不应再返回该连接。
+  await page.click(`[data-toggle-connection="${defaultName}"]`);
+  await page.waitForSelector(`[data-toggle-connection="${defaultName}"][data-enabled="false"]`, { timeout: 10_000 });
   await waitText("已停用");
   const gitlabDisabled = await authedJson("/api/connections");
-  if (gitlabDisabled.data.find((entry) => entry.service === "gitlab" && entry.connectionName === "default")?.enabled !== false) throw new Error("默认连接停用后后台状态应为 enabled=false。");
-  await page.click('[data-toggle-connection="default"]');
-  await page.waitForSelector('[data-toggle-connection="default"][data-enabled="true"]', { timeout: 10_000 });
-  if ((await authedJson("/api/connections")).data.find((entry) => entry.service === "gitlab" && entry.connectionName === "default")?.enabled !== true) throw new Error("默认连接重新启用后后台状态应为 enabled=true。");
+  if (gitlabDisabled.data.find((entry) => entry.service === "gitlab" && entry.connectionName === defaultName)?.enabled !== false) throw new Error("默认连接停用后后台状态应为 enabled=false。");
+  await page.click(`[data-toggle-connection="${defaultName}"]`);
+  await page.waitForSelector(`[data-toggle-connection="${defaultName}"][data-enabled="true"]`, { timeout: 10_000 });
+  if ((await authedJson("/api/connections")).data.find((entry) => entry.service === "gitlab" && entry.connectionName === defaultName)?.enabled !== true) throw new Error("默认连接重新启用后后台状态应为 enabled=true。");
 
-  await page.click('[data-delete-connection="work"]');
+  await page.click('[data-delete-connection="work2"]');
   await page.click(".modal [data-ok]");
-  await page.waitForFunction(() => !document.querySelector('[data-connection="work"]'));
+  await page.waitForFunction(() => !document.querySelector('[data-connection="work2"]'));
   const afterDeletingWork = await authedJson("/api/connections");
   const remainingGitlab = afterDeletingWork.data.filter((entry) => entry.service === "gitlab");
-  if (remainingGitlab.length !== 1 || remainingGitlab[0].connectionName !== "default") throw new Error("删除 work 后应保留 default 连接。");
+  if (remainingGitlab.length !== 1 || remainingGitlab[0].connectionName !== defaultName) throw new Error("删除 work2 后应保留默认连接。");
   await runAction({ search: "get_current_user", actionId: "gitlab.get_current_user", input: {} });
   await page.waitForFunction(() => document.querySelector("#action-output")?.textContent?.includes("ui-gitlab-bot"), undefined, { timeout: 30_000 });
   await waitText("执行成功");
   await assertNoAuditIds("GitLab 动作调试成功结果");
   await clearModal();
   await checkLinks("GitLab 详情");
-  pass("GitLab 自建实例 URL + PAT 字段引导、校验失败脱敏、校验保存、多命名连接启停与真实动作执行");
+  pass("GitLab 自建实例 URL + PAT 字段引导、校验失败脱敏、校验保存、连接名称独立修改、默认连接选择与多连接启停、真实动作执行");
   await page.click("#uninstall");
   await page.click(".modal [data-ok]");
   await page.waitForSelector("#install-package");

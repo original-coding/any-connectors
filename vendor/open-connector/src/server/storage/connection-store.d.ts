@@ -9,6 +9,10 @@ export declare class SqlConnectionStore implements IConnectionStore {
     private read;
     get(service: string, connectionName: string): Promise<StoredConnection | undefined>;
     getById(id: string): Promise<StoredConnection | undefined>;
+    getDefault(service: string): Promise<StoredConnection | undefined>;
+    ensureDefault(service: string, connectionName: string): Promise<boolean>;
+    setDefault(service: string, connectionName: string): Promise<boolean>;
+    rename(service: string, oldConnectionName: string, newConnectionName: string): Promise<boolean>;
     list(): Promise<StoredConnection[]>;
     private selectOne;
     getRetirementGeneration(service: string, connectionName: string): Promise<string>;

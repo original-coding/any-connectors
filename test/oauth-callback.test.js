@@ -100,7 +100,7 @@ test("OAuth 回调：state 一次性换取凭据并写入默认连接，拒绝/�
     assert.equal(savedConfig.response.status, 200, JSON.stringify(savedConfig.data));
     assert.equal(JSON.stringify(savedConfig.data).includes(CLIENT_SECRET), false);
 
-    const started = await ctx.json("/api/oauth/authorizations", { method: "POST", body: { service: SERVICE } });
+    const started = await ctx.json("/api/oauth/authorizations", { method: "POST", body: { service: SERVICE, connectionName: "default" } });
     assert.equal(started.response.status, 200, JSON.stringify(started.data));
     const state = new URL(started.data.authorizationUrl).searchParams.get("state");
     assert.ok(state);
@@ -222,31 +222,37 @@ test("OAuth 多账号：connectionName 绑定授权并写入指定命名连接",
     await start("work");
     let connections = (await ctx.json("/api/connections")).data.filter((entry) => entry.service === SERVICE);
     assert.deepEqual(connections.map((entry) => entry.connectionName), ["work"]);
-    assert.equal(connections[0].default, false);
+    assert.equal(connections[0].default, true);
     assert.equal(connections[0].authType, "oauth2");
 
-    // 没有默认连接时，未指定连接失败；指定命名连接成功。
+    // 第一个连接自动成为默认，未指定连接可直接使用；第二个连接使用另一个名称。
     const noDefault = await ctx.json(`/v1/actions/${SERVICE}.whoami`, { method: "POST", body: { input: {} } });
     assert.equal(noDefault.response.status, 200, JSON.stringify(noDefault.data));
-    assert.deepEqual(noDefault.data.data, { hasToken: false });
+    assert.deepEqual(noDefault.data.data, { hasToken: true });
     const named = await ctx.json(`/v1/actions/${SERVICE}.whoami`, {
       method: "POST", body: { input: {}, connectionName: "work" },
     });
     assert.equal(named.response.status, 200, JSON.stringify(named.data));
     assert.deepEqual(named.data.data, { hasToken: true });
 
-    await start();
+    await start("default");
     connections = (await ctx.json("/api/connections")).data.filter((entry) => entry.service === SERVICE);
     assert.deepEqual(connections.map((entry) => entry.connectionName), ["default", "work"]);
-    assert.deepEqual(connections.map((entry) => entry.default), [true, false]);
+    assert.deepEqual(connections.map((entry) => entry.default), [false, true]);
+    const switched = await ctx.json(`/api/connections/${SERVICE}`, {
+      method: "PATCH", body: { connectionName: "default", setDefault: true },
+    });
+    assert.equal(switched.response.status, 200, JSON.stringify(switched.data));
+    assert.equal(switched.data.default, true);
     assert.equal((await ctx.json(`/v1/actions/${SERVICE}.whoami`, { method: "POST", body: { input: {} } })).response.status, 200);
     assert.equal((await ctx.json(`/v1/actions/${SERVICE}.whoami`, { method: "POST", body: { input: {}, connectionName: "work" } })).response.status, 200);
 
-    // 删除命名连接保留默认连接。
+    // 删除非默认连接保留默认连接。
     const removed = await ctx.json(`/api/connections/${SERVICE}`, { method: "DELETE", body: { connectionName: "work" } });
     assert.equal(removed.response.status, 200, JSON.stringify(removed.data));
     connections = (await ctx.json("/api/connections")).data.filter((entry) => entry.service === SERVICE);
     assert.deepEqual(connections.map((entry) => entry.connectionName), ["default"]);
+    assert.equal(connections[0].default, true);
   } finally {
     await ctx.cleanup();
   }

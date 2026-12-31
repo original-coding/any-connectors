@@ -500,7 +500,7 @@ test("控制面适配：GitHub 复杂 Provider 的详情、OAuth 配置与授权
     assert.equal(oauthConfig.response.status, 200, JSON.stringify(oauthConfig.data));
     assert.equal(oauthConfig.data.configured, true);
     assert.equal(JSON.stringify(oauthConfig.data).includes("test-oauth-secret"), false);
-    const oauthStart = await ctx.json("/api/connectors/github/oauth/start", { method: "POST", body: {} });
+    const oauthStart = await ctx.json("/api/connectors/github/oauth/start", { method: "POST", body: { connectionName: "github-work" } });
     assert.equal(oauthStart.response.status, 200, JSON.stringify(oauthStart.data));
     const url = new URL(oauthStart.data.authorizationUrl);
     assert.equal(url.origin, "https://github.com");
@@ -677,7 +677,7 @@ test("OpenAPI 列出的控制面路径经边缘可达，禁用路径与适配器
     assert.equal(configs.response.status, 200);
     assert.equal(configs.data.some((entry) => entry.service === "github"), true);
     probed.add("/api/oauth/authorizations");
-    const authorization = await ctx.json("/api/oauth/authorizations", { method: "POST", body: { service: "github" } });
+    const authorization = await ctx.json("/api/oauth/authorizations", { method: "POST", body: { service: "github", connectionName: "github-work" } });
     assert.equal(authorization.response.status, 200, JSON.stringify(authorization.data));
     assert.match(authorization.data.authorizationUrl, /^https:\/\/github\.com\/login\/oauth\/authorize/);
     assert.equal(JSON.stringify(authorization.data).includes(oauthSecret), false);

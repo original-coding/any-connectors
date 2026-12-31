@@ -138,18 +138,28 @@ export function createConsoleOAuthRoutes({ connections, oauthFlow, oauthClientCo
         const body = await readJsonBody(context);
         const connectionName = readConnectionName(context, body);
         const enabled = optionalBoolean(body.enabled);
-        if (enabled === undefined) {
-            return jsonError(context, 400, "invalid_input", "enabled must be a boolean.");
+        const newConnectionName = optionalString(body.newConnectionName);
+        const setDefault = optionalBoolean(body.setDefault);
+        const operationCount = [enabled !== undefined, newConnectionName !== undefined, setDefault !== undefined].filter(Boolean).length;
+        if (operationCount !== 1 || setDefault === false) {
+            return jsonError(context, 400, "invalid_input", "Specify exactly one of enabled, newConnectionName, or setDefault=true.");
         }
         const logContext = {
             operation: "connection state",
             path: context.req.path,
             service,
             connectionName,
-            enabled,
+            ...(enabled !== undefined ? { enabled } : {}),
+            ...(newConnectionName !== undefined ? { newConnectionName } : {}),
+            ...(setDefault !== undefined ? { setDefault } : {}),
         };
         logger?.info(logContext, "connection state change started");
-        return writeConnectionResult(context, connections.setConnectionEnabled(service, connectionName, enabled), logContext);
+        const operation = enabled !== undefined
+            ? connections.setConnectionEnabled(service, connectionName, enabled)
+            : newConnectionName !== undefined
+                ? connections.renameConnection(service, connectionName, newConnectionName)
+                : connections.setDefaultConnection(service, connectionName);
+        return writeConnectionResult(context, operation, logContext);
     });
     app.delete("/api/connections/:service", async (context) => {
         const service = context.req.param("service");

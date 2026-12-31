@@ -77,7 +77,7 @@ curl -sS -X POST http://127.0.0.1:4310/api/packages/install \
   -H "Authorization: Bearer $TOKEN" -F file=@provider-package.zip
 ```
 
-- 安装后在连接器详情配置连接；同一连接器可保存多个命名连接（默认 `default`），保存同名连接会更新该连接；连接行支持单独停用/启用（`PATCH /api/connectors/:service/connection`，body `{connectionName, enabled}`；runtime 为 `PATCH /api/connections/:service`）；停用保留凭据，但连接不出现在 MCP `list_connections`、动作可用性、指南与执行中；默认连接停用后，未指定 `connectionName` 的调用会失败；Provider 提供凭据校验器时保存前运行校验，失败不覆盖已有连接且提示脱敏；控制台“已校验/未验证”按 `connector.json` 的 `credentialValidation` 显式声明（未声明即“未验证”，不按 `testAction` 推断；实际校验由 Provider 的 `credentialValidators` 执行）。setup 不暴露 `testAction`。
+- 安装后在连接器详情配置连接；同一连接器可保存多个命名连接；新连接名称由控制台自动生成并可独立修改（改名不重新输入凭据），连接行支持单独停用/启用、改名、设为默认（`PATCH /api/connectors/:service/connection`，body 为 `{connectionName, enabled}`、`{connectionName, newConnectionName}` 或 `{connectionName, setDefault:true}`；runtime 为 `PATCH /api/connections/:service`）；第一个连接自动成为默认，之后可指定任意已接入连接为默认；停用保留凭据，但连接不出现在 MCP `list_connections`、动作可用性、指南与执行中；未指定 `connectionName` 的调用使用当前默认连接；默认连接停用或删除后调用失败，不自动改用其他连接；Provider 提供凭据校验器时保存前运行校验，失败不覆盖已有连接且提示脱敏；控制台“已校验/未验证”按 `connector.json` 的 `credentialValidation` 显式声明（未声明即“未验证”，不按 `testAction` 推断；实际校验由 Provider 的 `credentialValidators` 执行）。setup 不暴露 `testAction`。
 - 禁用/启用/卸载：控制台连接器详情，或 `/api/connectors/:service/{enable,disable}`、`DELETE /api/packages/:service`。禁用保留全部连接；卸载删除包与对应本地连接；远端账号授权不自动撤销。
 - 包可以自带 `node_modules`；未自带时解析宿主 `node_modules`（Windows 目录 junction，其他平台符号链接；`@oomol-lab/open-connector/provider` → `vendor/open-connector/src/provider.js`）。安装/更新/启停/卸载均重建 runtime。
 - 重新安装/同步随包版本：控制台「安装 Provider 包」弹窗在已安装行点击「重新安装」，或在连接器详情页点击「重新安装」；也可调用 `POST /api/packages/install` 并传 `{"service":"<service>"}`。该操作覆盖本机包文件与旧代码，保留本地连接与凭据；已安装版本、随包版本与 `updateAvailable` 可在 `/api/packages` 查看。
@@ -139,7 +139,7 @@ sha256sum zentao-1.1.0.zip   # 与响应头 X-Package-SHA256 及界面显示的 
 - **OpenAPI**：`http://127.0.0.1:4310/openapi.json` 是公开发现文档（浏览器可直接打开；边缘注入本地 Token 后转发 runtime，Token 不在 URL/响应中）；内容恰为 23 条目标路径，`/v1/health` 等需 Token。
 - **鉴权**：Agent 与 `/api/*` 请求使用同一个 `Authorization: Bearer <token>`；公开路径仅 `/health`、控制台静态资源、`/oauth/callback*`、`/openapi.json`。`/v1/*` 401 用 `{success:false,message,data:null,errorCode:"unauthorized",meta:{}}`；`/mcp*`、`/api/*` 401 用 `{error:{code:"unauthorized",message}}`，均带 `www-authenticate: Bearer`。
 - **边界**：`/api/*` 控制面包含控制台适配器（`/api/status`、`/api/connectors*`、`/api/packages*`、`/api/mcp-services*`、`/api/agent/token*`、`/api/settings`、`/api/backup`、`/api/restore`、`/api/reset`、`/api/logs*`）与 OpenAPI 列出的 runtime 控制面路径（providers/actions/connections/oauth configs+authorizations/custom-mcp，鉴权后原样转发）。目标外路径（`/api/runs*`、`/api/files*`、触发器/marketplace/OAuth 客户端/runtime tokens/policy/scopes 类路径、`/v1/proxy/*`、`/v1/apps*`、`/v1/connections*`、`/docs`、`/oauth/mcp*`、`/oauth/jwks`、`/.well-known/oauth-*` 与旧自写动作执行/指南路由等）带 Token 返回 404、未授权 401。
-- 发现顺序：`list_apps` 找连接器 → `list_connections` 查看该连接器的命名连接 → `search_actions` 找工具 → `get_action_guide` 取说明与参数要求 → `execute_action` 调用；完整 schema 可通过动作详情按需获取；`connectionName`/`alias` 选择命名连接，未提供时使用默认连接 `default`；停用的连接不会出现在 `list_connections`，显式选择它返回 `connection_not_found`；默认连接停用后未指定连接的调用失败；`connectionId` 未恢复。
+- 发现顺序：`list_apps` 找连接器 → `list_connections` 查看该连接器的命名连接 → `search_actions` 找工具 → `get_action_guide` 取说明与参数要求 → `execute_action` 调用；完整 schema 可通过动作详情按需获取；`connectionName` 选择命名连接，未提供时使用当前默认连接；停用的连接不会出现在 `list_connections`，显式选择它返回 `connection_not_found`；默认连接停用或删除后未指定连接的调用失败；`connectionId` 未恢复。
 - 动作调试：控制台动作调试直接 `POST /v1/actions/:actionId`（`{input}`）；指南按钮请求 `/api/actions/:actionId/agent.md`。
 
 示例：
@@ -220,6 +220,6 @@ UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs 
 - 多连接 schema：旧单连接数据目录不迁移；启动时检测到旧 `connections` schema 会拒绝，删除数据目录后重新启动即可重建（旧连接与凭据会丢失）。
 - `/api/runs`（或 `/api/runs/:id`）返回 404：目标运行时无执行审计/runs，属预期；动作执行响应不含 `executionId`/`auditPersisted`。
 - 文件类动作失败：transit files 已移除；依赖文件转存的 Provider 动作（如 GitHub workflow artifact 下载、企业微信智能机器人媒体上传）会返回“transit file storage is not enabled / 未启用本地 transit file 存储”类错误，属已知限制（Provider 代码未改写）。
-- 错误码：`unknown_action`（404）、`invalid_input`（400，`details[]` 为 schema 校验明细）、`authorization_failed`（未连接/缺凭据/默认连接已停用，403）、`connection_not_found`（指定连接不存在或已停用，404）、`invalid_connection_name`（连接名不符合命名规则，400）、`credential_verification_failed`（凭据校验失败，400，旧连接保留）、`oauth_client_config_required`（OAuth 未配置，400）、`oauth_custom_app_not_allowed`（内联自定义客户端，400）、`unsupported_auth_type`（非 OAuth Provider 发起授权，400）。
+- 错误码：`unknown_action`（404）、`invalid_input`（400，`details[]` 为 schema 校验明细）、`authorization_failed`（未连接/缺凭据/默认连接已停用，403）、`connection_not_found`（指定连接不存在或已停用，404）、`invalid_connection_name`（连接名不符合命名规则，400）、`connection_name_exists`（目标连接名已存在，400）、`credential_verification_failed`（凭据校验失败，400，旧连接保留）、`oauth_client_config_required`（OAuth 未配置，400）、`oauth_custom_app_not_allowed`（内联自定义客户端，400）、`unsupported_auth_type`（非 OAuth Provider 发起授权，400）。
 - 基线脚本失败：`Cannot find package ...` 或依赖安装失败表示 `tmp/baseline/native/package` 缺少完整上游依赖；确认网络/npm registry 与 `npm_config_cache` 可写后重试，或手动在该目录执行 `npm install --omit=dev --ignore-scripts --no-audit --no-fund`；不要复用不完整依赖。
 - 未授权/越界：确认请求带当前 Token（轮换后旧值失效）；目标外路径（如 `/api/runs`、`/api/files`、`/v1/proxy/*`、`/docs`）带 Token 仍为 404 属预期。

@@ -6,6 +6,7 @@ export interface StoredLocalConnection {
     service: string;
     connectionName: string;
     enabled: boolean;
+    default: boolean;
     credential: ResolvedCredential;
     profile?: CredentialProfile;
     healthCheckedAt?: string;
@@ -17,6 +18,10 @@ export interface StoredLocalConnection {
 export interface IConnectionStore {
     get(service: string, connectionName: string): Promise<StoredConnection | undefined>;
     getById(id: string): Promise<StoredConnection | undefined>;
+    getDefault(service: string): Promise<StoredConnection | undefined>;
+    ensureDefault(service: string, connectionName: string): Promise<boolean>;
+    setDefault(service: string, connectionName: string): Promise<boolean>;
+    rename(service: string, oldConnectionName: string, newConnectionName: string): Promise<boolean>;
     getRetirementGeneration(service: string, connectionName: string): Promise<string>;
     setIfCurrentGeneration(service: string, connectionName: string, credential: ResolvedCredential, retirementGeneration: string): Promise<StoredLocalConnection | undefined>;
     set(service: string, connectionName: string, credential: ResolvedCredential): Promise<StoredLocalConnection>;

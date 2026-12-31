@@ -120,7 +120,7 @@ export class ConnectorService {
       }
       const serviceConnections = connectionsByService.get(service) || [];
       const enabledConnections = serviceConnections.filter((item) => item.enabled !== false);
-      const connection = serviceConnections.find((item) => item.default) || serviceConnections.find((item) => item.connectionName === "default");
+      const connection = serviceConnections.find((item) => item.default);
       const configured = enabledConnections.some((item) => item.configured);
       const noAuth = (provider.authTypes || []).includes("no_auth");
       const mcp = source.kind === "mcp" ? source.service : customMcp.find((item) => item.service === service);
@@ -224,7 +224,7 @@ export class ConnectorService {
     catch { setup = { auth: provider.auth || [] }; }
     const serviceConnections = (await this.connectionList()).filter((item) => item.service === service);
     const enabledConnections = serviceConnections.filter((item) => item.enabled !== false);
-    const connection = serviceConnections.find((item) => item.default) || serviceConnections.find((item) => item.connectionName === "default");
+    const connection = serviceConnections.find((item) => item.default);
     // Runtime setup omits some raw auth metadata (e.g. OAuth auth.description). Merge the
     // Provider definition for onboarding guidance that the setup serializer drops.
     const rawAuthByType = new Map((provider.auth || []).map((auth) => [auth.type, auth]));
@@ -399,11 +399,14 @@ export class ConnectorService {
     }
   }
 
-  async setConnectionEnabled(service, connectionName, enabled) {
+  async updateConnection(service, body) {
     const result = await this.runtime.json(`/api/connections/${encodeURIComponent(service)}`, {
-      method: "PATCH", body: { connectionName, enabled },
+      method: "PATCH", body,
     });
     return this.publicConnection(result);
+  }
+  async setConnectionEnabled(service, connectionName, enabled) {
+    return this.updateConnection(service, { connectionName, enabled });
   }
 
   async checkConnection(service, connectionName) {

@@ -137,7 +137,7 @@
 5. **OAuth 自动发现**：手动 OAuth 端点可创建并生成授权 URL；公网 MCP 的自动发现/令牌交换尚未验证。
 6. **扫码自动化方式**：服务层模拟官方远端接口，UI 层在浏览器模拟扫码响应；自动化不访问真实企业微信、不产生 Secret。真实企业微信机器人已单独验证。
 7. **Action ID**：`<service>.<tool>`；service `[a-z0-9_-]{1,100}`，tool `[A-Za-z0-9_.-]{1,128}`；含 `-`/`.` 的合法动作在详情、指南、`/v1` 与调试中可用；编码斜杠/点段穿越拒绝。
-8. **多命名连接与启停**：同一连接器可有多份连接，`default` 为默认连接；连接可单独停用/启用，停用保留凭据但不出现在 MCP `list_connections`、动作可用性、指南与执行中；默认连接停用后未指定 `connectionName` 的调用失败；`connectionName`/`alias` 选择命名连接；连接摘要与 MCP `capability.connection` 含 `connectionName`/`enabled`/`default`；旧单连接数据需重置数据目录。
+8. **多命名连接与启停**：同一连接器可有多份连接；连接名称可独立修改；第一个连接自动成为默认，可指定任意已接入连接为默认；未指定 `connectionName` 使用默认连接，默认停用/删除后不自动回退；连接可单独停用/启用，停用保留凭据但不出现在 MCP `list_connections`、动作可用性、指南与执行中；`connectionName` 选择命名连接；连接摘要与 MCP `capability.connection` 含 `connectionName`/`enabled`/`default`；旧单连接数据需重置数据目录，旧多连接数据回填默认指针。
 9. **设置页 Token 最小披露**：渲染不请求完整 Token；复制时按需读取并写入剪贴板、不展开；完整 Token 仅在 Agent 页与配置片段按需展示。
 10. **测试 fixture**：`test/fixtures/oauth_probe`、`unverified_probe` 仅用于模板与状态验证，不进入 `packages/` 生产清单。
 11. **文件类动作**：transit files 已移除，依赖文件转存的 Provider 动作不可用；Provider 代码不改，调用返回明确错误。

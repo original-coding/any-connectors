@@ -736,26 +736,25 @@ test("多连接：命名连接可保存、选择、列出与删除", async () =>
     const defaultSecret = "default-secret-key";
     const service = "probe_cred";
 
-    // 只保存命名连接，不创建默认连接。
+    // 第一个连接自动成为默认连接；省略 connectionName 时使用它。
     let saved = await ctx.json(`/api/connections/${service}`, {
       method: "PUT", body: { connectionName: "other", authType: "api_key", values: { apiKey: otherSecret } },
     });
     assert.equal(saved.response.status, 200, JSON.stringify(saved.data));
     assert.equal(saved.data.connectionName, "other");
-    assert.equal(saved.data.default, false);
+    assert.equal(saved.data.default, true);
     assert.equal(saved.text.includes(otherSecret), false);
 
     let connections = (await ctx.json("/api/connections")).data.filter((entry) => entry.service === service);
     assert.equal(connections.length, 1);
     assert.equal(connections[0].connectionName, "other");
-    assert.equal(connections[0].default, false);
+    assert.equal(connections[0].default, true);
     assert.equal(JSON.stringify(connections).includes(otherSecret), false);
 
-    // 没有默认连接时，未指定连接失败；显式指定命名连接成功。
-    const noDefault = await ctx.json(`/v1/actions/${service}.whoami`, {
+    const unqualified = await ctx.json(`/v1/actions/${service}.whoami`, {
       method: "POST", body: { input: { message: "default" } },
     });
-    assert.equal(noDefault.response.status, 403, JSON.stringify(noDefault.data));
+    assert.equal(unqualified.response.status, 200, JSON.stringify(unqualified.data));
     const named = await ctx.json(`/v1/actions/${service}.whoami`, {
       method: "POST", body: { input: { message: "other" }, connectionName: "other" },
     });
@@ -765,16 +764,16 @@ test("多连接：命名连接可保存、选择、列出与删除", async () =>
     });
     assert.equal(named.text.includes(otherSecret), false);
 
-    // 默认连接可与其他命名连接并存。
+    // 第二个连接名为 default，但默认指针仍指向第一个连接。
     saved = await ctx.json(`/api/connections/${service}`, {
       method: "PUT", body: { authType: "api_key", values: { apiKey: defaultSecret } },
     });
     assert.equal(saved.response.status, 200, JSON.stringify(saved.data));
     assert.equal(saved.data.connectionName, "default");
-    assert.equal(saved.data.default, true);
+    assert.equal(saved.data.default, false);
     connections = (await ctx.json("/api/connections")).data.filter((entry) => entry.service === service);
     assert.deepEqual(connections.map((entry) => entry.connectionName), ["default", "other"]);
-    assert.deepEqual(connections.map((entry) => entry.default), [true, false]);
+    assert.deepEqual(connections.map((entry) => entry.default), [false, true]);
 
     const defaultResult = await ctx.json(`/v1/actions/${service}.whoami`, {
       method: "POST", body: { input: { message: "default" } },
@@ -789,13 +788,13 @@ test("多连接：命名连接可保存、选择、列出与删除", async () =>
     const listed = await ctx.callTool("list_connections", { service });
     assert.equal(listed.structuredContent.ok, true);
     assert.deepEqual(listed.structuredContent.data.map((entry) => entry.connectionName), ["default", "other"]);
-    assert.deepEqual(listed.structuredContent.data.map((entry) => entry.default), [true, false]);
+    assert.deepEqual(listed.structuredContent.data.map((entry) => entry.default), [false, true]);
     assert.equal(JSON.stringify(listed.structuredContent).includes(otherSecret), false);
 
     const guide = await ctx.callTool("get_action_guide", { actionId: `${service}.whoami`, connectionName: "other" });
     assert.equal(guide.structuredContent.ok, true);
     assert.equal(guide.structuredContent.data.capability.connection.connectionName, "other");
-    assert.equal(guide.structuredContent.data.capability.connection.default, false);
+    assert.equal(guide.structuredContent.data.capability.connection.default, true);
 
     const executed = await ctx.callTool("execute_action", {
       actionId: `${service}.whoami`, input: { message: "mcp" }, connectionName: "other",
@@ -803,13 +802,19 @@ test("多连接：命名连接可保存、选择、列出与删除", async () =>
     assert.deepEqual(executed.structuredContent, { ok: true, data: { hasKey: true, message: "mcp" } });
     assertNoAuditMetadata(executed.structuredContent, "MCP 多连接执行结果");
 
-    // 删除命名连接不影响默认连接。
+    // 可把任意连接设为默认，再删除非默认连接。
+    const switched = await ctx.json(`/api/connections/${service}`, {
+      method: "PATCH", body: { connectionName: "default", setDefault: true },
+    });
+    assert.equal(switched.response.status, 200, JSON.stringify(switched.data));
+    assert.equal(switched.data.default, true);
     const removed = await ctx.json(`/api/connections/${service}`, {
       method: "DELETE", body: { connectionName: "other" },
     });
     assert.equal(removed.response.status, 200, JSON.stringify(removed.data));
     connections = (await ctx.json("/api/connections")).data.filter((entry) => entry.service === service);
     assert.deepEqual(connections.map((entry) => entry.connectionName), ["default"]);
+    assert.equal(connections[0].default, true);
     assert.equal((await ctx.json(`/v1/actions/${service}.whoami`, { method: "POST", body: { input: { message: "still" } } })).response.status, 200);
 
     // 删除默认连接后全部连接移除。
@@ -918,7 +923,7 @@ test("Provider 目录与 setup：5 内置 + 自定义，裁剪触发器元数据
     assert.deepEqual(setupAfter.data.data.oauthClient.missingFields, []);
     assert.equal(setupAfter.text.includes("composition-secret"), false);
 
-    const authorization = await ctx.json("/api/oauth/authorizations", { method: "POST", body: { service: "github" } });
+    const authorization = await ctx.json("/api/oauth/authorizations", { method: "POST", body: { service: "github", connectionName: "github-work" } });
     assert.equal(authorization.response.status, 200, JSON.stringify(authorization.data));
     assert.deepEqual(Object.keys(authorization.data).sort(), ["authorizationUrl", "state"]);
     const url = new URL(authorization.data.authorizationUrl);
@@ -936,11 +941,10 @@ test("Provider 目录与 setup：5 内置 + 自定义，裁剪触发器元数据
     assert.equal(nonOAuth.response.status, 400);
     assert.equal(nonOAuth.data.error.code, "unsupported_auth_type");
 
-    // 连接名/别名等上游选择器被忽略：授权始终作用于默认连接。
+    // connectionId 等未恢复的选择器被忽略，connectionName 生效。
     const withSelector = await ctx.json("/api/oauth/authorizations", {
       method: "POST",
-      headers: { "x-oo-connector-alias": "other", "x-oo-connector-app-id": "other" },
-      body: { service: "github", connectionName: "other", alias: "other", connectionId: "other" },
+      body: { service: "github", connectionName: "other", connectionId: "other" },
     });
     assert.equal(withSelector.response.status, 200, JSON.stringify(withSelector.data));
     assert.match(withSelector.data.authorizationUrl, /^https:\/\/github\.com\/login\/oauth\/authorize/);

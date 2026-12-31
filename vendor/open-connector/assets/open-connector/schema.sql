@@ -10,6 +10,7 @@ create table if not exists connections (
   value text not null,
   updated_at text not null,
   enabled integer not null default 1,
+  is_default integer not null default 0,
   health_checked_at text,
   health_error text,
   unique (service, connection_name)

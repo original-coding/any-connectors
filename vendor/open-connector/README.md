@@ -15,7 +15,7 @@
 - **Provider 与包**：内置可选 Provider 固定为 `github`、`hackernews`、`wecom_bot`、`wecom_mcp`；
   支持 `customProviders` 注册、`getConnectorBuildOptions({ providers })` 按选定集合生成 catalog
   与迁移资产；KEEP Provider 源码与 catalog 与上游 1.12.1 逐字节一致。
-- **连接与凭据**：同一连接器多命名连接，默认 `default`；连接可单独停用/启用，停用保留凭据且不出现在 MCP 列表/动作执行中；凭据本地加密保存、不回显、不写日志；保存前可执行 Provider
+- **连接与凭据**：同一连接器多命名连接，可指定默认连接（首个连接自动成为默认）；连接名称可独立修改；连接可单独停用/启用，停用保留凭据且不出现在 MCP 列表/动作执行中；凭据本地加密保存、不回显、不写日志；保存前可执行 Provider
   凭据校验器。
 - **授权**：Provider OAuth 客户端配置（`PUT /api/oauth/configs/:service`，不回显 secret）、授权发起与
   `/oauth/callback`；自定义远端 MCP 的 no-auth / headers / OAuth。

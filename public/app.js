@@ -15,11 +15,16 @@ const state = {
   bundledFilter: "",
   agentTools: undefined,
   agentOrigin: "",
+  connectionFormTarget: undefined,
   lastRenderedKey: "",
   listHash: "#/connectors",
 };
 let connectorListRefreshTimer;
 
+function generatedConnectionName() {
+  const bytes = crypto.getRandomValues(new Uint8Array(4));
+  return `conn-${[...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
@@ -452,6 +457,7 @@ function renderConnectorList() {
 async function renderDetail() {
   const service = state.service;
   state.detailService = service;
+  state.connectionFormTarget = undefined;
   let detail;
   try { detail = await api(`/api/connectors/${encodeURIComponent(service)}`); }
   catch (error) {
@@ -636,7 +642,7 @@ function connectionRowsHtml(detail) {
     const checkError = connectionCheckErrorFor(connection);
     const profile = connection.profile?.displayName || connection.profile?.accountId || "";
     const checked = connection.authType === "no_auth" ? "无需检查" : connection.enabled === false ? "已停用，不出现在 MCP 接口" : connection.healthCheckedAt ? `上次检查 ${formatTime(connection.healthCheckedAt)}` : "尚未检查";
-    return `<div class="connection-row" data-connection="${esc(name)}">
+    return `<div class="connection-row" data-connection="${esc(name)}" data-default="${connection.default ? "true" : "false"}">
       <div class="connection-main">
         <div><strong>${esc(name)}</strong>${connection.default ? ` <span class="badge connected">默认</span>` : ""} <span class="tag">${esc(authLabel(connection.authType))}</span> <span class="badge ${validationBadgeClass(validation)}">${esc(validation || "未配置")}</span></div>
         ${profile ? `<div class="small-text">${esc(profile)}</div>` : ""}
@@ -644,7 +650,8 @@ function connectionRowsHtml(detail) {
       </div>
       ${connection.authType === "no_auth" ? "" : `<div class="row connection-actions">
         ${detail.customMcp || connection.enabled === false ? "" : `<button class="button small" type="button" data-check-connection="${esc(name)}">检查</button>`}
-        <button class="button small" type="button" data-edit-connection="${esc(name)}" data-auth-type="${esc(connection.authType)}">编辑</button>
+        <button class="button small" type="button" data-edit-connection="${esc(name)}" data-auth-type="${esc(connection.authType)}">编辑凭据</button>
+        <button class="button small" type="button" data-edit-name="${esc(name)}">名称/默认</button>
         <button class="button small" type="button" data-toggle-connection="${esc(name)}" data-enabled="${connection.enabled !== false}">${connection.enabled === false ? "启用" : "停用"}</button>
         <button class="button danger small" type="button"${connection.default ? ' id="delete-connection"' : ""} data-delete-connection="${esc(name)}">删除</button>
       </div>`}
@@ -661,10 +668,10 @@ function overviewHtml(detail) {
   return `
     <div class="panel" id="connection-panel">
       <h3>连接 <span class="small-text">${(detail.connections || []).length ? `(${(detail.connections || []).length})` : ""}</span></h3>
-      <p class="panel-sub">同一连接器可配置多个命名连接；<code>default</code> 是默认连接，其他名称用于多账号。停用的连接保留凭据，但不出现在 MCP 接口和动作执行中。凭据不会回显。</p>
+      <p class="panel-sub">同一连接器可配置多个命名连接；连接名称可单独修改。默认连接用于未指定 <code>connectionName</code> 的调用，可在任意连接上设置。停用的连接保留凭据，但不出现在 MCP 接口和动作执行中。凭据不会回显。</p>
       ${connectionRowsHtml(detail)}
       ${disabled ? `<div class="alert warn">服务已禁用，连接仍保留；重新启用后可继续使用。</div>` : ""}
-      <p class="hint">在下方填写连接名称并保存；留空使用 <code>default</code>。保存已有名称会更新该连接。默认连接停用后，未指定 connectionName 的调用会失败。</p>
+      <p class="hint">新连接会自动生成名称，可在下方修改；保存已有名称会更新该连接。默认连接停用或删除后，未指定 connectionName 的调用会失败，需要重新选择默认连接。</p>
     </div>
     <div class="panel" id="onboarding-panel">
       <h3>接入</h3>
@@ -699,6 +706,50 @@ function overviewHtml(detail) {
     </div>`;
 }
 
+function openConnectionNameModal(detail, connection) {
+  const isDefault = connection.default === true;
+  const modal = openModal(`
+    <h2>名称与默认连接</h2>
+    <p class="modal-sub">修改连接名称不会影响凭据。默认连接用于未指定 <code>connectionName</code> 的调用。</p>
+    <div class="field"><label for="connection-rename-input">连接名称</label><input id="connection-rename-input" class="input" value="${esc(connection.connectionName)}" autocomplete="off"></div>
+    <div class="field"><label><input type="checkbox" id="connection-default-input"${isDefault ? " checked disabled" : ""}> 设为该连接器的默认连接</label><p class="help">${isDefault ? "当前已是默认连接。" : "保存后，未指定连接名称的调用将使用此连接。"}</p></div>
+    <div id="connection-name-error" class="alert error" hidden></div>
+    <div class="modal-actions"><button class="button" data-close type="button">取消</button><button class="button primary" id="save-connection-name" type="button">保存</button></div>
+  `);
+  $("[data-close]", modal).addEventListener("click", closeModal);
+  $("#save-connection-name", modal).addEventListener("click", async () => {
+    const button = $("#save-connection-name", modal);
+    const input = $("#connection-rename-input", modal);
+    const checkbox = $("#connection-default-input", modal);
+    const newName = input.value.trim();
+    if (!newName) { showError($("#connection-name-error", modal), "请填写连接名称。"); return; }
+    const makeDefault = !isDefault && checkbox.checked;
+    if (newName === connection.connectionName && !makeDefault) { closeModal(); return; }
+    setBusy(button, true, "保存中…");
+    showError($("#connection-name-error", modal), "");
+    try {
+      let targetName = connection.connectionName;
+      if (newName !== connection.connectionName) {
+        await api(`/api/connectors/${encodeURIComponent(detail.service)}/connection`, {
+          method: "PATCH", body: { connectionName: connection.connectionName, newConnectionName: newName },
+        });
+        targetName = newName;
+      }
+      if (makeDefault) {
+        await api(`/api/connectors/${encodeURIComponent(detail.service)}/connection`, {
+          method: "PATCH", body: { connectionName: targetName, setDefault: true },
+        });
+      }
+      closeModal();
+      toast(newName !== connection.connectionName ? "连接名称已更新。" : "默认连接已更新。", "ok");
+      await renderDetail();
+    } catch (error) {
+      showError($("#connection-name-error", modal), error.message);
+      setBusy(button, false);
+    }
+  });
+}
+
 function bindOverview(detail) {
   $("#connection-panel")?.addEventListener("click", async (event) => {
     const checkButton = event.target.closest("[data-check-connection]");
@@ -719,18 +770,15 @@ function bindOverview(detail) {
     }
     const editButton = event.target.closest("[data-edit-connection]");
     if (editButton) {
-      const name = editButton.dataset.editConnection;
-      const input = $("#connection-name");
-      if (input) {
-        input.value = name;
-        const typeSelect = $("#auth-type");
-        if (typeSelect && editButton.dataset.authType && [...typeSelect.options].some((option) => option.value === editButton.dataset.authType)) {
-          typeSelect.value = editButton.dataset.authType;
-          typeSelect.dispatchEvent(new Event("change"));
-        }
-        input.scrollIntoView({ block: "center" });
-        input.focus();
-      }
+      state.connectionFormTarget = editButton.dataset.editConnection;
+      renderConnectionForm(detail);
+      $("#connection-form")?.scrollIntoView({ block: "start" });
+      return;
+    }
+    const nameButton = event.target.closest("[data-edit-name]");
+    if (nameButton) {
+      const connection = (detail.connections || []).find((item) => item.connectionName === nameButton.dataset.editName);
+      if (connection) openConnectionNameModal(detail, connection);
       return;
     }
     const toggleButton = event.target.closest("[data-toggle-connection]");
@@ -839,12 +887,28 @@ function renderConnectionForm(detail) {
   if (!container) return;
   const methods = detail.authMethods || [];
   if (!methods.length) { container.innerHTML = `<p class="small-text">Provider 未声明可用的连接方式。</p>`; return; }
+  const target = state.connectionFormTarget
+    ? (detail.connections || []).find((connection) => connection.connectionName === state.connectionFormTarget)
+    : undefined;
+  const targetName = target?.connectionName;
+  const initialName = targetName || generatedConnectionName();
   const select = methods.length > 1 ? `<div class="field"><label for="auth-type">连接方式</label><select id="auth-type">${methods.map((auth) => `<option value="${esc(auth.type)}">${esc(auth.label || authLabel(auth.type))}</option>`).join("")}</select></div>` : "";
-  container.innerHTML = `${wecomScanHtml(detail)}
-    <div class="field"><label for="connection-name">连接名称</label><input id="connection-name" class="input" placeholder="default" autocomplete="off"><p class="help">留空使用默认连接 <code>default</code>；多个账号使用不同名称，例如 <code>work</code>。保存同名连接会更新该连接。</p></div>
+  const modeBar = target
+    ? `<div class="row between"><span class="small-text">正在编辑连接 <strong>${esc(targetName)}</strong> 的凭据；改名请使用连接列表的「名称/默认」。</span><button class="button small" id="new-connection" type="button">新增连接</button></div>`
+    : `<div class="row between"><span class="small-text">新连接已自动生成名称，可修改。</span></div>`;
+  container.innerHTML = `${target ? "" : wecomScanHtml(detail)}${modeBar}
+    <div class="field"><label for="connection-name">连接名称</label><input id="connection-name" class="input" value="${esc(initialName)}" placeholder="自动生成" autocomplete="off"${target ? " readonly" : ""}><p class="help">${target ? "正在编辑此连接的凭据；名称请使用连接列表的「名称/默认」修改。" : "名称为自动生成，可修改；保存后可与凭据分开重命名。"}</p></div>
     ${select}<div id="auth-fields"></div>`;
+  $("#new-connection")?.addEventListener("click", () => {
+    state.connectionFormTarget = undefined;
+    renderConnectionForm(detail);
+    $("#connection-form")?.scrollIntoView({ block: "start" });
+  });
   $("#start-wecom-scan")?.addEventListener("click", () => openWecomScanModal());
   const typeSelect = $("#auth-type", container);
+  if (typeSelect && target?.authType && [...typeSelect.options].some((option) => option.value === target.authType)) {
+    typeSelect.value = target.authType;
+  }
   const drawFields = () => {
     const type = typeSelect ? typeSelect.value : methods[0].type;
     const auth = methods.find((item) => item.type === type) || methods[0];
@@ -856,7 +920,6 @@ function renderConnectionForm(detail) {
   typeSelect?.addEventListener("change", drawFields);
   drawFields();
 }
-
 function wecomScanHtml(detail) {
   if (detail.service !== "wecom_bot") return "";
   return `<div class="alert warn" id="wecom-scan-panel">
@@ -918,7 +981,13 @@ function bindCredentialForm(detail, auth) {
     showError(errorNode, "");
     setBusy(button, true, type === "no_auth" ? "启用中…" : detail.credentialValidation ? "校验中…" : "保存中…");
     try {
-      const connectionName = $("#connection-name")?.value.trim();
+      let connectionName = state.connectionFormTarget || $("#connection-name")?.value.trim();
+      if (!state.connectionFormTarget && !connectionName) {
+        connectionName = generatedConnectionName();
+        const input = $("#connection-name");
+        if (input) input.value = connectionName;
+      }
+      if (type === "no_auth") connectionName = "";
       await api(`/api/connectors/${encodeURIComponent(detail.service)}/connection`, { method: "PUT", body: { authType: type, values, ...(connectionName ? { connectionName } : {}) } });
       toast(type === "no_auth" ? "无需凭据连接已启用。" : detail.credentialValidation ? "连接已通过校验并保存。" : "连接已保存，当前标记为未验证。", "ok");
       await renderDetail();
@@ -1045,7 +1114,12 @@ function bindOAuthForm(detail, auth) {
       return;
     }
     const optionIds = $$("[data-auth-option]:checked").map((input) => input.dataset.authOption);
-    const connectionName = $("#connection-name")?.value.trim();
+    let connectionName = state.connectionFormTarget || $("#connection-name")?.value.trim();
+    if (!connectionName) {
+      connectionName = generatedConnectionName();
+      const input = $("#connection-name");
+      if (input) input.value = connectionName;
+    }
     setBusy(button, true, "生成授权链接…");
     try {
       const result = await api(`/api/connectors/${encodeURIComponent(detail.service)}/oauth/start`, {
@@ -1128,8 +1202,13 @@ function openWecomScanModal() {
   const start = async () => {
     let scan;
     try {
-      const connectionName = $("#connection-name")?.value.trim();
-      scan = await api("/api/connectors/wecom_bot/scan", { method: "POST", body: connectionName ? { connectionName } : {} });
+      let connectionName = state.connectionFormTarget || $("#connection-name")?.value.trim();
+      if (!connectionName) {
+        connectionName = generatedConnectionName();
+        const input = $("#connection-name");
+        if (input) input.value = connectionName;
+      }
+      scan = await api("/api/connectors/wecom_bot/scan", { method: "POST", body: { connectionName } });
     } catch (error) {
       showError("#wecom-scan-error", `生成二维码失败：${error.message || "请稍后重试。"} 你仍可切换到「自定义凭据」手动填写 Bot ID 和 Secret。`);
       toast(error.message || "生成二维码失败。", "error");
@@ -1854,11 +1933,11 @@ async function renderAgent() {
     </div>
     <div class="panel">
       <h3>MCP 配置片段</h3>
-      <p class="panel-sub">仅需 MCP 地址与 Authorization: Bearer Token。多连接时先用 list_connections 查看 connectionName，再传给 get_action_guide/execute_action；不指定时使用默认连接 default。将以下片段放入支持 MCP 的本地客户端配置；若客户端将 Token 保存到其他位置，请自行按最小披露处理。</p>
+      <p class="panel-sub">仅需 MCP 地址与 Authorization: Bearer Token。多连接时先用 list_connections 查看 connectionName，再传给 get_action_guide/execute_action；不指定时使用服务默认连接（见 list_connections 的 default 标记）。将以下片段放入支持 MCP 的本地客户端配置；若客户端将 Token 保存到其他位置，请自行按最小披露处理。</p>
       <div class="code-block" id="mcp-config">${esc(config)}<button class="copy-button" id="copy-config">复制</button></div>
     </div>
     <div class="panel">
-      <div class="row between"><div><h3>MCP 工具与发现顺序（与 /mcp/tools 一致）</h3><p class="panel-sub">发现顺序：list_apps → list_connections → search_actions → get_action_guide → execute_action。搜索只返回摘要；需要参数说明时调用 get_action_guide，再按指南调用 execute_action。同一服务有多个连接时，用 list_connections 返回的 connectionName 选择账号；不传时使用默认连接 default。</p></div><button class="button small" id="retry-agent" type="button">刷新工具清单</button></div>
+      <div class="row between"><div><h3>MCP 工具与发现顺序（与 /mcp/tools 一致）</h3><p class="panel-sub">发现顺序：list_apps → list_connections → search_actions → get_action_guide → execute_action。搜索只返回摘要；需要参数说明时调用 get_action_guide，再按指南调用 execute_action。同一服务有多个连接时，用 list_connections 返回的 connectionName 选择账号；不传时使用服务默认连接。</p></div><button class="button small" id="retry-agent" type="button">刷新工具清单</button></div>
       ${toolsHtml}
       <p class="hint">工具名称、标题与说明直接读取运行时 /mcp/tools，与真实 tools/list 同源；本页不展示额外参数。</p>
     </div>`;

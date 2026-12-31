@@ -95,8 +95,5 @@ export class HttpRequestError extends Error {
 
 export function readConnectionName(context, body) {
     return (optionalString(body?.connectionName) ??
-        optionalString(body?.alias) ??
-        optionalString(context.req.header("x-oo-connector-alias")) ??
-        optionalString(context.req.query("connectionName")) ??
-        optionalString(context.req.query("alias")));
+        optionalString(context.req.query("connectionName")));
 }

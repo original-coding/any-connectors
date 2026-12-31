@@ -105,7 +105,10 @@ export declare class ConnectionService {
     getStoredConnection(id: string): Promise<StoredConnection>;
     checkStoredConnection(service: string, connectionName?: string, signal?: AbortSignal): Promise<CredentialCheckResult>;
     markHealth(service: string, connectionName?: string, errorCode?: string | null): Promise<boolean>;
+    resolveConnectionName(service: string, connectionName?: string): Promise<string>;
     setConnectionEnabled(service: string, connectionName: string | undefined, enabled: boolean): Promise<ConnectionSummary>;
+    setDefaultConnection(service: string, connectionName?: string): Promise<ConnectionSummary>;
+    renameConnection(service: string, connectionName: string | undefined, newConnectionName: string): Promise<ConnectionSummary>;
     private saveCredential;
     connectionSaved(connectionId: string): Promise<void>;
     disconnect(service: string, connectionName?: string, options?: DisconnectOptions): Promise<(ConnectionSummary & {

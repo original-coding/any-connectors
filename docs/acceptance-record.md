@@ -19,14 +19,14 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `npm test` | 104/104 通过，0 失败、0 跳过；覆盖真实 MCP 客户端端到端、`/v1` 等价、鉴权与越界、多命名连接（API Key/OAuth，单独停用/启用、MCP 过滤与停用连接跳过后台健康检查）、无审计、OpenAPI 23 路径、OAuth 配置与回调、已保存 Provider 凭据定期校验与自定义 MCP 定期同步（同步结果写入连接健康，含 JSON 导入、回环权限手动许可、OAuth2 回环拒绝、连接异常恢复状态、发布卸载脚本默认保留用户数据与显式清除、Windows 卸载选项默认未勾选）、最小 SQLite schema、应用版本号从 package.json 传递到健康检查/MCP/发布元数据、Provider 包安装/导出/重新安装与版本更新提示/加载失败降级/本地模块缓存刷新、禅道假 REST、GitLab 假 REST、企业微信扫码、生命周期与备份恢复、运行时队列失败恢复与安装元数据损坏恢复 |
+| `npm test` | 104/104 通过，0 失败、0 跳过；覆盖真实 MCP 客户端端到端、`/v1` 等价、鉴权与越界、多命名连接（API Key/OAuth，连接改名、默认连接选择、单独停用/启用、MCP 过滤与停用连接跳过后台健康检查）、无审计、OpenAPI 23 路径、OAuth 配置与回调、已保存 Provider 凭据定期校验与自定义 MCP 定期同步（同步结果写入连接健康，含 JSON 导入、回环权限手动许可、OAuth2 回环拒绝、连接异常恢复状态、发布卸载脚本默认保留用户数据与显式清除、Windows 卸载选项默认未勾选）、最小 SQLite schema、应用版本号从 package.json 传递到健康检查/MCP/发布元数据、Provider 包安装/导出/重新安装与版本更新提示/加载失败降级/本地模块缓存刷新、禅道假 REST、GitLab 假 REST、企业微信扫码、生命周期与备份恢复、运行时队列失败恢复与安装元数据损坏恢复 |
 | `ANY_CONNECTORS_NETWORK_TESTS=1 npm test` | 通过；执行真实 Hacker News 外网动作 |
 | `node scripts/check-docs.mjs` | 通过；扫描全部 Markdown 文档，无断链 |
 | `npm run check:release-version` | 通过；当前提交的发布 tag 必须与 `package.json` 的 `version` 一致（不一致会失败） |
 | `npm run check:packages` | 通过；`packages/<service>/` 内容变更必须递增 `connector.json` 的独立版本号（未升版本会失败） |
 | `node scripts/acceptance.mjs` | 通过；独立端口 4515 / `data/acceptance`，覆盖健康检查、公开 `/openapi.json`、鉴权、Provider 包、`/v1`、MCP 5 工具与越界 404 |
 | `node scripts/ui-check.mjs` | 22 组通过；无 pageerror / JS console 错误；浏览器预期失败请求单独计数；`data/acceptance-ui` 隔离并清理 |
-| `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` | 通过；生成 10 张脱敏截图（69–234KB），逐张检查 |
+| `UI_SCREENSHOT_DIR=docs/acceptance/ui node scripts/ui-check.mjs` | 通过；生成 10 张脱敏截图（69–243KB），逐张检查 |
 | `npm run verify` | 通过；串联发布版本检查、包版本检查、测试、文档检查、独立验收与 UI 检查 |
 | `node scripts/baseline.mjs` | 通过；原生 1.12.1 fixture 可复现，SHA-256 不变 |
 | `node scripts/measure-runtime.mjs` | 通过；数据见第 5 节 |
@@ -39,7 +39,7 @@
 | --- | --- | --- | --- |
 | MCP 工具 | 5 个，含 `list_connections`，声明 `resources` | 恰 5 个：`list_apps`、`list_connections`、`search_actions`、`get_action_guide`、`execute_action`；`list_connections` 保留，只返回已启用连接；`connectionName` 可选；无 `resources`/`prompts` | `test/runtime-composition.test.js`、`test/mcp-client.test.js`、`test/agent.test.js` |
 | OpenAPI | 58 条路径 | 23 条目标路径；`/openapi.json` 公开发现并由边缘注入 Token；边缘方法集与文档一致 | `test/runtime-composition.test.js`、`test/agent.test.js`、`scripts/acceptance.mjs` |
-| 审计与连接 | `executionId`、`auditPersisted`、`connection` 元数据、runs 表、多连接 | 成功 `meta:{}`、失败 `meta:{actionId}`；无审计/连接元数据；`/api/runs` 404；多命名连接，`connectionName`/`alias` 选择，缺省 `default`；连接可单独停用，停用后不出现在 MCP 列表/动作可用性/执行中 | `test/mcp-client.test.js`、`test/runtime-composition.test.js`、`test/onboarding.test.js` |
+| 审计与连接 | `executionId`、`auditPersisted`、`connection` 元数据、runs 表、多连接 | 成功 `meta:{}`、失败 `meta:{actionId}`；无审计/连接元数据；`/api/runs` 404；多命名连接，`connectionName` 选择，缺省使用服务默认连接；连接名称可独立修改，第一个连接自动成为默认，可指定任意已接入连接为默认；连接可单独停用，停用后不出现在 MCP 列表/动作可用性/执行中 | `test/mcp-client.test.js`、`test/runtime-composition.test.js`、`test/onboarding.test.js` |
 | Guide | 无完整输入/输出 schema | `capability` 去 `policy`，不含 schema；markdown 保持上游形态（示例 + 参数表 + MCP `connectionName` 提示），不暴露原始 schema；MCP 与 HTTP `agent.md` 同源 | `test/mcp-client.test.js`、`test/onboarding.test.js` |
 | 鉴权 | admin/runtime 双 Token、会话、scope、OAuth AS | 单一本地 Token；公开 `/health`、`/oauth/callback*`、静态控制台与 `/openapi.json`；其余需 Token | `test/agent.test.js`、`test/lifecycle.test.js`、`test/runtime-composition.test.js` |
 | 存储 | SQLite 多迁移或 PostgreSQL | 仅 SQLite，最小 `schema.sql` 5 张表；无迁移框架、`runs` 等历史表；不兼容旧数据目录 | `test/lifecycle.test.js`、`test/runtime-composition.test.js` |
@@ -68,7 +68,7 @@
 
 ### 4.4 安全与边界
 
-- 只监听回环；单一本地 Token；每个连接器仅一份默认连接；凭据加密保存、不回显、不写日志。
+- 只监听回环；单一本地 Token；每个连接器可指定一个默认连接；凭据加密保存、不回显、不写日志。
 - 目标外能力不可达：连接请求流/多租户、审计/runs、文件转存、触发器、marketplace、代理、入站 OAuth AS、MCP resources 与控制台外的 `/docs`。
 - 依赖仅 SQLite；运行时不含 PostgreSQL 后端或 `pg`。
 - KEEP Provider 与 catalog 校验和通过；vendor 修改与上游差异记录在 [UPSTREAM.md](../vendor/open-connector/UPSTREAM.md)。

@@ -398,26 +398,25 @@ test("多连接：命名连接可保存、选择、列出与删除，且不泄�
     const otherSecret = "super-secret-other-key";
     const defaultSecret = "super-secret-default-key";
 
-    // 只保存命名连接，不创建默认连接。
+    // 第一个连接自动成为默认连接；省略 connectionName 时使用它。
     let saved = await ctx.json(`/api/connectors/${service}/connection`, {
       method: "PUT", body: { connectionName: "other", authType: "api_key", values: { apiKey: otherSecret } },
     });
     assert.equal(saved.response.status, 200, JSON.stringify(saved.data));
     assert.equal(saved.data.connectionName, "other");
-    assert.equal(saved.data.default, false);
+    assert.equal(saved.data.default, true);
     assert.equal(JSON.stringify(saved.data).includes(otherSecret), false);
 
     let detail = await ctx.json(`/api/connectors/${service}`);
-    assert.equal(detail.data.connection, undefined, "只有命名连接时不应伪造默认连接");
+    assert.equal(detail.data.connection.connectionName, "other");
     assert.equal(detail.data.connections.length, 1);
-    assert.equal(detail.data.connections[0].connectionName, "other");
+    assert.equal(detail.data.connections[0].default, true);
     assert.equal(JSON.stringify(detail.data).includes(otherSecret), false);
 
-    // 没有默认连接时，未指定连接失败；显式指定命名连接成功。
-    const noDefault = await ctx.json(`/v1/actions/${service}.whoami`, {
+    const unqualified = await ctx.json(`/v1/actions/${service}.whoami`, {
       method: "POST", body: { input: { message: "default" } },
     });
-    assert.equal(noDefault.response.status, 403, JSON.stringify(noDefault.data));
+    assert.equal(unqualified.response.status, 200, JSON.stringify(unqualified.data));
     const named = await ctx.json(`/v1/actions/${service}.whoami`, {
       method: "POST", body: { input: { message: "other" }, connectionName: "other" },
     });
@@ -437,22 +436,27 @@ test("多连接：命名连接可保存、选择、列出与删除，且不泄�
     assert.equal(missing.response.status, 404, JSON.stringify(missing.data));
     assert.equal(missing.data.errorCode, "connection_not_found");
 
-    // 默认连接可与其他命名连接并存。
+    // 第二个连接使用名为 default 的主名称，但默认连接仍指向第一个连接。
     saved = await ctx.json(`/api/connectors/${service}/connection`, {
-      method: "PUT", body: { authType: "api_key", values: { apiKey: defaultSecret } },
+      method: "PUT", body: { connectionName: "default", authType: "api_key", values: { apiKey: defaultSecret } },
     });
     assert.equal(saved.response.status, 200, JSON.stringify(saved.data));
     assert.equal(saved.data.connectionName, "default");
-    assert.equal(saved.data.default, true);
+    assert.equal(saved.data.default, false);
     detail = await ctx.json(`/api/connectors/${service}`);
     assert.equal(detail.data.connections.length, 2);
-    assert.equal(detail.data.connection.connectionName, "default");
-    assert.equal(detail.data.connections.some((entry) => entry.connectionName === "other" && entry.default === false), true);
+    assert.equal(detail.data.connection.connectionName, "other");
+    assert.equal(detail.data.connections.some((entry) => entry.connectionName === "other" && entry.default === true), true);
+    assert.equal(detail.data.connections.some((entry) => entry.connectionName === "default" && entry.default === false), true);
 
     const defaultResult = await ctx.json(`/v1/actions/${service}.whoami`, {
       method: "POST", body: { input: { message: "default" } },
     });
     assert.equal(defaultResult.response.status, 200, JSON.stringify(defaultResult.data));
+    const namedDefault = await ctx.json(`/v1/actions/${service}.whoami`, {
+      method: "POST", body: { input: { message: "named-default" }, connectionName: "default" },
+    });
+    assert.equal(namedDefault.response.status, 200, JSON.stringify(namedDefault.data));
     const otherResult = await ctx.json(`/v1/actions/${service}.whoami`, {
       method: "POST", body: { input: { message: "other" }, connectionName: "other" },
     });
@@ -460,13 +464,13 @@ test("多连接：命名连接可保存、选择、列出与删除，且不泄�
     assert.equal(JSON.stringify(otherResult.data).includes(otherSecret), false);
     assert.equal(JSON.stringify(defaultResult.data).includes(defaultSecret), false);
 
-    // MCP list_connections / guide / execute 均可选择命名连接。
+    // MCP list_connections / guide / execute 均可选择命名连接，default 字段表示默认指针。
     const listed = await mcpRaw(ctx, "tools/call", { name: "list_connections", arguments: { service } });
     assert.equal(listed.status, 200, listed.text.slice(0, 500));
     const connectionPayload = listed.body.result.structuredContent;
     assert.equal(connectionPayload.ok, true);
     assert.deepEqual(connectionPayload.data.map((entry) => entry.connectionName), ["default", "other"]);
-    assert.deepEqual(connectionPayload.data.map((entry) => entry.default), [true, false]);
+    assert.deepEqual(connectionPayload.data.map((entry) => entry.default), [false, true]);
     assert.equal(JSON.stringify(connectionPayload).includes(otherSecret), false);
     assert.equal(JSON.stringify(connectionPayload).includes(defaultSecret), false);
 
@@ -485,7 +489,7 @@ test("多连接：命名连接可保存、选择、列出与删除，且不泄�
     assert.equal(rawGuide.status, 200, rawGuide.text.slice(0, 500));
     const mcpConnection = rawGuide.body.result.structuredContent.data.capability.connection;
     assert.equal(mcpConnection.connectionName, "other");
-    assert.equal(mcpConnection.default, false);
+    assert.equal(mcpConnection.default, true);
 
     const rawMcp = await mcpRaw(ctx, "tools/call", {
       name: "execute_action",
@@ -495,7 +499,7 @@ test("多连接：命名连接可保存、选择、列出与删除，且不泄�
     assert.deepEqual(rawMcp.body.result.structuredContent, { ok: true, data: { hasKey: true, message: "mcp" } });
     assertNoAuditMetadata(rawMcp.body.result.structuredContent, "MCP 多连接执行结果");
 
-    // 停用命名连接：保留凭据与后台列表，但从 MCP 列表、选择和可用性中消失。
+    // 停用默认指针连接：它从 MCP 列表消失，默认调用失败且不回退到其他连接。
     const searchBeforeDisable = await mcpRaw(ctx, "tools/call", {
       name: "search_actions", arguments: { query: "whoami", service },
     });
@@ -509,11 +513,16 @@ test("多连接：命名连接可保存、选择、列出与删除，且不泄�
     assert.equal(detail.data.connections.find((entry) => entry.connectionName === "other").enabled, false);
     const listedDisabled = await mcpRaw(ctx, "tools/call", { name: "list_connections", arguments: { service } });
     assert.deepEqual(listedDisabled.body.result.structuredContent.data.map((entry) => entry.connectionName), ["default"]);
+    assert.deepEqual(listedDisabled.body.result.structuredContent.data.map((entry) => entry.default), [false]);
     const disabledDirect = await ctx.json(`/v1/actions/${service}.whoami`, {
       method: "POST", body: { input: { message: "disabled" }, connectionName: "other" },
     });
     assert.equal(disabledDirect.response.status, 404, JSON.stringify(disabledDirect.data));
     assert.equal(disabledDirect.data.errorCode, "connection_not_found");
+    const disabledDefaultNoName = await ctx.json(`/v1/actions/${service}.whoami`, {
+      method: "POST", body: { input: { message: "disabled-default" } },
+    });
+    assert.equal(disabledDefaultNoName.response.status, 403, JSON.stringify(disabledDefaultNoName.data));
     const disabledMcp = await mcpRaw(ctx, "tools/call", {
       name: "execute_action",
       arguments: { actionId: `${service}.whoami`, input: { message: "disabled" }, connectionName: "other" },
@@ -525,20 +534,20 @@ test("多连接：命名连接可保存、选择、列出与删除，且不泄�
     });
     assert.equal(searchStillAvailable.body.result.structuredContent.data.find((entry) => entry.id === `${service}.whoami`).available, true);
 
-    // 默认连接也停用后，未指定连接的调用失败，动作不可用，MCP 不再列出任何连接。
+    // 第二个连接也停用后，未指定连接的调用失败，动作不可用，MCP 不再列出任何连接。
     const disabledDefault = await ctx.json(`/api/connectors/${service}/connection`, {
-      method: "PATCH", body: { enabled: false },
+      method: "PATCH", body: { connectionName: "default", enabled: false },
     });
     assert.equal(disabledDefault.response.status, 200, JSON.stringify(disabledDefault.data));
     assert.equal(disabledDefault.data.enabled, false);
     const noEnabled = await mcpRaw(ctx, "tools/call", { name: "list_connections", arguments: { service } });
     assert.deepEqual(noEnabled.body.result.structuredContent.data, []);
     const noDefaultAction = await ctx.json(`/v1/actions/${service}.whoami`, {
-      method: "POST", body: { input: { message: "disabled-default" } },
+      method: "POST", body: { input: { message: "disabled-all" } },
     });
     assert.equal(noDefaultAction.response.status, 403, JSON.stringify(noDefaultAction.data));
     const noDefaultMcp = await mcpRaw(ctx, "tools/call", {
-      name: "execute_action", arguments: { actionId: `${service}.whoami`, input: { message: "disabled-default" } },
+      name: "execute_action", arguments: { actionId: `${service}.whoami`, input: { message: "disabled-all" } },
     });
     assert.equal(noDefaultMcp.body.result.isError, true);
     assert.equal(noDefaultMcp.body.result.structuredContent.error.code, "authorization_failed");
@@ -557,25 +566,46 @@ test("多连接：命名连接可保存、选择、列出与删除，且不泄�
     }
     const listedAgain = await mcpRaw(ctx, "tools/call", { name: "list_connections", arguments: { service } });
     assert.deepEqual(listedAgain.body.result.structuredContent.data.map((entry) => entry.connectionName), ["default", "other"]);
+    assert.deepEqual(listedAgain.body.result.structuredContent.data.map((entry) => entry.default), [false, true]);
     assert.equal((await ctx.json(`/v1/actions/${service}.whoami`, { method: "POST", body: { input: { message: "enabled" } } })).response.status, 200);
 
-    // 删除命名连接不影响默认连接。
-    const removed = await ctx.json(`/api/connectors/${service}/connection`, {
-      method: "DELETE", body: { connectionName: "other" },
+    // 任意连接都可设为默认；默认调用随即切换到它。
+    const setDefault = await ctx.json(`/api/connectors/${service}/connection`, {
+      method: "PATCH", body: { connectionName: "default", setDefault: true },
     });
-    assert.equal(removed.response.status, 200, JSON.stringify(removed.data));
+    assert.equal(setDefault.response.status, 200, JSON.stringify(setDefault.data));
+    assert.equal(setDefault.data.default, true);
+    detail = await ctx.json(`/api/connectors/${service}`);
+    assert.equal(detail.data.connection.connectionName, "default");
+    assert.deepEqual(detail.data.connections.map((entry) => [entry.connectionName, entry.default].join(":")).sort(), ["default:true", "other:false"]);
+
+    // 名称可独立修改，默认指针保持不变。
+    const renamed = await ctx.json(`/api/connectors/${service}/connection`, {
+      method: "PATCH", body: { connectionName: "default", newConnectionName: "work" },
+    });
+    assert.equal(renamed.response.status, 200, JSON.stringify(renamed.data));
+    assert.equal(renamed.data.connectionName, "work");
+    assert.equal(renamed.data.default, true);
+    detail = await ctx.json(`/api/connectors/${service}`);
+    assert.equal(detail.data.connection.connectionName, "work");
+    assert.equal(detail.data.connections.some((entry) => entry.connectionName === "default"), false);
+
+    // 删除非默认连接不影响默认连接；删除默认连接后不再自动回退。
+    await ctx.json(`/api/connectors/${service}/connection`, { method: "DELETE", body: { connectionName: "other" } });
     detail = await ctx.json(`/api/connectors/${service}`);
     assert.equal(detail.data.connections.length, 1);
-    assert.equal(detail.data.connections[0].connectionName, "default");
+    assert.equal(detail.data.connections[0].connectionName, "work");
     assert.equal((await ctx.json(`/v1/actions/${service}.whoami`, { method: "POST", body: { input: { message: "still" } } })).response.status, 200);
-
-    // 删除默认连接后全部连接移除。
-    const removedDefault = await ctx.json(`/api/connectors/${service}/connection`, {
-      method: "DELETE", body: {},
-    });
-    assert.equal(removedDefault.response.status, 200, JSON.stringify(removedDefault.data));
+    await ctx.json(`/api/connectors/${service}/connection`, { method: "DELETE", body: { connectionName: "work" } });
     detail = await ctx.json(`/api/connectors/${service}`);
     assert.equal(detail.data.connections.length, 0);
+    assert.equal((await ctx.json(`/v1/actions/${service}.whoami`, { method: "POST", body: { input: { message: "gone" } } })).response.status, 403);
+
+    // 没有默认连接时，新接入的第一个连接仍自动成为默认。
+    saved = await ctx.json(`/api/connectors/${service}/connection`, {
+      method: "PUT", body: { connectionName: "fresh", authType: "api_key", values: { apiKey: otherSecret } },
+    });
+    assert.equal(saved.data.default, true);
 
     assert.equal(runsCount(ctx.dataDir), 0, "多连接执行后 runs 表应为 0 行");
   } finally {

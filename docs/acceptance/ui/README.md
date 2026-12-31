@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | [01-connectors-list.png](01-connectors-list.png) | 连接器页列表 | 4 个内置 Provider 卡片（GitHub、Hacker News、企业微信 MCP、企业微信机器人）、状态徽章、搜索/状态筛选、添加远端 MCP 与安装 Provider 包入口 | 截图前清理自动化 OAuth fixture；无凭据值 |
 | [02-packages-modal.png](02-packages-modal.png) | 安装 Provider 包弹窗 | 4 个已安装内置包行显示「已安装」与「重新安装」；未安装的 custom entry 禅道行显示 v1.1.0 并提供「安装」与「导出」（导出随包版本）；本机目录与 zip 导入入口 | 无凭据；目录/上传输入为空 |
-| [03-connector-detail-zentao.png](03-connector-detail-zentao.png) | 禅道详情（已连接 / 已校验） | 右上「导出资源包」「重新安装」按钮；官网、连接列表与 default 连接、校验状态与停用/启用按钮、鉴权字段与引导、Provider 包版本 v1.1.0/来源/校验和、鉴权方式、54 个动作 | 假禅道 LAN 地址在账号标识中替换为 `http://zentao.example.test`；账号为假值、密码字段为密码输入且已清空；不含假 Token/假密码；校验和/安装时间随本轮运行变化 |
+| [03-connector-detail-zentao.png](03-connector-detail-zentao.png) | 禅道详情（已连接 / 已校验） | 右上「导出资源包」「重新安装」按钮；官网、连接列表、默认连接标记、连接名称/默认设置与停用/启用按钮、鉴权字段与引导、Provider 包版本 v1.1.0/来源/校验和、鉴权方式、54 个动作 | 假禅道 LAN 地址在账号标识中替换为 `http://zentao.example.test`；账号为假值、密码字段为密码输入且已清空；不含假 Token/假密码；校验和/安装时间随本轮运行变化 |
 | [04-github-oauth-onboarding.png](04-github-oauth-onboarding.png) | GitHub OAuth 接入引导 | 右上「重新安装」「禁用包」「卸载包」（`builtinService` 不提供导出）；OAuth 缺失客户端配置提示、回调地址、客户端字段、默认/必需 scopes、授权选项、未配置状态 | 截图于填写/保存客户端配置之前，页面不含 clientId/clientSecret；回调地址仅为验收环境 origin `http://127.0.0.1:4516` |
 | [05-action-debug.png](05-action-debug.png) | 动作调试弹窗（执行前） | 背景详情含「导出资源包」「重新安装」按钮；`zentao.project_get` 输入示例、输入/输出 schema 入口、执行与指南按钮 | 执行前截图，不含请求/响应正文；无凭据 |
 | [06-action-guide.png](06-action-guide.png) | 动作指南弹窗 | 背景详情含「导出资源包」「重新安装」按钮；`/api/actions/zentao.projects_list/agent.md`（与 MCP `get_action_guide` 同源）的 Markdown 指南与输入参数 | 不含响应正文、凭据或 Token；示例调用地址仅为验收环境 origin |

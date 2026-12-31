@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ConnectionError } from "../connection-error.js";
-import { normalizeConnectionName } from "../connection-service.js";
 import { providerFetch, withProviderHttpDispatchResult } from "../providers/provider-runtime.js";
 import { resolveOAuthClientSnapshot, resolveRequestedOAuthScopes } from "./oauth-client-config-service.js";
 import { readOAuthScopes } from "./oauth-scopes.js";
@@ -46,9 +45,7 @@ export class OAuthFlowService {
     }
     async prepareAuthorization(input) {
         const { service } = input;
-        const connectionName = normalizeConnectionName(input.connectionName);
         this.connections.assertProviderAvailable(service);
-        const retirementGeneration = await this.connections.getRetirementGeneration(service, connectionName);
         const auth = this.clientConfigs.getOAuthDefinition(service);
         const config = input.clientConfig
             ? this.resolveCustomClientConfig(service, input.clientConfig)
@@ -56,6 +53,8 @@ export class OAuthFlowService {
         if (!config) {
             throw new OAuthFlowError("oauth_client_config_required", `Configure an OAuth client for ${service} first.`);
         }
+        const connectionName = await this.connections.resolveConnectionName(service, input.connectionName);
+        const retirementGeneration = await this.connections.getRetirementGeneration(service, connectionName);
         const now = new Date();
         const state = crypto.randomUUID();
         const pkceCodeVerifier = auth.pkce ? createPkceCodeVerifier() : undefined;

@@ -304,7 +304,7 @@ export function createOpenApiDocument(options = {}) {
                     service: jsonSchema.string({ description: "Provider service identifier." }),
                     connectionName: jsonSchema.string({ description: "Stable local connection name." }),
                     enabled: jsonSchema.boolean({ description: "Whether this connection is selectable by MCP and HTTP actions. Disabled connections remain in the local console." }),
-                    default: jsonSchema.boolean({ description: "Whether this is the default connection named default." }),
+                    default: jsonSchema.boolean({ description: "Whether this connection is the provider's default for calls that omit connectionName." }),
                     authType: jsonSchema.string({ description: "Connection authentication type." }),
                     configured: jsonSchema.boolean({ description: "Whether the provider is connected." }),
                     status: jsonSchema.string({ description: "Current connection status." }),
@@ -336,18 +336,26 @@ export function createOpenApiDocument(options = {}) {
                 ErrorResponse: errorResponseSchema,
                 ConnectionStateRequest: jsonSchema.object({
                     connectionName: jsonSchema.string({
-                        description: "Named local connection. Defaults to default.",
+                        description: "Target named connection. Omit for the provider's default connection.",
                     }),
                     enabled: jsonSchema.boolean({
-                        description: "Whether the connection is selectable by MCP and HTTP actions.",
+                        description: "Enable or disable the target connection.",
                     }),
+                    newConnectionName: jsonSchema.string({
+                        description: "Rename the target connection without changing its credential.",
+                    }),
+                    setDefault: {
+                        type: "boolean",
+                        const: true,
+                        description: "Make the target connection the provider's default for calls that omit connectionName.",
+                    },
                 }, {
-                    required: ["enabled"],
-                    description: "Enable or disable one named local connection without deleting its credential.",
+                    additionalProperties: false,
+                    description: "Change exactly one of enabled, newConnectionName, or setDefault.",
                 }),
                 ConnectionUpsertRequest: jsonSchema.object({
                     connectionName: jsonSchema.string({
-                        description: "Named local connection. Defaults to default.",
+                        description: "Named local connection. The console supplies a generated name; omitting it uses the local name default.",
                     }),
                     authType: jsonSchema.string({
                         description: "Connection auth type: no_auth, api_key, or custom_credential.",
@@ -510,7 +518,7 @@ function actionRunBody(input, description) {
             "application/json": {
                 schema: jsonSchema.object({
                     input,
-                    connectionName: jsonSchema.string({ description: "Optional named connection. Omit it to use the default connection." }),
+                    connectionName: jsonSchema.string({ description: "Optional named connection. Omit it to use the provider's default connection." }),
                 }, { description }),
             },
         },
@@ -539,7 +547,7 @@ function createConnectionPath() {
         put: {
             tags: ["Connections"],
             summary: "Create or replace a named local provider connection.",
-            description: "Providers can have multiple named connections; default selects the connection named default. The accepted auth type and credential field keys are declared by the provider catalog auth metadata. Unknown fields are rejected.",
+            description: "Providers can have multiple named connections; omitting a name, or passing default, selects the provider's default connection. The accepted auth type and credential field keys are declared by the provider catalog auth metadata. Unknown fields are rejected.",
             parameters: [serviceParameter],
             requestBody: {
                 required: true,
@@ -557,8 +565,8 @@ function createConnectionPath() {
         },
         patch: {
             tags: ["Connections"],
-            summary: "Enable or disable one named provider connection.",
-            description: "Disabled connections are hidden from MCP list_connections, search availability, guide and action execution; their credentials remain stored in the local console.",
+            summary: "Change one named provider connection.",
+            description: "Supports enable/disable, rename, or selecting the provider default. Disabled connections are hidden from MCP list_connections, search availability, guide and action execution; their credentials remain stored in the local console.",
             parameters: [serviceParameter],
             requestBody: {
                 required: true,
@@ -583,7 +591,7 @@ function createConnectionPath() {
                 content: {
                     "application/json": {
                         schema: jsonSchema.object({
-                            connectionName: jsonSchema.string({ description: "Named connection. Defaults to default." }),
+                            connectionName: jsonSchema.string({ description: "Named connection. Omit to use the provider's default connection." }),
                             revoke: {
                                 type: "boolean",
                                 default: false,
@@ -664,7 +672,7 @@ function createOAuthAuthorizationPath() {
                     "application/json": {
                         schema: jsonSchema.object({
                             service: jsonSchema.string({ description: "Provider service identifier." }),
-                            connectionName: jsonSchema.string({ description: "Optional local connection name. Defaults to default." }),
+                            connectionName: jsonSchema.string({ description: "Optional local connection name. Omit to use the provider's default connection." }),
                             clientId: jsonSchema.string({ description: "Optional OAuth app client id." }),
                             clientSecret: jsonSchema.string({ description: "Optional OAuth app client secret." }),
                             requestedScopes: jsonSchema.array(jsonSchema.string(), {
@@ -768,7 +776,7 @@ function createCustomMcpSyncPath() {
         post: {
             tags: ["Catalog"],
             summary: "Discover tools using the default MCP connection.",
-            description: "Replaces the tool snapshot atomically. A failed discovery preserves the previous tools and records syncError. The single default connection is always used.",
+            description: "Replaces the tool snapshot atomically. A failed discovery preserves the previous tools and records syncError. The provider's default connection is always used.",
             responses: {
                 200: jsonResponse({ $ref: "#/components/schemas/CustomMcpService" }),
                 400: jsonResponse(errorResponseSchema),
