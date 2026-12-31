@@ -7,18 +7,18 @@
 
 - **接入**：在控制台选择/导入连接器，按 Provider 与官方提供的引导完成配置或授权，并确认连接可用。
 - **调用**：Agent 只配置本地 MCP 地址与 Token，即可找到连接器与工具、获取调用说明并执行。
-- **本地**：单用户、回环访问、单 Token、单连接；凭据本地加密保存，不回显、不写日志。
+- **本地**：单用户、回环访问、单 Token、同一连接器多命名连接（默认连接 `default`，可单独停用）；凭据本地加密保存，不回显、不写日志。
 
 **当前阶段**：核心链路、Windows / Linux 部署、企业微信机器人与真实禅道主流程已验证；后续以按业务需求扩展连接器生态为主，并补齐剩余真实环境验证，见 [实施计划](docs/implementation-plan.md)。
 
 ## 功能清单
 
-- **连接器接入**：Provider 目录与详情、鉴权方式与字段、官网/帮助链接、凭据校验、OAuth、企业微信机器人本地扫码、自定义远端 MCP、单连接管理、动作浏览与调试。
+- **连接器接入**：Provider 目录与详情、鉴权方式与字段、官网/帮助链接、凭据校验、OAuth、企业微信机器人本地扫码、自定义远端 MCP、多命名连接管理与单独停用/启用、动作浏览与调试。
 - **Provider 包与人工分发**：复用 OpenConnector 兼容 Provider 包；内置可选包 `github`、`gitlab`、`hackernews`、`wecom_bot`、`wecom_mcp`，禅道 `zentao` 自定义包；支持从仓库内置包、本机目录、zip 导入，已安装/随包 custom entry 资源包导出，启用/禁用/卸载，包自带依赖；单个启用包加载失败不阻断启动，可在控制台查看、导出、禁用或卸载。
 - **Agent 访问**：本地 MCP `/mcp` 提供 4 个工具（`list_apps`、`search_actions`、`get_action_guide`、`execute_action`）；配套 HTTP `/v1`、`/openapi.json` 与 `/oauth/callback`；单 Token 鉴权。
 - **控制台**：连接器、Agent 接入、设置；接入流程、字段引导、状态与错误提示对齐 OpenConnector 已验证的可用性。
-- **本地运行与安全**：回环监听、单 Token、单连接、凭据加密、日志脱敏、数据目录可重置；网络策略沿用 OpenConnector 环境变量语义；仅 SQLite 存储。
-- **能力边界**：不含多连接/策略/审计（runs）/transit files/触发器/marketplace/代理/入站 OAuth AS；依赖文件转存的 Provider 动作不可用（详见 [技术设计](docs/technical-design.md) 第 3、5 节）。
+- **本地运行与安全**：回环监听、单 Token、多命名连接、凭据加密、日志脱敏、数据目录可重置；网络策略沿用 OpenConnector 环境变量语义；仅 SQLite 存储。
+- **能力边界**：不含连接请求流/多租户、策略/审计（runs）/transit files/触发器/marketplace/代理/入站 OAuth AS；依赖文件转存的 Provider 动作不可用（详见 [技术设计](docs/technical-design.md) 第 3、5 节）。
 
 核心链路与目标行为见 [功能设计](docs/functional-design.md)；运行时与实现见 [技术设计](docs/technical-design.md)；实施路线见 [实施计划](docs/implementation-plan.md)；逐项验收证据见 [核心链路清单](docs/core-chain-checklist.md)；最终验收结果见 [验收记录](docs/acceptance-record.md)。
 
@@ -53,7 +53,7 @@ bash scripts/release.sh                   # 基于当前项目状态：发布前
 ./scripts/run.sh node scripts/baseline.mjs                 # 复现 OpenConnector 1.12.1 原生基线（首次需联网在临时目录安装原生依赖）
 ```
 
-测试数量、UI 组数与截图清单以 [验收记录](docs/acceptance-record.md) 为准；原生基线 fixture `test/fixtures/native-baseline-1.12.1.json` 对照 5→4 工具、58→23 条路径与无审计/guide schema 适配。验收记录与人工验证项见 [验收记录](docs/acceptance-record.md)、[核心链路清单](docs/core-chain-checklist.md) 与 [UI 截图](docs/acceptance/ui/README.md)。
+测试数量、UI 组数与截图清单以 [验收记录](docs/acceptance-record.md) 为准；原生基线 fixture `test/fixtures/native-baseline-1.12.1.json` 对照 5 工具、58→23 条路径与无审计/guide schema 适配。验收记录与人工验证项见 [验收记录](docs/acceptance-record.md)、[核心链路清单](docs/core-chain-checklist.md) 与 [UI 截图](docs/acceptance/ui/README.md)。
 
 开发与自动化验收使用仓库工作区：开发 `data/default`（端口 4310），`npm run verify` / `scripts/acceptance.mjs` 的 `data/acceptance`（端口 4515），`npm run test:ui` 的 `data/acceptance-ui`（端口 4516）。人工验收环境为独立部署，默认 `tmp/acceptance`（端口 4320），从提交快照部署，不随开发提交自动更新，且仅在明确要求时创建/启动/更新/重置。生产部署默认端口为 Linux `4330`、Windows `4331`，与开发 `4310`、人工验收 `4320`、自动化验收 `4515/4516` 区分，可在同一环境共存：
 

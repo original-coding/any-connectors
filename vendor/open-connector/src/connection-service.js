@@ -5,6 +5,8 @@ import { apiKeyCredentialFields } from "./core/provider-setup.js";
 import { CredentialResolver, isOAuthCredentialExpired } from "./credential-resolver.js";
 import { readOAuthScopes } from "./oauth/oauth-scopes.js";
 import { providerFetch, ProviderDispatchRequestError, withProviderHttpDispatchResult, } from "./providers/provider-runtime.js";
+export const defaultConnectionName = "default";
+const connectionNamePattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 /**
  * Coordinates local provider connection state.
  *
@@ -30,44 +32,60 @@ export class ConnectionService {
         this.logger = input.logger;
         this.onConnected = input.onConnected;
     }
-    /** List every provider's single default connection (or virtual no-auth entry). */
+    /** List every provider's named connections, or its virtual no-auth entry. */
     async listConnections(services) {
-        const configuredByService = new Map((await this.store.list()).map((connection) => [connection.service, connection]));
+        const configured = await this.store.list();
+        const configuredByService = new Map();
+        for (const connection of configured) {
+            if (services && !services.has(connection.service))
+                continue;
+            const serviceConnections = configuredByService.get(connection.service) ?? [];
+            serviceConnections.push(connection);
+            configuredByService.set(connection.service, serviceConnections);
+        }
         return this.catalog.providers.flatMap((provider) => !services || services.has(provider.service)
-            ? this.summarizeProviderConnection(provider, configuredByService.get(provider.service))
+            ? this.summarizeProviderConnections(provider, configuredByService.get(provider.service) ?? [])
             : []);
     }
-    summarizeProviderConnection(provider, connection) {
-        if (connection) {
-            return [this.createConfiguredConnectionSummary(provider, connection.id, connection.credential, connection)];
+    /** List one provider's named connections. The first entry is the default connection when present. */
+    async listConnectionsByService(service) {
+        const provider = this.getProvider(service);
+        const connections = (await this.store.list()).filter((connection) => connection.service === service);
+        return this.summarizeProviderConnections(provider, connections);
+    }
+    summarizeProviderConnections(provider, connections) {
+        if (connections.length > 0) {
+            return connections.map((connection) => this.createConfiguredConnectionSummary(provider, connection.id, connection.connectionName, connection.credential, connection));
         }
         if (this.supportsAuth(provider, "no_auth"))
-            return [this.createNoAuthConnectionSummary(provider)];
+            return [this.createNoAuthConnectionSummary(provider, defaultConnectionName)];
         return [];
     }
     async listAuthenticatedServices(services) {
         const authenticated = new Set((await this.store.list())
-            .filter((connection) => connection.credential.authType !== "no_auth")
+            .filter((connection) => connection.enabled !== false && connection.credential.authType !== "no_auth")
             .map((connection) => connection.service));
         return services.filter((service) => authenticated.has(service));
     }
-    async getConnectionSummary(service) {
+    async getConnectionSummary(service, connectionName) {
         const provider = this.getProvider(service);
-        const stored = await this.selectStoredConnection(service);
+        const stored = await this.selectStoredConnection(service, connectionName);
         if (stored) {
-            return this.createConfiguredConnectionSummary(provider, stored.id, stored.credential, stored);
+            return this.createConfiguredConnectionSummary(provider, stored.id, stored.connectionName, stored.credential, stored);
         }
-        return this.supportsAuth(provider, "no_auth") ? this.createNoAuthConnectionSummary(provider) : undefined;
+        this.assertNamedConnection(provider, stored, connectionName);
+        return this.supportsAuth(provider, "no_auth") ? this.createNoAuthConnectionSummary(provider, normalizeConnectionName(connectionName)) : undefined;
     }
-    async resolveConnection(service) {
+    async resolveConnection(service, connectionName) {
         const provider = this.getProvider(service);
-        const stored = await this.selectStoredConnection(service);
+        const stored = await this.selectStoredConnection(service, connectionName);
+        this.assertNamedConnection(provider, stored, connectionName);
         let credential = stored ? await this.credentials.resolve(stored) : undefined;
         credential ??= this.supportsAuth(provider, "no_auth") ? { authType: "no_auth" } : undefined;
         const summary = stored
-            ? this.createConfiguredConnectionSummary(provider, stored.id, credential, stored)
+            ? this.createConfiguredConnectionSummary(provider, stored.id, stored.connectionName, credential, stored)
             : credential
-                ? this.createNoAuthConnectionSummary(provider)
+                ? this.createNoAuthConnectionSummary(provider, normalizeConnectionName(connectionName))
                 : undefined;
         return {
             source: "local",
@@ -75,16 +93,21 @@ export class ConnectionService {
             credential,
         };
     }
-    async getCredential(service) {
+    async getCredential(service, connectionName) {
         const provider = this.getProvider(service);
-        const stored = await this.selectStoredConnection(service);
+        const stored = await this.selectStoredConnection(service, connectionName);
         if (stored) {
             return this.credentials.resolve(stored);
         }
+        this.assertNamedConnection(provider, stored, connectionName);
         return this.supportsAuth(provider, "no_auth") ? { authType: "no_auth" } : undefined;
     }
+    assertNamedConnection(provider, connection, connectionName) {
+        if (connection || !connectionName?.trim() || this.supportsAuth(provider, "no_auth")) return;
+        throw new ConnectionError("connection_not_found", `${provider.service} connection not found: ${normalizeConnectionName(connectionName)}.`);
+    }
     /**
-     * Return a per-request credential scope for the single default connection.
+     * Return a per-request credential scope for one named connection.
      *
      * The returned object resolves each service at most once and caches the
      * promise, so a provider that asks twice - a credential-derived base URL plus
@@ -92,25 +115,25 @@ export class ConnectionService {
      * check. Caching the promise rather than its value replays a rejection
      * identically instead of retrying it.
      */
-    forConnection() {
+    forConnection(connectionName) {
         const resolved = new Map();
         return {
             getCredential: (service) => {
                 let credential = resolved.get(service);
                 if (!credential) {
-                    credential = this.getCredential(service);
+                    credential = this.getCredential(service, connectionName);
                     resolved.set(service, credential);
                 }
                 return credential;
             },
         };
     }
-    async connectWithoutAuth(service) {
+    async connectWithoutAuth(service, input = {}) {
         const provider = this.getAvailableProvider(service);
         if (!this.supportsAuth(provider, "no_auth")) {
             throw new ConnectionError("unsupported_auth_type", `${service} does not support no_auth.`);
         }
-        return this.createNoAuthConnectionSummary(provider);
+        return this.createNoAuthConnectionSummary(provider, normalizeConnectionName(input.connectionName));
     }
     async connectWithApiKey(service, input) {
         const provider = this.getAvailableProvider(service);
@@ -151,19 +174,20 @@ export class ConnectionService {
         };
         return this.saveCredential(provider, credential, input);
     }
-    async setOAuthCredential(service, credential, signal, retirementGeneration) {
-        const generation = retirementGeneration ?? (await this.store.getRetirementGeneration(service));
+    async setOAuthCredential(service, credential, connectionName, signal, retirementGeneration) {
+        const normalized = normalizeConnectionName(connectionName);
+        const generation = retirementGeneration ?? (await this.store.getRetirementGeneration(service, normalized));
         const storedCredential = await this.prepareOAuthCredential(service, credential, signal);
-        const stored = await this.store.setIfCurrentGeneration(service, storedCredential, generation);
+        const stored = await this.store.setIfCurrentGeneration(service, normalized, storedCredential, generation);
         if (!stored)
             throw new ConnectionError("connection_retired", "The connection was disconnected during authorization.");
         await this.recordHealth(stored, null);
         await this.connectionSaved(stored.id);
-        return this.createStoredConnectionSummary(this.getAvailableProvider(service), stored.id, storedCredential, stored);
+        return this.createStoredConnectionSummary(this.getAvailableProvider(service), stored.id, normalized, storedCredential, stored);
     }
     /** Capture the durable disconnect fence before sending the user to the provider. */
-    async getRetirementGeneration(service) {
-        return this.store.getRetirementGeneration(service);
+    async getRetirementGeneration(service, connectionName = defaultConnectionName) {
+        return this.store.getRetirementGeneration(service, normalizeConnectionName(connectionName));
     }
     async prepareOAuthCredential(service, credential, signal) {
         const provider = this.getAvailableProvider(service);
@@ -177,8 +201,9 @@ export class ConnectionService {
             ...this.mergeCredentialRuntimeData(provider, "oauth2", credential, validation),
         };
     }
-    async selectStoredConnection(service) {
-        return await this.store.get(service);
+    async selectStoredConnection(service, connectionName) {
+        const stored = await this.store.get(service, normalizeConnectionName(connectionName));
+        return stored?.enabled === false ? undefined : stored;
     }
     async getStoredConnection(id) {
         const connection = await this.store.getById(id);
@@ -188,10 +213,32 @@ export class ConnectionService {
     }
     async saveCredential(provider, credential, input) {
         this.assertNotCancelled(input.signal);
-        const stored = await this.store.set(provider.service, credential);
+        const connectionName = normalizeConnectionName(input.connectionName);
+        const stored = await this.store.set(provider.service, connectionName, credential);
         await this.recordHealth(stored, null);
         await this.connectionSaved(stored.id);
-        return this.createStoredConnectionSummary(provider, stored.id, credential, stored);
+        return this.createStoredConnectionSummary(provider, stored.id, connectionName, credential, stored);
+    }
+    /** Record a service-level health result (for example a custom MCP tool sync) on one stored connection. */
+    async markHealth(service, connectionName = defaultConnectionName, errorCode = null) {
+        const name = normalizeConnectionName(connectionName);
+        const stored = await this.store.get(service, name);
+        if (!stored || stored.enabled === false) return false;
+        return this.recordHealth(stored, errorCode);
+    }
+    async setConnectionEnabled(service, connectionNameInput = defaultConnectionName, enabled) {
+        const provider = this.getProvider(service);
+        const connectionName = normalizeConnectionName(connectionNameInput);
+        const stored = await this.store.get(service, connectionName);
+        if (!stored) {
+            throw new ConnectionError("connection_not_found", `${service} connection not found: ${connectionName}.`);
+        }
+        const updated = await this.store.setEnabled(service, connectionName, enabled === true);
+        if (!updated) {
+            throw new ConnectionError("connection_changed", "The connection changed before its state could be updated.");
+        }
+        const current = await this.store.get(service, connectionName);
+        return this.createConfiguredConnectionSummary(provider, current.id, current.connectionName, current.credential, current);
     }
     async recordHealth(connection, errorCode) {
         const checkedAt = new Date().toISOString();
@@ -210,16 +257,17 @@ export class ConnectionService {
      * Revalidate one stored credential through the provider's declared credential validator.
      * The health result is persisted without changing the connection revision or credential.
      */
-    async checkStoredConnection(service, signal) {
+    async checkStoredConnection(service, connectionName, signal) {
         const provider = this.getProvider(service);
-        const initial = await this.selectStoredConnection(service);
+        const initial = await this.selectStoredConnection(service, connectionName);
+        this.assertNamedConnection(provider, initial, connectionName);
         if (!initial || initial.credential.authType === "no_auth") {
             return {
                 checked: false,
                 ok: false,
                 connection: initial
-                    ? this.createConfiguredConnectionSummary(provider, initial.id, initial.credential, initial)
-                    : this.supportsAuth(provider, "no_auth") ? this.createNoAuthConnectionSummary(provider) : undefined,
+                    ? this.createConfiguredConnectionSummary(provider, initial.id, initial.connectionName, initial.credential, initial)
+                    : this.supportsAuth(provider, "no_auth") ? this.createNoAuthConnectionSummary(provider, normalizeConnectionName(connectionName)) : undefined,
             };
         }
         const validators = await this.providerLoader.loadCredentialValidators(service);
@@ -231,7 +279,7 @@ export class ConnectionService {
             return {
                 checked: false,
                 ok: false,
-                connection: this.createConfiguredConnectionSummary(provider, initial.id, initial.credential, initial),
+                connection: this.createConfiguredConnectionSummary(provider, initial.id, initial.connectionName, initial.credential, initial),
             };
         }
         let credential = initial.credential;
@@ -252,14 +300,14 @@ export class ConnectionService {
             if (signal?.aborted) throw error;
             errorCode = error instanceof ConnectionError ? error.code : "credential_verification_failed";
         }
-        const current = await this.selectStoredConnection(service);
+        const current = await this.selectStoredConnection(service, connectionName);
         if (!current || current.id !== initial.id) {
             return {
                 checked: false,
                 ok: false,
                 errorCode,
                 connection: current
-                    ? this.createConfiguredConnectionSummary(provider, current.id, current.credential, current)
+                    ? this.createConfiguredConnectionSummary(provider, current.id, current.connectionName, current.credential, current)
                     : undefined,
             };
         }
@@ -268,7 +316,7 @@ export class ConnectionService {
             checked: true,
             ok: !errorCode,
             errorCode,
-            connection: this.createConfiguredConnectionSummary(provider, current.id, current.credential, current),
+            connection: this.createConfiguredConnectionSummary(provider, current.id, current.connectionName, current.credential, current),
         };
     }
 
@@ -277,24 +325,23 @@ export class ConnectionService {
         if (!this.onConnected)
             return;
         const stored = await this.getStoredConnection(connectionId);
-        if (stored.credential.authType === "no_auth")
+        if (stored.enabled === false || stored.credential.authType === "no_auth")
             return;
-        const summary = this.createStoredConnectionSummary(this.getProvider(stored.service), stored.id, stored.credential, stored);
+        const summary = this.createStoredConnectionSummary(this.getProvider(stored.service), stored.id, stored.connectionName, stored.credential, stored);
         await this.onConnected(summary, stored.credential);
     }
-    async disconnect(service, options = {}) {
+    async disconnect(service, connectionNameInput = defaultConnectionName, options = {}) {
+        const connectionName = normalizeConnectionName(connectionNameInput);
         // The credential is read before the delete and revoked after it: a delete the store
         // refuses then ends nothing at the provider, where revoking first would leave a dead
         // grant behind a row that stays.
         let stored;
-        if (options.revoke === true) {
-            try {
-                stored = await this.store.get(service);
-            }
-            catch (error) {
-                this.logger?.warn({ service, error: describeError(error) }, "oauth token revocation skipped");
-                throw error;
-            }
+        try {
+            stored = await this.store.get(service, connectionName);
+        }
+        catch (error) {
+            this.logger?.warn({ service, connectionName, error: describeError(error) }, "oauth token revocation skipped");
+            throw error;
         }
         return this.credentials.withDisconnect(stored?.id, async () => {
             if (stored && stored.credential.authType === "oauth2") {
@@ -303,7 +350,7 @@ export class ConnectionService {
                 if (refresh) {
                     // A failed early refresh can leave the original access token usable for revocation.
                     const refreshed = await refresh.catch(() => credential);
-                    const current = await this.store.get(service);
+                    const current = await this.store.get(service, connectionName);
                     if (current?.id !== stored.id ||
                         current.credential.authType !== "oauth2" ||
                         current.credential.accessToken !== refreshed.accessToken ||
@@ -314,13 +361,13 @@ export class ConnectionService {
                     stored = current;
                 }
             }
-            await this.store.delete(service, stored);
+            await this.store.delete(service, connectionName, stored);
             const revoked = options.revoke !== true ? "skipped" : await this.revokeDeletedCredential(service, stored);
             const provider = this.catalog.providers.find((provider) => provider.service === service);
             if (provider && this.supportsAuth(provider, "no_auth")) {
-                return { ...(await this.connectWithoutAuth(service)), revoked };
+                return { ...(await this.connectWithoutAuth(service, { connectionName })), revoked };
             }
-            return { service, configured: false, revoked };
+            return { service, connectionName, configured: false, revoked };
         });
     }
     /** End a grant that was issued but never stored, such as one whose connection could not be saved. */
@@ -360,20 +407,22 @@ export class ConnectionService {
             return "failed";
         }
     }
-    createConfiguredConnectionSummary(provider, id, credential, connection) {
+    createConfiguredConnectionSummary(provider, id, connectionName, credential, connection) {
         if (credential.authType === "no_auth") {
             return {
-                ...this.createNoAuthConnectionSummary(provider),
+                ...this.createNoAuthConnectionSummary(provider, connectionName),
                 id,
                 virtual: false,
             };
         }
-        return this.createStoredConnectionSummary(provider, id, credential, connection);
+        return this.createStoredConnectionSummary(provider, id, connectionName, credential, connection);
     }
-    createStoredConnectionSummary(provider, id, credential, connection) {
+    createStoredConnectionSummary(provider, id, connectionName, credential, connection) {
         const summary = {
             id,
             service: provider.service,
+            connectionName,
+            enabled: connection?.enabled !== false,
             authType: credential.authType,
             configured: true,
             status: credential.authType === "oauth2" &&
@@ -382,6 +431,7 @@ export class ConnectionService {
                 ? "reauth_required"
                 : "active",
             virtual: false,
+            default: connectionName === defaultConnectionName,
             profile: credential.profile,
             ...(connection?.healthCheckedAt ? { healthCheckedAt: connection.healthCheckedAt } : {}),
             ...(connection?.healthErrorCode ? { healthErrorCode: connection.healthErrorCode } : {}),
@@ -397,13 +447,16 @@ export class ConnectionService {
         }
         return summary;
     }
-    createNoAuthConnectionSummary(provider) {
+    createNoAuthConnectionSummary(provider, connectionName = defaultConnectionName) {
         return {
-            id: `${provider.service}:public`,
+            id: `${provider.service}:${connectionName}`,
             service: provider.service,
+            connectionName,
+            enabled: true,
             authType: "no_auth",
             configured: true,
             virtual: true,
+            default: connectionName === defaultConnectionName,
             profile: this.createNoAuthProfile(provider),
         };
     }
@@ -554,6 +607,13 @@ export class ConnectionService {
     createDefaultDisplayName(provider, authType) {
         return `${provider.displayName} ${authType === "api_key" ? "API Key" : "Credential"}`;
     }
+}
+export function normalizeConnectionName(value) {
+    const name = value?.trim() || defaultConnectionName;
+    if (!connectionNamePattern.test(name)) {
+        throw new ConnectionError("invalid_connection_name", "connectionName must start with a letter or digit, contain only letters, digits, underscores, or hyphens, and be at most 64 characters.");
+    }
+    return name;
 }
 function normalizeGrantedScopes(value) {
     return [...new Set((value ?? []).map((scope) => scope.trim()).filter(Boolean))];

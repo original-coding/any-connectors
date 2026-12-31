@@ -59,7 +59,7 @@ export class WecomScanService {
     }
   }
 
-  async startScan() {
+  async startScan({ connectionName } = {}) {
     await this.ensureProviderAvailable();
     this.purge();
     const url = `${GENERATE_URL}?source=${encodeURIComponent(SOURCE)}&plat=${platformCode()}`;
@@ -90,6 +90,7 @@ export class WecomScanService {
     const expiresAt = this.now() + SCAN_TTL_MS;
     this.scans.set(scanId, {
       scode, expiresAt, status: "pending", polling: false, warned: false,
+      connectionName: typeof connectionName === "string" && connectionName.trim() ? connectionName.trim() : undefined,
     });
     this.logger.info("wecom_scan_started", {});
     return {
@@ -159,6 +160,7 @@ export class WecomScanService {
         await this.connectors.saveConnection("wecom_bot", {
           authType: "custom_credential",
           values: { botId, secret },
+          ...(scan.connectionName ? { connectionName: scan.connectionName } : {}),
         });
       } catch (error) {
         scan.status = "failed";

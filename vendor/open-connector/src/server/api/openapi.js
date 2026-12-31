@@ -147,7 +147,7 @@ export function createOpenApiDocument(options = {}) {
         }),
         "/v1/actions/{actionId}": runPath,
         "/mcp": createMcpPath(),
-        "/mcp/tools": getOperation("MCP", "List the four discovery-oriented MCP tools.", {
+        "/mcp/tools": getOperation("MCP", "List the five discovery-oriented MCP tools.", {
             type: "object",
             properties: {
                 tools: { type: "array", items: { type: "object", additionalProperties: true } },
@@ -302,6 +302,9 @@ export function createOpenApiDocument(options = {}) {
                 ConnectionSummary: jsonSchema.object({
                     id: jsonSchema.string({ description: "Stable local connection identifier." }),
                     service: jsonSchema.string({ description: "Provider service identifier." }),
+                    connectionName: jsonSchema.string({ description: "Stable local connection name." }),
+                    enabled: jsonSchema.boolean({ description: "Whether this connection is selectable by MCP and HTTP actions. Disabled connections remain in the local console." }),
+                    default: jsonSchema.boolean({ description: "Whether this is the default connection named default." }),
                     authType: jsonSchema.string({ description: "Connection authentication type." }),
                     configured: jsonSchema.boolean({ description: "Whether the provider is connected." }),
                     status: jsonSchema.string({ description: "Current connection status." }),
@@ -326,12 +329,26 @@ export function createOpenApiDocument(options = {}) {
                         description: "Completed OAuth consent state. Omitted for legacy and non-OAuth connections.",
                     }),
                 }, {
-                    required: ["id", "service", "authType", "configured", "virtual", "default", "profile"],
+                    required: ["id", "service", "connectionName", "enabled", "authType", "configured", "virtual", "default", "profile"],
                     additionalProperties: true,
                     description: "Local provider connection summary.",
                 }),
                 ErrorResponse: errorResponseSchema,
+                ConnectionStateRequest: jsonSchema.object({
+                    connectionName: jsonSchema.string({
+                        description: "Named local connection. Defaults to default.",
+                    }),
+                    enabled: jsonSchema.boolean({
+                        description: "Whether the connection is selectable by MCP and HTTP actions.",
+                    }),
+                }, {
+                    required: ["enabled"],
+                    description: "Enable or disable one named local connection without deleting its credential.",
+                }),
                 ConnectionUpsertRequest: jsonSchema.object({
+                    connectionName: jsonSchema.string({
+                        description: "Named local connection. Defaults to default.",
+                    }),
                     authType: jsonSchema.string({
                         description: "Connection auth type: no_auth, api_key, or custom_credential.",
                     }),
@@ -342,7 +359,7 @@ export function createOpenApiDocument(options = {}) {
                     },
                 }, {
                     required: ["authType"],
-                    description: "Default connection upsert request.",
+                    description: "Named connection upsert request.",
                 }),
                 OAuthClientConfigSummary: jsonSchema.object({
                     service: jsonSchema.string({ description: "Provider service identifier." }),
@@ -479,7 +496,7 @@ function createRunPath(concreteAction) {
         post: {
             tags: ["Catalog"],
             summary: "Execute a runtime action.",
-            description: "Use the action catalog to discover provider-specific input and output schemas. The action executes with the default connection. For a compact strongly typed OpenAPI document for one action, request /openapi.json?actionId=<actionId>.",
+            description: "Use the action catalog to discover provider-specific input and output schemas. The action executes with the default connection or the named connectionName. For a compact strongly typed OpenAPI document for one action, request /openapi.json?actionId=<actionId>.",
             parameters: [actionIdParameter],
             requestBody: actionRunBody(concreteAction ? concreteAction.inputSchema : jsonSchema.unknownObject("Action input matching the catalog schema. Omitted input is treated as {}."), concreteAction ? `Execution request for ${concreteAction.id}. Omitted input is treated as {}.` : "Generic action execution request."),
             responses: actionRunResponses(concreteAction ? concreteAction.outputSchema : jsonSchema.unknown("Action output matching the catalog schema.")),
@@ -491,7 +508,10 @@ function actionRunBody(input, description) {
         required: true,
         content: {
             "application/json": {
-                schema: jsonSchema.object({ input }, { description }),
+                schema: jsonSchema.object({
+                    input,
+                    connectionName: jsonSchema.string({ description: "Optional named connection. Omit it to use the default connection." }),
+                }, { description }),
             },
         },
     };
@@ -518,8 +538,8 @@ function createConnectionPath() {
     return {
         put: {
             tags: ["Connections"],
-            summary: "Create or replace the default local provider connection.",
-            description: "Each provider keeps one default connection. The accepted auth type and credential field keys are declared by the provider catalog auth metadata. Unknown fields are rejected.",
+            summary: "Create or replace a named local provider connection.",
+            description: "Providers can have multiple named connections; default selects the connection named default. The accepted auth type and credential field keys are declared by the provider catalog auth metadata. Unknown fields are rejected.",
             parameters: [serviceParameter],
             requestBody: {
                 required: true,
@@ -535,15 +555,35 @@ function createConnectionPath() {
                 404: jsonResponse({ $ref: "#/components/schemas/ErrorResponse" }),
             },
         },
+        patch: {
+            tags: ["Connections"],
+            summary: "Enable or disable one named provider connection.",
+            description: "Disabled connections are hidden from MCP list_connections, search availability, guide and action execution; their credentials remain stored in the local console.",
+            parameters: [serviceParameter],
+            requestBody: {
+                required: true,
+                content: {
+                    "application/json": {
+                        schema: { $ref: "#/components/schemas/ConnectionStateRequest" },
+                    },
+                },
+            },
+            responses: {
+                200: jsonResponse({ $ref: "#/components/schemas/ConnectionSummary" }),
+                400: jsonResponse({ $ref: "#/components/schemas/ErrorResponse" }),
+                404: jsonResponse({ $ref: "#/components/schemas/ErrorResponse" }),
+            },
+        },
         delete: {
             tags: ["Connections"],
-            summary: "Disconnect the default provider connection.",
+            summary: "Disconnect a named provider connection.",
             parameters: [serviceParameter],
             requestBody: {
                 required: false,
                 content: {
                     "application/json": {
                         schema: jsonSchema.object({
+                            connectionName: jsonSchema.string({ description: "Named connection. Defaults to default." }),
                             revoke: {
                                 type: "boolean",
                                 default: false,
@@ -624,6 +664,7 @@ function createOAuthAuthorizationPath() {
                     "application/json": {
                         schema: jsonSchema.object({
                             service: jsonSchema.string({ description: "Provider service identifier." }),
+                            connectionName: jsonSchema.string({ description: "Optional local connection name. Defaults to default." }),
                             clientId: jsonSchema.string({ description: "Optional OAuth app client id." }),
                             clientSecret: jsonSchema.string({ description: "Optional OAuth app client secret." }),
                             requestedScopes: jsonSchema.array(jsonSchema.string(), {
@@ -742,7 +783,7 @@ function createMcpPath() {
         post: {
             tags: ["MCP"],
             summary: "Handle stateless MCP JSON-RPC POST requests.",
-            description: "Stateless MCP endpoint exposing exactly four tools: list_apps, search_actions, get_action_guide, and execute_action. Actions execute with the default connection.",
+            description: "Stateless MCP endpoint exposing exactly five tools: list_apps, list_connections, search_actions, get_action_guide, and execute_action. Actions execute with the default connection or a named connection.",
             responses: {
                 "200": {
                     description: "MCP JSON-RPC response.",

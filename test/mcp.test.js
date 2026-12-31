@@ -83,7 +83,7 @@ test("通用远端 MCP：无认证服务可发现工具并执行", async (t) => 
     assert.equal(JSON.stringify(run.data).includes("auditPersisted"), false);
     assert.equal(JSON.stringify(run.data).includes("connectionName"), false);
 
-    // 单连接：同步时携带 connectionId 选择器被忽略，始终使用默认连接，不产生 500/第二份连接。
+    // 自定义 MCP 同步使用默认连接；connectionId 选择器被忽略，不产生 500/第二份连接。
     for (const connectionId of ["ghost-id", "hackernews:default", "default"]) {
       const synced = await ctx.json("/api/custom-mcp/team_inventory/sync", {
         method: "POST", body: { connectionId },
@@ -125,18 +125,26 @@ test("通用远端 MCP：Headers 鉴权通过 OpenConnector 连接保存，同�
     assert.equal(synced.response.status, 200, JSON.stringify(synced.data));
     detail = await ctx.json("/api/connectors/team_secret");
     assert.equal(detail.data.actions.some((action) => action.name === "echo"), true);
+    assert.ok(detail.data.connection.healthCheckedAt, "MCP 同步成功后应记录连接健康时间");
+    assert.equal(detail.data.connection.healthErrorCode, undefined);
     fake.control.failTools = true;
     const fail = await ctx.json("/api/connectors/team_secret/sync", { method: "POST", body: {} });
     assert.equal(fail.response.status, 200, JSON.stringify(fail.data));
     detail = await ctx.json("/api/connectors/team_secret");
     assert.equal(detail.data.actions.some((action) => action.name === "echo"), true);
     assert.ok(detail.data.customMcp.syncError);
+    assert.equal(detail.data.connection.healthErrorCode, "mcp_sync_failed");
+    const failedAt = detail.data.connection.healthCheckedAt;
+    assert.ok(failedAt);
     fake.control.failTools = false;
     const tested = await ctx.json("/api/connectors/team_secret/test", { method: "POST", body: {} });
     assert.equal(tested.response.status, 200, JSON.stringify(tested.data));
     assert.equal(tested.data.tested, true);
     assert.equal(tested.data.syncError, null);
     assert.equal(tested.data.actionCount, 1);
+    detail = await ctx.json("/api/connectors/team_secret");
+    assert.equal(detail.data.connection.healthErrorCode, undefined);
+    assert.ok(detail.data.connection.healthCheckedAt >= failedAt);
     const logs = await ctx.json("/api/logs");
     assert.equal(JSON.stringify(logs.data).includes("secret-mcp-key"), false);
   } finally { await ctx.cleanup(); await fake.close(); }

@@ -8,7 +8,7 @@
 本机单用户连接器网关：用最小配置把外部系统接入本机，让 Agent 通过本地 MCP 找到并调用这些系统的工具。
 
 - 核心链路对标 OpenConnector：从连接器接入流程，到 Agent 通过 MCP 找到某个连接器的工具并完成调用。
-- 运行时保持最小：本地单用户、回环访问、单 Token、单连接；只包含核心链路与接入体验所需能力。
+- 运行时保持最小：本地单用户、回环访问、单 Token、同一连接器多命名连接（默认连接 default，可单独停用）；只包含核心链路与接入体验所需能力。
 - 连接器包复用 OpenConnector Provider 包，允许最小接入适配；人工分发导入（内置包、本机目录、zip）是必需能力。
 - 连接器生态按业务需求持续扩展：优先复用上游 Provider，无现成 Provider 时按同一包格式实现；每个新连接器都完成接入、动作、MCP 与验收闭环。
 - 接入体验沿用 Provider/官方真实提供的引导、字段与帮助链接；凭据只留在本地。
@@ -26,10 +26,10 @@
 1. **核心链路对标 OpenConnector**：MCP、`/v1`、连接/凭据/OAuth/自定义 MCP、动作发现与执行沿用其已验证的实现与契约；最小运行时只做本地壳、接入体验、控制台与产品边界（鉴权、回环、越界路径、转发）。
 2. **连接器包复用优先**：Provider 代码不改写；只在包入口、元数据、引导、扫码、裁剪等边界做最小适配；偏差记录在 `connector.json` 的 `providerReference` 与验收记录。
 3. **人工分发导入**：仓库内置可选包、本机目录、zip 安装、资源包导出（已安装/随包 custom entry）、包独立版本号、随包重新安装同步、启用/禁用/卸载、包自带依赖、重建 runtime 时刷新本地模块缓存贯穿实现与验收；包内容变化必须递增 `connector.json` 的 `version`，由 `scripts/check-package-versions.mjs`（`npm run verify` 的前置检查）守护；单个启用包加载失败不阻断启动，失败包保持可查看、可导出、可禁用/卸载与可恢复。
-4. **MCP 工具面**：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；工具名、描述、schema、结果与错误语义沿用 OpenConnector；单连接使用默认连接。
+4. **MCP 工具面**：`list_apps`、`list_connections`、`search_actions`、`get_action_guide`、`execute_action`；工具名、描述、schema、结果与错误语义沿用 OpenConnector；默认连接为 `default`，可通过 `connectionName` 选择命名连接；停用的连接不出现在 MCP 列表/动作可用性/执行中。
 5. **可用性向 OpenConnector 学习**：字段引导、官网/帮助链接、OAuth/扫码/手动回退、校验/未验证、状态与错误提示、动作调试对齐其已验证流程；并执行 [连接器接入实施标准](docs/connector-onboarding-standard.md)。
 6. **运行时组成最小**：只包含 [技术设计](docs/technical-design.md) 第 3 节的目标能力；新增能力需属于核心链路与接入体验。
-7. **本地与安全默认**：只监听回环；单一本地 Token；单连接；凭据本地加密保存、不回显、不写日志；错误与验收证据脱敏；最小披露。
+7. **本地与安全默认**：只监听回环；单一本地 Token；同一连接器支持多个命名连接；凭据本地加密保存、不回显、不写日志；错误与验收证据脱敏；最小披露。
 8. **只保留当前版本**：直接更新/重置代码与文档，不写兼容层，不保留历史实现。
 9. **依赖审计**：新增依赖前说明用途、替代方案与体积代价；Provider 按需打包，不带入全量 Provider 生态；运行时只用 SQLite，不引入 PostgreSQL/`pg` 等目标外依赖。
 10. **验证与复核**：真实 MCP 客户端、原生基线对照、人工分发回归、无头 UI 检查；实现与最终验证分开复核（可用 code-review 技能）。

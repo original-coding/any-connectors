@@ -11,6 +11,7 @@ interface CustomMcpServiceOptions {
     /** Name and links shown on the consent screen when Connect registers its own OAuth client. */
     oauthClientMetadata?: McpOAuthClientMetadata;
     logger?: RuntimeLogger;
+    markConnectionHealth?: (service: string, connectionName: string, errorCode: string | null) => Promise<boolean>;
 }
 /** Owns registration and publication of complete MCP tool snapshots. */
 export declare class CustomMcpService {
@@ -19,6 +20,7 @@ export declare class CustomMcpService {
     private readonly oauthClientConfigs;
     private readonly oauthClientMetadata;
     private readonly logger?;
+    private readonly markConnectionHealth?;
     private readonly syncs;
     constructor(options: CustomMcpServiceOptions);
     get(service: string): CustomMcpRecord;

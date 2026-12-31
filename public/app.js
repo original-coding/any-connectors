@@ -387,7 +387,7 @@ async function renderConnectors() {
   if (!data || !Array.isArray(data.connectors)) throw new Error("连接器列表数据格式异常，请重试。");
   state.connectors = data.connectors;
   $("#view").innerHTML = `
-    ${pageHead("连接器", "已安装的 Provider 包、远端 MCP 服务与单连接配置。", `
+    ${pageHead("连接器", "已安装的 Provider 包、远端 MCP 服务与多命名连接配置。", `
       <button class="button" id="add-mcp">添加远端 MCP</button>
       <button class="button primary" id="install-package">安装 Provider 包</button>`)}
     <div class="toolbar">
@@ -592,29 +592,64 @@ function credentialCheckErrorText(code) {
     oauth_reauth_required: "OAuth 授权已失效，请重新连接。",
     oauth_token_expired: "OAuth 令牌已过期，请重新连接。",
     oauth_refresh_unavailable: "当前无法刷新 OAuth 令牌，请重新连接。",
+    mcp_sync_failed: "最近一次 MCP 工具同步失败，请检查连接与端点后重试。",
   })[code] || "最近一次检查失败，请检查凭据或稍后重试。";
 }
 
-function connectionCheckError(detail) {
-  const connection = detail.connection;
+function connectionCheckErrorFor(connection) {
   if (!connection) return undefined;
   return connection.healthErrorCode || (connection.status === "reauth_required" ? "oauth_reauth_required" : undefined);
 }
 
-function connectionValidationLabel(detail) {
-  const connection = detail.connection;
+function connectionCheckError(detail) {
+  return connectionCheckErrorFor(detail.connection);
+}
+
+function connectionValidationLabelFor(connection, detail) {
   if (!connection?.configured) return "";
   if (connection.authType === "no_auth") return "无需凭据";
-  if (connectionCheckError(detail)) return "凭据异常";
+  if (connection.enabled === false) return "已停用";
+  if (connectionCheckErrorFor(connection)) return connectionCheckErrorFor(connection) === "mcp_sync_failed" ? "连接异常" : "凭据异常";
   if (connection.authType === "oauth2") return "OAuth 已授权";
   if (detail.credentialValidation) return "已校验";
   return "未验证";
 }
 
+function connectionValidationLabel(detail) {
+  return connectionValidationLabelFor(detail.connection, detail);
+}
+
 function validationBadgeClass(label) {
   if (label === "已校验" || label === "OAuth 已授权") return "connected";
-  if (label === "未验证" || label === "凭据异常") return "red";
+  if (label === "未验证" || label === "凭据异常" || label === "连接异常") return "red";
   return "neutral";
+}
+
+function connectionRowsHtml(detail) {
+  const connections = Array.isArray(detail.connections) ? detail.connections : (detail.connection ? [detail.connection] : []);
+  if (!connections.length) {
+    return `<div class="alert warn">尚未连接。请在下方选择接入方式并填写/授权；凭据只保存在本机加密存储中。</div>`;
+  }
+  return `<div class="connection-list">${connections.map((connection) => {
+    const name = connection.connectionName || "default";
+    const validation = connectionValidationLabelFor(connection, detail);
+    const checkError = connectionCheckErrorFor(connection);
+    const profile = connection.profile?.displayName || connection.profile?.accountId || "";
+    const checked = connection.authType === "no_auth" ? "无需检查" : connection.enabled === false ? "已停用，不出现在 MCP 接口" : connection.healthCheckedAt ? `上次检查 ${formatTime(connection.healthCheckedAt)}` : "尚未检查";
+    return `<div class="connection-row" data-connection="${esc(name)}">
+      <div class="connection-main">
+        <div><strong>${esc(name)}</strong>${connection.default ? ` <span class="badge connected">默认</span>` : ""} <span class="tag">${esc(authLabel(connection.authType))}</span> <span class="badge ${validationBadgeClass(validation)}">${esc(validation || "未配置")}</span></div>
+        ${profile ? `<div class="small-text">${esc(profile)}</div>` : ""}
+        <div class="small-text">${esc(checked)}${connection.enabled === false || !checkError ? "" : ` · ${esc(credentialCheckErrorText(checkError))}`}</div>
+      </div>
+      ${connection.authType === "no_auth" ? "" : `<div class="row connection-actions">
+        ${detail.customMcp || connection.enabled === false ? "" : `<button class="button small" type="button" data-check-connection="${esc(name)}">检查</button>`}
+        <button class="button small" type="button" data-edit-connection="${esc(name)}" data-auth-type="${esc(connection.authType)}">编辑</button>
+        <button class="button small" type="button" data-toggle-connection="${esc(name)}" data-enabled="${connection.enabled !== false}">${connection.enabled === false ? "启用" : "停用"}</button>
+        <button class="button danger small" type="button"${connection.default ? ' id="delete-connection"' : ""} data-delete-connection="${esc(name)}">删除</button>
+      </div>`}
+    </div>`;
+  }).join("")}</div>`;
 }
 
 function overviewHtml(detail) {
@@ -625,20 +660,11 @@ function overviewHtml(detail) {
   const disabled = mcp?.enabled === false;
   return `
     <div class="panel" id="connection-panel">
-      <h3>连接</h3>
-      <p class="panel-sub">${detail.connection?.configured ? "当前已保存一份本机连接。凭据不会回显。" : "当前没有连接。保存时，若 Provider 提供校验器会先测试凭据；否则连接会标记为未验证。"}</p>
-      ${detail.connection?.configured ? `
-        <div class="kv">
-          <dt>连接类型</dt><dd>${esc(authLabel(detail.connection.authType))}</dd>
-          <dt>校验状态</dt><dd><span class="badge ${validationBadgeClass(validationLabel)}">${esc(validationLabel)}</span>${checkError ? `<span class="small-text"> ${esc(credentialCheckErrorText(checkError))}</span>` : detail.connection.authType === "no_auth" || detail.connection.authType === "oauth2" ? "" : detail.credentialValidation ? `<span class="small-text"> 保存时已通过 Provider 校验，失败不会覆盖旧连接。</span>` : `<span class="small-text"> 此 Provider 未声明凭据校验器，连接标记为未验证。</span>`}</dd>
-          <dt>最近检查</dt><dd>${mcp ? "由 MCP 同步状态判定" : detail.connection.authType === "no_auth" ? "无需检查" : detail.connection.healthCheckedAt ? esc(formatTime(detail.connection.healthCheckedAt)) : "尚未检查"}</dd>
-          ${detail.connection.profile?.displayName ? `<dt>账号</dt><dd>${esc(detail.connection.profile.displayName)}</dd>` : ""}
-          ${detail.connection.profile?.accountId ? `<dt>账号标识</dt><dd>${esc(detail.connection.profile.accountId)}</dd>` : ""}
-          ${detail.connection.profile?.grantedScopes?.length ? `<dt>Provider 授权范围</dt><dd>${esc(detail.connection.profile.grantedScopes.join(", "))}</dd>` : ""}
-        </div>
-        ${disabled ? `<div class="alert warn">服务已禁用，连接仍保留；重新启用后可继续使用。</div>` : ""}
-        <div class="row mt"><button class="button danger small" id="delete-connection">删除连接</button></div>
-      ` : `<div class="alert warn">尚未连接。请在下方选择接入方式并填写/授权；凭据只保存在本机加密存储中。</div>`}
+      <h3>连接 <span class="small-text">${(detail.connections || []).length ? `(${(detail.connections || []).length})` : ""}</span></h3>
+      <p class="panel-sub">同一连接器可配置多个命名连接；<code>default</code> 是默认连接，其他名称用于多账号。停用的连接保留凭据，但不出现在 MCP 接口和动作执行中。凭据不会回显。</p>
+      ${connectionRowsHtml(detail)}
+      ${disabled ? `<div class="alert warn">服务已禁用，连接仍保留；重新启用后可继续使用。</div>` : ""}
+      <p class="hint">在下方填写连接名称并保存；留空使用 <code>default</code>。保存已有名称会更新该连接。默认连接停用后，未指定 connectionName 的调用会失败。</p>
     </div>
     <div class="panel" id="onboarding-panel">
       <h3>接入</h3>
@@ -674,10 +700,69 @@ function overviewHtml(detail) {
 }
 
 function bindOverview(detail) {
-  $("#delete-connection")?.addEventListener("click", async () => {
-    const ok = await confirmDialog({ title: "删除连接", message: "删除本地连接后，凭据将从本机移除；远端账号授权不会被撤销。", confirmLabel: "删除", danger: true });
-    if (!ok) return;
-    await runSimple(`/api/connectors/${encodeURIComponent(detail.service)}/connection`, "删除连接", "DELETE");
+  $("#connection-panel")?.addEventListener("click", async (event) => {
+    const checkButton = event.target.closest("[data-check-connection]");
+    if (checkButton) {
+      const name = checkButton.dataset.checkConnection;
+      setBusy(checkButton, true, "检查中…");
+      try {
+        const result = await api(`/api/connectors/${encodeURIComponent(detail.service)}/connection/check`, { method: "POST", body: { connectionName: name } });
+        if (!result.checked) toast("此 Provider 未声明凭据校验器，无法执行检查。", "warn");
+        else if (result.ok) toast(`${name} 连接检查通过。`, "ok");
+        else toast(`${name} 连接检查失败：${credentialCheckErrorText(result.errorCode)}`, "error");
+        await renderDetail();
+      } catch (error) {
+        toast(error.message || "连接检查失败。", "error");
+        setBusy(checkButton, false);
+      }
+      return;
+    }
+    const editButton = event.target.closest("[data-edit-connection]");
+    if (editButton) {
+      const name = editButton.dataset.editConnection;
+      const input = $("#connection-name");
+      if (input) {
+        input.value = name;
+        const typeSelect = $("#auth-type");
+        if (typeSelect && editButton.dataset.authType && [...typeSelect.options].some((option) => option.value === editButton.dataset.authType)) {
+          typeSelect.value = editButton.dataset.authType;
+          typeSelect.dispatchEvent(new Event("change"));
+        }
+        input.scrollIntoView({ block: "center" });
+        input.focus();
+      }
+      return;
+    }
+    const toggleButton = event.target.closest("[data-toggle-connection]");
+    if (toggleButton) {
+      const name = toggleButton.dataset.toggleConnection;
+      const enabled = toggleButton.dataset.enabled !== "true";
+      setBusy(toggleButton, true, enabled ? "启用中…" : "停用中…");
+      try {
+        await api(`/api/connectors/${encodeURIComponent(detail.service)}/connection`, { method: "PATCH", body: { connectionName: name, enabled } });
+        toast(`连接 ${name} 已${enabled ? "启用" : "停用"}。`, "ok");
+        await renderDetail();
+      } catch (error) {
+        toast(error.message || "连接状态更新失败。", "error");
+        setBusy(toggleButton, false);
+      }
+      return;
+    }
+    const deleteButton = event.target.closest("[data-delete-connection]");
+    if (deleteButton) {
+      const name = deleteButton.dataset.deleteConnection;
+      const ok = await confirmDialog({ title: "删除连接", message: `删除连接 ${name} 后，凭据将从本机移除；远端账号授权不会被撤销。`, confirmLabel: "删除", danger: true });
+      if (!ok) return;
+      setBusy(deleteButton, true, "删除中…");
+      try {
+        await api(`/api/connectors/${encodeURIComponent(detail.service)}/connection`, { method: "DELETE", body: { connectionName: name } });
+        toast(`连接 ${name} 已删除。`, "ok");
+        await renderDetail();
+      } catch (error) {
+        toast(error.message || "连接删除失败。", "error");
+        setBusy(deleteButton, false);
+      }
+    }
   });
   $("#sync-mcp")?.addEventListener("click", async (event) => {
     const button = event.currentTarget;
@@ -755,7 +840,9 @@ function renderConnectionForm(detail) {
   const methods = detail.authMethods || [];
   if (!methods.length) { container.innerHTML = `<p class="small-text">Provider 未声明可用的连接方式。</p>`; return; }
   const select = methods.length > 1 ? `<div class="field"><label for="auth-type">连接方式</label><select id="auth-type">${methods.map((auth) => `<option value="${esc(auth.type)}">${esc(auth.label || authLabel(auth.type))}</option>`).join("")}</select></div>` : "";
-  container.innerHTML = `${wecomScanHtml(detail)}${select}<div id="auth-fields"></div>`;
+  container.innerHTML = `${wecomScanHtml(detail)}
+    <div class="field"><label for="connection-name">连接名称</label><input id="connection-name" class="input" placeholder="default" autocomplete="off"><p class="help">留空使用默认连接 <code>default</code>；多个账号使用不同名称，例如 <code>work</code>。保存同名连接会更新该连接。</p></div>
+    ${select}<div id="auth-fields"></div>`;
   $("#start-wecom-scan")?.addEventListener("click", () => openWecomScanModal());
   const typeSelect = $("#auth-type", container);
   const drawFields = () => {
@@ -831,7 +918,8 @@ function bindCredentialForm(detail, auth) {
     showError(errorNode, "");
     setBusy(button, true, type === "no_auth" ? "启用中…" : detail.credentialValidation ? "校验中…" : "保存中…");
     try {
-      await api(`/api/connectors/${encodeURIComponent(detail.service)}/connection`, { method: "PUT", body: { authType: type, values } });
+      const connectionName = $("#connection-name")?.value.trim();
+      await api(`/api/connectors/${encodeURIComponent(detail.service)}/connection`, { method: "PUT", body: { authType: type, values, ...(connectionName ? { connectionName } : {}) } });
       toast(type === "no_auth" ? "无需凭据连接已启用。" : detail.credentialValidation ? "连接已通过校验并保存。" : "连接已保存，当前标记为未验证。", "ok");
       await renderDetail();
     } catch (error) {
@@ -957,14 +1045,18 @@ function bindOAuthForm(detail, auth) {
       return;
     }
     const optionIds = $$("[data-auth-option]:checked").map((input) => input.dataset.authOption);
+    const connectionName = $("#connection-name")?.value.trim();
     setBusy(button, true, "生成授权链接…");
     try {
       const result = await api(`/api/connectors/${encodeURIComponent(detail.service)}/oauth/start`, {
         method: "POST",
-        body: optionIds.length ? { authorizationOptionIds: optionIds } : {},
+        body: {
+          ...(connectionName ? { connectionName } : {}),
+          ...(optionIds.length ? { authorizationOptionIds: optionIds } : {}),
+        },
       });
       setBusy(button, false);
-      openOAuthModal(detail, result, client);
+      openOAuthModal(detail, result, client, connectionName);
     } catch (error) {
       showError(errorNode(), error.message || "OAuth 授权启动失败。");
       toast(error.message || "OAuth 授权启动失败。", "error");
@@ -973,7 +1065,8 @@ function bindOAuthForm(detail, auth) {
   });
 }
 
-function openOAuthModal(detail, result, client) {
+function openOAuthModal(detail, result, client, connectionName) {
+  const targetName = connectionName || "default";
   const authUrl = safeHttpUrl(result.authorizationUrl);
   if (!authUrl) { toast("Provider 返回的授权地址不是有效的 http(s) 地址。", "error"); return; }
   const redirect = client.expectedRedirectUri || `${location.origin}/oauth/callback`;
@@ -1000,7 +1093,9 @@ function openOAuthModal(detail, result, client) {
     if (finished || !$("#refresh-oauth")) return false;
     try {
       const latest = await api(`/api/connectors/${encodeURIComponent(detail.service)}`);
-      if (latest.connection?.configured && latest.connection.authType === "oauth2") {
+      const target = (latest.connections || []).find((connection) => (connection.connectionName || "default") === targetName)
+        || (targetName === "default" ? latest.connection : undefined);
+      if (target?.configured && target.authType === "oauth2") {
         stop();
         setStatus("授权成功，连接已建立。", "ok");
         toast("OAuth 授权完成，连接已建立。", "ok");
@@ -1033,7 +1128,8 @@ function openWecomScanModal() {
   const start = async () => {
     let scan;
     try {
-      scan = await api("/api/connectors/wecom_bot/scan", { method: "POST", body: {} });
+      const connectionName = $("#connection-name")?.value.trim();
+      scan = await api("/api/connectors/wecom_bot/scan", { method: "POST", body: connectionName ? { connectionName } : {} });
     } catch (error) {
       showError("#wecom-scan-error", `生成二维码失败：${error.message || "请稍后重试。"} 你仍可切换到「自定义凭据」手动填写 Bot ID 和 Secret。`);
       toast(error.message || "生成二维码失败。", "error");
@@ -1748,7 +1844,7 @@ async function renderAgent() {
         <dt>HTTP /v1</dt><dd><code id="v1-endpoint">${esc(origin)}/v1</code></dd>
         <dt>OpenAPI</dt><dd><a id="openapi-link" href="${esc(origin)}/openapi.json" target="_blank" rel="noopener noreferrer">${esc(origin)}/openapi.json ↗</a></dd>
       </dl>
-      <p class="hint">MCP 固定暴露 4 个元工具：list_apps、search_actions、get_action_guide、execute_action。HTTP /v1 提供等价能力；OpenAPI 文档可直接在新标签页打开。</p>
+      <p class="hint">MCP 固定暴露 5 个元工具：list_apps、list_connections、search_actions、get_action_guide、execute_action。HTTP /v1 提供等价能力；OpenAPI 文档可直接在新标签页打开。</p>
     </div>
     <div class="panel">
       <h3>运行时 Token</h3>
@@ -1758,11 +1854,11 @@ async function renderAgent() {
     </div>
     <div class="panel">
       <h3>MCP 配置片段</h3>
-      <p class="panel-sub">仅需 MCP 地址与 Authorization: Bearer Token；单连接默认连接，不需要其它参数。将以下片段放入支持 MCP 的本地客户端配置；若客户端将 Token 保存到其他位置，请自行按最小披露处理。</p>
+      <p class="panel-sub">仅需 MCP 地址与 Authorization: Bearer Token。多连接时先用 list_connections 查看 connectionName，再传给 get_action_guide/execute_action；不指定时使用默认连接 default。将以下片段放入支持 MCP 的本地客户端配置；若客户端将 Token 保存到其他位置，请自行按最小披露处理。</p>
       <div class="code-block" id="mcp-config">${esc(config)}<button class="copy-button" id="copy-config">复制</button></div>
     </div>
     <div class="panel">
-      <div class="row between"><div><h3>MCP 工具与发现顺序（与 /mcp/tools 一致）</h3><p class="panel-sub">发现顺序：list_apps → search_actions → get_action_guide → execute_action。搜索只返回摘要；需要参数说明与 schema 时调用 get_action_guide，再按指南调用 execute_action。单连接：所有工具都使用默认连接，不需要选择账号或连接名。</p></div><button class="button small" id="retry-agent" type="button">刷新工具清单</button></div>
+      <div class="row between"><div><h3>MCP 工具与发现顺序（与 /mcp/tools 一致）</h3><p class="panel-sub">发现顺序：list_apps → list_connections → search_actions → get_action_guide → execute_action。搜索只返回摘要；需要参数说明与 schema 时调用 get_action_guide，再按指南调用 execute_action。同一服务有多个连接时，用 list_connections 返回的 connectionName 选择账号；不传时使用默认连接 default。</p></div><button class="button small" id="retry-agent" type="button">刷新工具清单</button></div>
       ${toolsHtml}
       <p class="hint">工具名称、标题与说明直接读取运行时 /mcp/tools，与真实 tools/list 同源；本页不展示额外参数。</p>
     </div>`;

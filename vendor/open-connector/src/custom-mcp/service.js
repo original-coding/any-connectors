@@ -10,6 +10,7 @@ export class CustomMcpService {
     oauthClientConfigs;
     oauthClientMetadata;
     logger;
+    markConnectionHealth;
     syncs = new Map();
     constructor(options) {
         this.catalog = options.catalog;
@@ -17,6 +18,7 @@ export class CustomMcpService {
         this.oauthClientConfigs = options.oauthClientConfigs;
         this.oauthClientMetadata = options.oauthClientMetadata ?? { clientName: DEFAULT_MCP_OAUTH_CLIENT_NAME };
         this.logger = options.logger;
+        this.markConnectionHealth = options.markConnectionHealth;
     }
     get(service) {
         const record = this.catalog.getRecord(service);
@@ -140,9 +142,13 @@ export class CustomMcpService {
             return;
         // Consent and credentials have already been saved; synchronization failures must not undo them.
         try {
-            await this.sync(record.service, credential);
+            const result = await this.sync(record.service, credential);
+            try { await this.markConnectionHealth?.(record.service, summary.connectionName, result.syncError ? "mcp_sync_failed" : null); }
+            catch { /* health persistence is best effort here */ }
         }
         catch {
+            try { await this.markConnectionHealth?.(record.service, summary.connectionName, "mcp_sync_failed"); }
+            catch { /* health persistence is best effort here */ }
             this.logger?.warn({ service: record.service }, "MCP tool synchronization failed after saving the connection; retry from the service settings.");
         }
     }

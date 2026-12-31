@@ -227,7 +227,7 @@ test("鉴权：公开路径、401 形状与非法 Token", async () => {
     });
     const mcpTools = await ctx.json("/mcp/tools");
     assert.equal(mcpTools.response.status, 200);
-    assert.equal(mcpTools.data.tools.length, 4);
+    assert.equal(mcpTools.data.tools.length, 5);
   } finally {
     await ctx.cleanup();
   }
@@ -279,12 +279,11 @@ test("MCP 原始传输转发：方法、Accept/Content-Type 与解析错误由 r
     assert.deepEqual(initialize.body.result.serverInfo, { name: "oomol-connect", version: "0.1.0" });
     assert.deepEqual(Object.keys(initialize.body.result.capabilities), ["tools"]);
     assert.match(initialize.body.result.instructions, /list_apps/);
-    assert.doesNotMatch(initialize.body.result.instructions, /list_connections|\bpolicy\b|connectionName|audit/i);
+    assert.doesNotMatch(initialize.body.result.instructions, /\bpolicy\b|audit/i);
 
     const listed = await mcpRaw(ctx, "tools/list", {});
     assert.equal(listed.status, 200);
     assert.deepEqual(listed.body.result.tools.map((tool) => tool.name), MCP_TOOLS);
-    assert.equal(JSON.stringify(listed.body).includes("list_connections"), false);
 
     const getMcp = await ctx.json("/mcp", { method: "GET" });
     assert.equal(getMcp.response.status, 405);
@@ -329,7 +328,7 @@ test("MCP 原始传输转发：方法、Accept/Content-Type 与解析错误由 r
   }
 });
 
-test("OpenAPI：公开发现文档恰为 23 条目标路径，/mcp 描述 4 工具且无禁用词", async () => {
+test("OpenAPI：公开发现文档恰为 23 条目标路径，/mcp 描述 5 工具且无禁用词", async () => {
   const ctx = await makeApp();
   try {
     const anonymous = await ctx.json("/openapi.json", { token: null });
@@ -364,13 +363,11 @@ test("OpenAPI：公开发现文档恰为 23 条目标路径，/mcp 描述 4 工�
     for (const name of MCP_TOOLS) {
       assert.match(mcpPost.description ?? "", new RegExp(`\\b${name}\\b`));
     }
-    assert.doesNotMatch(JSON.stringify(document.paths["/mcp"]), /list_connections/);
-    assert.doesNotMatch(JSON.stringify(document.paths["/mcp/tools"]), /list_connections/);
 
     const actionPost = document.paths["/v1/actions/{actionId}"].post;
     const requestSchema = actionPost.requestBody.content["application/json"].schema;
-    assert.deepEqual(Object.keys(requestSchema.properties).sort(), ["input"]);
-    assert.equal(JSON.stringify(actionPost).includes("connectionName"), false);
+    assert.deepEqual(Object.keys(requestSchema.properties).sort(), ["connectionName", "input"]);
+    assert.equal(JSON.stringify(actionPost).includes("connectionName"), true);
     assert.equal(JSON.stringify(actionPost).includes("redactInputPaths"), false);
     assert.equal(JSON.stringify(actionPost).includes("Idempotency"), false);
     assert.equal(JSON.stringify(actionPost).includes("executionId"), false);
@@ -381,12 +378,12 @@ test("OpenAPI：公开发现文档恰为 23 条目标路径，/mcp 描述 4 工�
 
     const openapiText = JSON.stringify(document);
     const banned = [
-      "list_connections", "connectionName", "redactInputPaths", "executionId", "auditPersisted",
+      "redactInputPaths", "executionId", "auditPersisted",
       "remoteExecutionId", "Idempotency", "idempotency", "/api/runs", "/api/files", "/api/trigger",
       "/api/marketplace", "/api/oauth-clients", "/api/runtime-tokens", "/api/runtime-policy", "/api/scopes",
       "/v1/proxy", "/v1/apps", "/v1/connections", "/v1/connection-requests", "/api/oauth/connection-requests",
       "/oauth/mcp", "/oauth/jwks", "/.well-known", "/oauth/saas", "/docs", "Execution Policy",
-      "execution policy", "named connection", "multiple accounts", "SaaS", "marketplace", "transit", "audit",
+      "execution policy", "SaaS", "marketplace", "transit", "audit",
       "trigger", "proxy",
     ];
     for (const word of banned) {
@@ -652,7 +649,6 @@ test("OpenAPI 列出的控制面路径经边缘可达，禁用路径与适配器
     const connections = await ctx.json("/api/connections");
     assert.equal(connections.response.status, 200);
     assert.ok(Array.isArray(connections.data));
-    assert.equal(connections.data.every((entry) => !("connectionName" in entry) && !("default" in entry)), true);
     probed.add("/api/connections/{service}");
     const connectionSecret = "edge-control-plane-secret";
     const saved = await ctx.json("/api/connections/probe_cred", {

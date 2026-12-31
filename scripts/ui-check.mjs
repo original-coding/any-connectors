@@ -503,16 +503,43 @@ try {
   await page.click("#save-connection");
   await page.waitForSelector(".detail-head .badge.connected");
   await waitText("已校验");
-  await waitText("当前已保存一份本机连接");
+  await waitText("同一连接器可配置多个命名连接");
   await assertNoText([fakeGitlabToken, fakeGitlabWrongToken], "GitLab 已连接详情");
   if (!gitlabCalls.some((call) => call.path === "/api/v4/user")) throw new Error("假 GitLab 未收到 /api/v4/user 校验请求。");
+
+  // 同一连接器多命名连接：新增 work，列表中与 default 并存，删除 work 保留 default。
+  await switchAuth("api_key");
+  await page.fill("#connection-name", "work");
+  await page.fill("#cred-apiKey", fakeGitlabToken);
+  await page.fill("#cred-baseUrl", fakeBaseUrl);
+  await page.click("#save-connection");
+  await page.waitForSelector('[data-connection="work"]');
+  const gitlabConnections = await authedJson("/api/connections");
+  if (gitlabConnections.data.filter((entry) => entry.service === "gitlab").length !== 2) throw new Error("GitLab 应保存 default 与 work 两个连接。");
+
+  // 停用 default：凭据保留、服务仍可由 work 使用，但 MCP 不应再返回 default。
+  await page.click('[data-toggle-connection="default"]');
+  await page.waitForSelector('[data-toggle-connection="default"][data-enabled="false"]', { timeout: 10_000 });
+  await waitText("已停用");
+  const gitlabDisabled = await authedJson("/api/connections");
+  if (gitlabDisabled.data.find((entry) => entry.service === "gitlab" && entry.connectionName === "default")?.enabled !== false) throw new Error("默认连接停用后后台状态应为 enabled=false。");
+  await page.click('[data-toggle-connection="default"]');
+  await page.waitForSelector('[data-toggle-connection="default"][data-enabled="true"]', { timeout: 10_000 });
+  if ((await authedJson("/api/connections")).data.find((entry) => entry.service === "gitlab" && entry.connectionName === "default")?.enabled !== true) throw new Error("默认连接重新启用后后台状态应为 enabled=true。");
+
+  await page.click('[data-delete-connection="work"]');
+  await page.click(".modal [data-ok]");
+  await page.waitForFunction(() => !document.querySelector('[data-connection="work"]'));
+  const afterDeletingWork = await authedJson("/api/connections");
+  const remainingGitlab = afterDeletingWork.data.filter((entry) => entry.service === "gitlab");
+  if (remainingGitlab.length !== 1 || remainingGitlab[0].connectionName !== "default") throw new Error("删除 work 后应保留 default 连接。");
   await runAction({ search: "get_current_user", actionId: "gitlab.get_current_user", input: {} });
   await page.waitForFunction(() => document.querySelector("#action-output")?.textContent?.includes("ui-gitlab-bot"), undefined, { timeout: 30_000 });
   await waitText("执行成功");
   await assertNoAuditIds("GitLab 动作调试成功结果");
   await clearModal();
   await checkLinks("GitLab 详情");
-  pass("GitLab 自建实例 URL + PAT 字段引导、校验失败脱敏、校验保存与真实动作执行");
+  pass("GitLab 自建实例 URL + PAT 字段引导、校验失败脱敏、校验保存、多命名连接启停与真实动作执行");
   await page.click("#uninstall");
   await page.click(".modal [data-ok]");
   await page.waitForSelector("#install-package");
@@ -545,8 +572,8 @@ try {
   await page.click("#save-connection");
   await page.waitForSelector(".detail-head .badge.connected");
   await waitText("已校验");
-  await waitText("当前已保存一份本机连接");
-  await waitText("最近检查");
+  await waitText("同一连接器可配置多个命名连接");
+  await waitText("上次检查");
   await waitText("Provider 包");
   await waitText("OpenConnector 兼容 REST Provider 包；禅道 21.7.9 只读接口");
   await assertNoText([fakeToken, fakePassword, wrongPassword], "禅道已连接详情");
@@ -1061,7 +1088,7 @@ try {
   await page.click("#disable");
   await page.waitForSelector(".detail-head .badge.disabled");
   await page.waitForSelector("#delete-connection");
-  await waitText("当前已保存一份本机连接");
+  await waitText("同一连接器可配置多个命名连接");
   await page.click("#disable");
   await page.waitForSelector(".detail-head .badge.connected");
   await openTab("actions");
@@ -1206,11 +1233,11 @@ try {
   pass("自定义 MCP（OAuth2）自动发现失败提示、手动端点创建、配置回显与授权入口");
 
   // -------------------------------------------------------------------------
-  // 8. Agent 接入页：端点、Token、配置片段、4 工具与 /mcp/tools 一致、失败态、轮换
+  // 8. Agent 接入页：端点、Token、配置片段、5 工具与 /mcp/tools 一致、失败态、轮换
   // -------------------------------------------------------------------------
   const toolsResponse = await authedJson("/mcp/tools");
   const expectedTools = toolsResponse.data.tools;
-  if (expectedTools.map((tool) => tool.name).join(",") !== "list_apps,search_actions,get_action_guide,execute_action") throw new Error("/mcp/tools 应恰为 4 个目标工具。");
+  if (expectedTools.map((tool) => tool.name).join(",") !== "list_apps,list_connections,search_actions,get_action_guide,execute_action") throw new Error("/mcp/tools 应恰为 5 个目标工具。");
   // 先模拟核心信息失败，再模拟 /mcp/tools 失败与空清单：页面应显示错误/空态与重试入口，而不是空白或丢失端点/Token。
   let agentToolsMode = "fail";
   await page.route("**/mcp/tools", async (route) => {
@@ -1267,8 +1294,8 @@ try {
   }
   const agentText = await bodyText();
   if (!/list_apps[\s\S]*search_actions[\s\S]*get_action_guide[\s\S]*execute_action/.test(agentText)) throw new Error("Agent 页应展示发现顺序 list_apps → search_actions → get_action_guide → execute_action。");
-  if (!/默认连接/.test(agentText)) throw new Error("Agent 页应说明单连接默认连接行为。");
-  if (agentText.includes("list_connections") || agentText.includes("connectionName")) throw new Error("Agent 页不应出现已移除的多连接参数。");
+  if (!/默认连接/.test(agentText)) throw new Error("Agent 页应说明默认连接行为。");
+  if (!agentText.includes("list_connections") || !agentText.includes("connectionName")) throw new Error("Agent 页应说明多连接参数。");
   if ((await page.textContent("#mcp-endpoint")).trim() !== `${origin}/mcp`) throw new Error("Agent 页 MCP 地址不正确。");
   if ((await page.textContent("#v1-endpoint")).trim() !== `${origin}/v1`) throw new Error("Agent 页 /v1 地址不正确。");
   const openapiHref = await page.getAttribute("#openapi-link", "href");
@@ -1277,7 +1304,7 @@ try {
   // 配置片段严格等于 URL + Authorization: Bearer Token，不包含其它参数。
   const configText = await page.textContent("#mcp-config");
   if (!configText.includes(`${origin}/mcp`) || !configText.includes(`Bearer ${token}`)) throw new Error("MCP 配置片段应包含 MCP URL 与 Bearer Token。");
-  if (configText.includes("connectionName") || configText.includes("list_connections")) throw new Error("MCP 配置片段不应包含不存在的参数。");
+  if (configText.includes("connectionName") || configText.includes("list_connections")) throw new Error("MCP 配置片段不应包含连接选择参数。");
   const configJson = await page.evaluate(() => document.querySelector("#mcp-config")?.firstChild?.nodeValue || "");
   let parsedConfig;
   try { parsedConfig = JSON.parse(configJson); } catch { throw new Error("MCP 配置片段应为合法 JSON。"); }
@@ -1292,7 +1319,7 @@ try {
   const openapiResponse = await fetch(`${origin}/openapi.json`);
   if (!openapiResponse.ok) throw new Error(`OpenAPI 文档不可公开访问（${openapiResponse.status}）。`);
   const openapiDoc = await openapiResponse.json();
-  if (!openapiDoc.paths?.["/mcp"] || !openapiDoc.paths?.["/v1/health"] || JSON.stringify(openapiDoc).includes("list_connections")) throw new Error("OpenAPI 文档应与实际暴露的 MCP 与 /v1 一致。");
+  if (!openapiDoc.paths?.["/mcp"] || !openapiDoc.paths?.["/v1/health"] || !JSON.stringify(openapiDoc).includes("list_connections")) throw new Error("OpenAPI 文档应与实际暴露的 MCP 与 /v1 一致。");
   const healthResponse = await fetch(`${origin}/v1/health`, { headers: { authorization: `Bearer ${token}` } });
   if (healthResponse.status !== 200) throw new Error(`Agent 页展示的 /v1 地址不可用（${healthResponse.status}）。`);
   const [openapiPage] = await Promise.all([page.context().waitForEvent("page"), page.click("#openapi-link")]);
@@ -1300,7 +1327,7 @@ try {
   await openapiPage.waitForFunction(() => document.body.innerText.includes('"/mcp"'), undefined, { timeout: 20_000 });
   const openapiPageText = await openapiPage.evaluate(() => document.body.innerText);
   await openapiPage.close();
-  if (!openapiPageText.includes('"/v1/health"') || openapiPageText.includes("list_connections")) throw new Error("新标签页中的 OpenAPI 文档内容不正确。");
+  if (!openapiPageText.includes('"/v1/health"') || !openapiPageText.includes("list_connections")) throw new Error("新标签页中的 OpenAPI 文档内容不正确。");
   await page.waitForSelector("#copy-token");
   await page.waitForSelector("#copy-config");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
@@ -1366,7 +1393,7 @@ try {
     }
   }, { saved: agentShotOriginal, currentToken: newToken });
   await page.unroute("**/mcp/tools");
-  pass("Agent 页端点/OpenAPI 新窗口、配置片段仅 URL+Token、4 工具与 /mcp/tools 及 tools/list 一致、发现顺序/默认连接、失败/空态/重试、Token 查看/复制/轮换与旧 Token 失效");
+  pass("Agent 页端点/OpenAPI 新窗口、配置片段仅 URL+Token、5 工具与 /mcp/tools 及 tools/list 一致、发现顺序/默认连接、失败/空态/重试、Token 查看/复制/轮换与旧 Token 失效");
 
   // -------------------------------------------------------------------------
   // 9. 设置页：版本/数据目录/公开地址、运行时 Token（遮蔽/复制/轮换）、备份恢复、重置入口、日志脱敏与无死链

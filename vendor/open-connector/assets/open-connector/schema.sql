@@ -1,20 +1,25 @@
--- Minimal runtime schema: one default connection per provider, OAuth client
+-- Minimal runtime schema: named connections per provider, OAuth client
 -- configuration and pending state, connection retirement fence, and custom MCP
--- services with their tool snapshots. No multi-connection, run audit, policy,
--- token, trigger, marketplace, SaaS or connection-request tables.
+-- services with their tool snapshots. No run audit, policy, token, trigger,
+-- marketplace, SaaS or connection-request tables.
 create table if not exists connections (
-  service text primary key,
-  id text not null unique,
+  id text primary key,
   revision text not null,
+  service text not null,
+  connection_name text not null,
   value text not null,
   updated_at text not null,
+  enabled integer not null default 1,
   health_checked_at text,
-  health_error text
+  health_error text,
+  unique (service, connection_name)
 );
 
 create table if not exists connection_retirements (
-  service text primary key,
-  generation text not null
+  service text not null,
+  connection_name text not null,
+  generation text not null,
+  primary key (service, connection_name)
 );
 
 create table if not exists oauth_client_configs (
@@ -27,7 +32,8 @@ create table if not exists oauth_states (
   state text primary key,
   value text not null,
   created_at text not null,
-  service text not null
+  service text not null,
+  connection_name text not null
 );
 
 create table if not exists custom_mcp (

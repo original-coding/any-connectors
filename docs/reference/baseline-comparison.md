@@ -19,20 +19,20 @@
 - 鉴权：admin 与 runtime 双 Token；`/openapi.json` 原生不公开；`/v1/health` 需 Token。
 - 存储：SQLite 完整迁移 schema，含 `runs`、`runtime_tokens` 等表；可选 PostgreSQL。
 
-## 3. 5 工具 → 4 工具适配
+## 3. 5 工具保留与差异
 
 | 原生工具 | 当前实现 | 变化 |
 | --- | --- | --- |
 | `list_apps` | 保留 | 参数与结果形状沿用；说明去掉策略措辞 |
-| `list_connections` | 删除 | 单连接使用唯一默认连接，不提供连接列表/选择 |
+| `list_connections` | 保留 | 只返回已启用连接，返回 `connectionName/accountLabel/default/available`；不返回凭据 |
 | `search_actions` | 保留 | 参数与摘要结果沿用；`available` 仍依据本地连接状态 |
-| `get_action_guide` | 保留并适配 | 仅 `actionId`；`capability` 去 `policy`，增加 `inputSchema`/`outputSchema`；markdown 含完整输入/输出 Schema |
-| `execute_action` | 保留并收敛 | 仅 `actionId`、`input`；移除审计与连接元数据；错误码与脱敏语义沿用 |
+| `get_action_guide` | 保留并适配 | `actionId` + 可选 `connectionName`；`capability` 去 `policy`，增加 `inputSchema`/`outputSchema`；markdown 含完整输入/输出 Schema |
+| `execute_action` | 保留并收敛 | `actionId`、`input` + 可选 `connectionName`；移除审计与连接元数据；错误码与脱敏语义沿用 |
 
 补充：
 
-- `initialize` 只声明 `tools`，不注册 resources/prompts；instructions 只描述 4 工具、默认单连接与调用顺序；`serverInfo.name` 沿用 `oomol-connect`，`serverInfo.version` 使用 any-connectors 应用版本（来自 `package.json`）。
-- `/mcp/tools` 恰为 4 项，name/title/description 与 `tools/list` 一致。
+- `initialize` 只声明 `tools`，不注册 resources/prompts；instructions 描述 5 工具、`connectionName` 选择、默认连接与调用顺序；`serverInfo.name` 沿用 `oomol-connect`，`serverInfo.version` 使用 any-connectors 应用版本（来自 `package.json`）。
+- `/mcp/tools` 恰为 5 项，name/title/description 与 `tools/list` 一致。
 - 失败统一使用规范结果字段；`structuredContent` 为对象，数组结果放在字段中。
 - 当前实现与该适配由 `test/runtime-composition.test.js`、`test/mcp-client.test.js`、`test/agent.test.js` 对照验证。
 
@@ -68,8 +68,8 @@
 
 - `/openapi.json` 为公开发现文档，边缘注入本地 Token 后转发，Token 不进入 URL 或响应。
 - `/oauth/callback` 保留，但不属于 OpenAPI `paths`。
-- 移除的 35 条路径覆盖多连接/apps、策略/令牌/scope、runs/审计、文件、触发器、市场与入站 OAuth AS；对应路由、工具与能力不暴露。
-- 单连接后，请求中的连接名/别名/连接 ID 等选择器被忽略；`/api/connections` 只读写每个服务的唯一连接。
+- 移除的 35 条路径覆盖连接请求流/apps、策略/令牌/scope、runs/审计、文件、触发器、市场与入站 OAuth AS；对应路由、工具与能力不暴露。
+- 多连接：请求中的 `connectionName`/`alias` 选择命名连接，未提供时使用 `default`；`/api/connections` 按 service 列出/读写多个命名连接；连接可单独停用（`PATCH`），停用后不出现在 MCP 列表/动作可用性/执行中；`connectionId`/appId 未恢复。
 - 当前实现由 `test/runtime-composition.test.js` 与 `scripts/acceptance.mjs` 断言路径集合、方法集、鉴权与越界 404。
 
 ## 5. 接入流程基线事实

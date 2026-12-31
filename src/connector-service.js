@@ -86,7 +86,12 @@ export class ConnectorService {
     const [{ installed, customMcp, names }, catalog, connections] = await Promise.all([
       this.availableServices(), this.providerCatalog(), this.connectionList(),
     ]);
-    const connectionByService = new Map(connections.map((connection) => [connection.service, connection]));
+    const connectionsByService = new Map();
+    for (const connection of connections) {
+      const list = connectionsByService.get(connection.service) ?? [];
+      list.push(connection);
+      connectionsByService.set(connection.service, list);
+    }
     const catalogByService = new Map(catalog.map((entry) => [entry.service, entry]));
     const connectors = [];
     for (const [service, source] of names) {
@@ -113,13 +118,16 @@ export class ConnectorService {
         }
         continue;
       }
-      const connection = connectionByService.get(service);
-      const configured = Boolean(connection?.configured);
+      const serviceConnections = connectionsByService.get(service) || [];
+      const enabledConnections = serviceConnections.filter((item) => item.enabled !== false);
+      const connection = serviceConnections.find((item) => item.default) || serviceConnections.find((item) => item.connectionName === "default");
+      const configured = enabledConnections.some((item) => item.configured);
       const noAuth = (provider.authTypes || []).includes("no_auth");
       const mcp = source.kind === "mcp" ? source.service : customMcp.find((item) => item.service === service);
       const disabled = mcp ? mcp.enabled === false : source.package?.enabled === false;
+      const checkError = enabledConnections.map(connectionCheckError).find(Boolean);
       const status = connectorStatus({
-        disabled, checkError: mcp?.syncError || connectionCheckError(connection), configured, noAuth,
+        disabled, checkError: mcp?.syncError || checkError, configured, noAuth,
       });
       connectors.push({
         service,
@@ -131,6 +139,7 @@ export class ConnectorService {
         authLabels: (provider.authTypes || []).map(authLabel),
         actionCount: Array.isArray(provider.actions) ? provider.actions.length : 0,
         connection: connection ? this.publicConnection(connection) : undefined,
+        connections: serviceConnections.map((item) => this.publicConnection(item)),
         status,
         kind: source.kind,
         version: source.package?.version,
@@ -154,6 +163,9 @@ export class ConnectorService {
 
   publicConnection(connection) {
     return {
+      connectionName: connection.connectionName,
+      enabled: connection.enabled !== false,
+      default: Boolean(connection.default),
       configured: Boolean(connection.configured),
       authType: connection.authType,
       virtual: Boolean(connection.virtual),
@@ -210,7 +222,9 @@ export class ConnectorService {
     let setup;
     try { setup = await this.runtime.json(`/v1/providers/${encodeURIComponent(service)}/setup?locale=zh-CN`); }
     catch { setup = { auth: provider.auth || [] }; }
-    const connection = (await this.connectionList()).find((item) => item.service === service);
+    const serviceConnections = (await this.connectionList()).filter((item) => item.service === service);
+    const enabledConnections = serviceConnections.filter((item) => item.enabled !== false);
+    const connection = serviceConnections.find((item) => item.default) || serviceConnections.find((item) => item.connectionName === "default");
     // Runtime setup omits some raw auth metadata (e.g. OAuth auth.description). Merge the
     // Provider definition for onboarding guidance that the setup serializer drops.
     const rawAuthByType = new Map((provider.auth || []).map((auth) => [auth.type, auth]));
@@ -250,8 +264,9 @@ export class ConnectorService {
     }
     const noAuth = (provider.authTypes || []).includes("no_auth");
     const disabled = mcp ? mcp.enabled === false : packageEntry?.enabled === false;
+    const checkError = enabledConnections.map(connectionCheckError).find(Boolean);
     const status = connectorStatus({
-      disabled, checkError: mcp?.syncError || connectionCheckError(connection), configured: Boolean(connection?.configured), noAuth,
+      disabled, checkError: mcp?.syncError || checkError, configured: enabledConnections.some((item) => item.configured), noAuth,
     });
     return {
       service,
@@ -278,6 +293,7 @@ export class ConnectorService {
       })),
       actionCount: (provider.actions || []).length,
       connection: connection ? this.publicConnection(connection) : undefined,
+      connections: serviceConnections.map((item) => this.publicConnection(item)),
       package: packageDetail,
       customMcp: mcp ? this.publicMcp(mcp) : undefined,
       kind: source?.kind || (packageEntry ? (packageEntry.builtinService ? "builtin" : "custom") : "mcp"),
@@ -344,9 +360,14 @@ export class ConnectorService {
     if (body.authType === "oauth2") throw this.httpError(400, "invalid_input", "OAuth 连接请通过授权流程完成。");
     try {
       const connection = await this.runtime.json(`/api/connections/${encodeURIComponent(service)}`, {
-        method: "PUT", body: { authType: body.authType, values: body.values || {} },
+        method: "PUT",
+        body: {
+          authType: body.authType,
+          values: body.values || {},
+          ...(typeof body.connectionName === "string" && body.connectionName.trim() ? { connectionName: body.connectionName.trim() } : {}),
+        },
       });
-      this.logger.info("connection_saved", { service, authType: body.authType });
+      this.logger.info("connection_saved", { service, connectionName: connection.connectionName, authType: body.authType });
       return this.publicConnection(connection);
     } catch (error) {
       this.logger.warn("connection_failed", { service, authType: body.authType, errorCode: error.code });
@@ -354,13 +375,45 @@ export class ConnectorService {
     }
   }
 
-  async deleteConnection(service) {
+  async deleteConnection(service, connectionName) {
     try {
-      const result = await this.runtime.json(`/api/connections/${encodeURIComponent(service)}`, { method: "DELETE", body: { revoke: false } });
-      this.logger.info("connection_deleted", { service });
+      const result = await this.runtime.json(`/api/connections/${encodeURIComponent(service)}`, {
+        method: "DELETE",
+        body: { revoke: false, ...(connectionName ? { connectionName } : {}) },
+      });
+      this.logger.info("connection_deleted", { service, connectionName: result.connectionName || connectionName });
       return result;
     } catch (error) {
       throw this.upstreamError(error, "连接删除失败");
+    }
+  }
+
+  async deleteConnections(service) {
+    const connections = (await this.connectionList()).filter((item) => item.service === service && item.configured);
+    for (const connection of connections) {
+      try {
+        await this.deleteConnection(service, connection.connectionName);
+      } catch (error) {
+        this.logger.warn("connection_delete_failed", { service, connectionName: connection.connectionName, errorCode: error?.code });
+      }
+    }
+  }
+
+  async setConnectionEnabled(service, connectionName, enabled) {
+    const result = await this.runtime.json(`/api/connections/${encodeURIComponent(service)}`, {
+      method: "PATCH", body: { connectionName, enabled },
+    });
+    return this.publicConnection(result);
+  }
+
+  async checkConnection(service, connectionName) {
+    try {
+      const query = connectionName ? `?connectionName=${encodeURIComponent(connectionName)}` : "";
+      return await this.runtime.json(`/api/connections/${encodeURIComponent(service)}/check${query}`, {
+        method: "POST", body: {}, signal: AbortSignal.timeout(HEALTH_CHECK_TIMEOUT_MS),
+      });
+    } catch (error) {
+      throw this.upstreamError(error, "连接检查失败");
     }
   }
 
@@ -391,6 +444,7 @@ export class ConnectorService {
         method: "POST",
         body: {
           service,
+          ...(body.connectionName ? { connectionName: body.connectionName } : {}),
           ...(body.requestedScopes ? { requestedScopes: body.requestedScopes } : {}),
           ...(body.authorizationOptionIds ? { authorizationOptionIds: body.authorizationOptionIds } : {}),
         },
@@ -451,12 +505,12 @@ export class ConnectorService {
     const [records, connections] = await Promise.all([this.customMcpServices(), this.connectionList()]);
     const mcpServices = new Set(records.map((record) => record.service));
     const providerCandidates = connections.filter((connection) => connection.configured
-      && connection.authType !== "no_auth" && !mcpServices.has(connection.service));
+      && connection.enabled !== false && connection.authType !== "no_auth" && !mcpServices.has(connection.service));
     let providerChecked = 0;
     let providerFailed = 0;
     for (const connection of providerCandidates) {
       try {
-        const result = await this.runtime.json(`/api/connections/${encodeURIComponent(connection.service)}/check`, {
+        const result = await this.runtime.json(`/api/connections/${encodeURIComponent(connection.service)}/check?connectionName=${encodeURIComponent(connection.connectionName)}`, {
           method: "POST", body: {}, signal: AbortSignal.timeout(HEALTH_CHECK_TIMEOUT_MS),
         });
         if (result?.checked) {
@@ -465,10 +519,10 @@ export class ConnectorService {
         }
       } catch (error) {
         providerFailed += 1;
-        this.logger.warn("credential_health_check_failed", { service: connection.service, errorCode: error?.code });
+        this.logger.warn("credential_health_check_failed", { service: connection.service, connectionName: connection.connectionName, errorCode: error?.code });
       }
     }
-    const configured = new Set(connections.filter((connection) => connection.configured).map((connection) => connection.service));
+    const configured = new Set(connections.filter((connection) => connection.configured && connection.enabled !== false).map((connection) => connection.service));
     const mcpCandidates = records.filter((record) => record.enabled !== false
       && (record.auth?.type === "none" || configured.has(record.service)));
     let mcpFailed = 0;
@@ -500,7 +554,7 @@ export class ConnectorService {
   }
 
   async deleteMcpService(service) {
-    await this.deleteConnection(service).catch(() => {});
+    await this.deleteConnections(service);
     try {
       await this.runtime.json(`/api/custom-mcp/${encodeURIComponent(service)}`, { method: "DELETE" });
       this.logger.info("mcp_service_deleted", { service });
@@ -553,7 +607,7 @@ export class ConnectorService {
     const installed = await this.packages.readInstalled(service);
     if (!installed) throw this.httpError(404, "connector_not_found", "Provider 包不存在。");
     const providerService = installed.builtinService || installed.service;
-    await this.deleteConnection(providerService).catch(() => {});
+    await this.deleteConnections(providerService);
     await this.packages.uninstall(service);
     await this.runtime.restart();
     return { service, removed: true };

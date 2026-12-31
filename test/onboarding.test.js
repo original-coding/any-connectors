@@ -724,7 +724,7 @@ test("动作：指南与 MCP 同源且含输入/输出 schema，调试执行与�
       assert.equal(httpMarkdown.includes(heading), true, `agent.md 缺少 ${heading}`);
     }
     assert.match(httpMarkdown, /\/v1\/actions\/zentao\.projects_list/);
-    assert.doesNotMatch(httpMarkdown, /connectionName|Execution Policy|list_connections|executionId|auditPersisted/);
+    assert.doesNotMatch(httpMarkdown, /Execution Policy|executionId|auditPersisted/);
 
     const raw = await mcpRaw(ctx, "tools/call", { name: "get_action_guide", arguments: { actionId: "zentao.projects_list" } });
     assert.equal(raw.response.status, 200);
@@ -777,20 +777,20 @@ test("动作：指南与 MCP 同源且含输入/输出 schema，调试执行与�
   }
 });
 
-test("Agent 接入：4 工具与 /mcp/tools 一致，端点/Token/OpenAPI 可达且轮换后旧 Token 失效", async () => {
+test("Agent 接入：5 工具与 /mcp/tools 一致，端点/Token/OpenAPI 可达且轮换后旧 Token 失效", async () => {
   const ctx = await makeApp();
   try {
     await installOnboardingProviders(ctx);
     const tools = await ctx.json("/mcp/tools");
     assert.equal(tools.response.status, 200);
-    assert.deepEqual(tools.data.tools.map((tool) => tool.name), ["list_apps", "search_actions", "get_action_guide", "execute_action"]);
+    assert.deepEqual(tools.data.tools.map((tool) => tool.name), ["list_apps", "list_connections", "search_actions", "get_action_guide", "execute_action"]);
     for (const tool of tools.data.tools) {
       assert.equal(typeof tool.title, "string");
       assert.equal(typeof tool.description, "string");
       assert.equal(tool.description.length > 0, true);
     }
-    assert.equal(JSON.stringify(tools.data).includes("list_connections"), false);
-    assert.equal(tools.data.tools.some((tool) => /connectionName|policy|audit/i.test(tool.description)), false);
+    assert.equal(JSON.stringify(tools.data).includes("list_connections"), true);
+    assert.equal(tools.data.tools.some((tool) => /policy|audit/i.test(tool.description)), false);
 
     // Agent 页面使用的端点与 Token 来源：/api/status.publicOrigin、/api/agent/token、/api/settings.publicOrigin。
     const status = await ctx.json("/api/status");
@@ -805,7 +805,7 @@ test("Agent 接入：4 工具与 /mcp/tools 一致，端点/Token/OpenAPI 可达
     const openapi = await ctx.json("/openapi.json");
     assert.equal(openapi.response.status, 200);
     assert.equal(openapi.data.paths["/mcp"].post.description.includes("list_apps"), true);
-    assert.equal(JSON.stringify(openapi.data).includes("list_connections"), false);
+    assert.equal(JSON.stringify(openapi.data).includes("list_connections"), true);
 
     // 轮换：旧 Token 对 Agent 入口立即 401，新 Token 可用。
     const rotated = await ctx.json("/api/agent/token/rotate", { method: "POST", body: {} });

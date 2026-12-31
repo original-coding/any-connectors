@@ -88,7 +88,7 @@ export const provider = {
   }
 }
 
-test("OAuth 回调：state 一次性换取凭据并写入单连接，拒绝/重放/非法回调与脱敏正确", async () => {
+test("OAuth 回调：state 一次性换取凭据并写入默认连接，拒绝/重放/非法回调与脱敏正确", async () => {
   const ctx = await makeApp();
   try {
     await installOAuthProbe(ctx);
@@ -115,14 +115,14 @@ test("OAuth 回调：state 一次性换取凭据并写入单连接，拒绝/重�
       assert.equal(callbackText.includes(secret), false, "回调页面不应泄露凭据");
     }
 
-    // 连接已保存为唯一 OAuth 连接，摘要不含命名连接/凭据字段。
+    // 连接已保存为默认 OAuth 连接，摘要不含凭据字段。
     const connections = await ctx.json("/api/connections");
     const oauthConnections = connections.data.filter((entry) => entry.service === SERVICE);
     assert.equal(oauthConnections.length, 1);
     assert.equal(oauthConnections[0].configured, true);
     assert.equal(oauthConnections[0].authType, "oauth2");
-    assert.equal("connectionName" in oauthConnections[0], false);
-    assert.equal("default" in oauthConnections[0], false);
+    assert.equal(oauthConnections[0].connectionName, "default");
+    assert.equal(oauthConnections[0].default, true);
     const connectionsText = JSON.stringify(connections.data);
     for (const secret of [ACCESS_TOKEN, REFRESH_TOKEN, CLIENT_SECRET]) {
       assert.equal(connectionsText.includes(secret), false, "连接响应不应泄露凭据");
@@ -194,6 +194,59 @@ test("OAuth 回调：state 一次性换取凭据并写入单连接，拒绝/重�
       failedAfterDelete.response.status !== 200 || failedAfterDelete.data.data?.hasToken === false,
       "删除连接后不应再能解析到 OAuth 凭据",
     );
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test("OAuth 多账号：connectionName 绑定授权并写入指定命名连接", async () => {
+  const ctx = await makeApp();
+  try {
+    await installOAuthProbe(ctx);
+    const savedConfig = await ctx.json(`/api/oauth/configs/${SERVICE}`, {
+      method: "PUT", body: { clientId: "client-id", clientSecret: CLIENT_SECRET },
+    });
+    assert.equal(savedConfig.response.status, 200, JSON.stringify(savedConfig.data));
+
+    const start = async (connectionName) => {
+      const started = await ctx.json("/api/oauth/authorizations", {
+        method: "POST", body: { service: SERVICE, ...(connectionName ? { connectionName } : {}) },
+      });
+      assert.equal(started.response.status, 200, JSON.stringify(started.data));
+      const state = new URL(started.data.authorizationUrl).searchParams.get("state");
+      assert.ok(state);
+      const callback = await ctx.request(`/oauth/callback?state=${encodeURIComponent(state)}&code=good-code`, { token: null });
+      assert.equal(callback.status, 200, await callback.text());
+    };
+
+    await start("work");
+    let connections = (await ctx.json("/api/connections")).data.filter((entry) => entry.service === SERVICE);
+    assert.deepEqual(connections.map((entry) => entry.connectionName), ["work"]);
+    assert.equal(connections[0].default, false);
+    assert.equal(connections[0].authType, "oauth2");
+
+    // 没有默认连接时，未指定连接失败；指定命名连接成功。
+    const noDefault = await ctx.json(`/v1/actions/${SERVICE}.whoami`, { method: "POST", body: { input: {} } });
+    assert.equal(noDefault.response.status, 200, JSON.stringify(noDefault.data));
+    assert.deepEqual(noDefault.data.data, { hasToken: false });
+    const named = await ctx.json(`/v1/actions/${SERVICE}.whoami`, {
+      method: "POST", body: { input: {}, connectionName: "work" },
+    });
+    assert.equal(named.response.status, 200, JSON.stringify(named.data));
+    assert.deepEqual(named.data.data, { hasToken: true });
+
+    await start();
+    connections = (await ctx.json("/api/connections")).data.filter((entry) => entry.service === SERVICE);
+    assert.deepEqual(connections.map((entry) => entry.connectionName), ["default", "work"]);
+    assert.deepEqual(connections.map((entry) => entry.default), [true, false]);
+    assert.equal((await ctx.json(`/v1/actions/${SERVICE}.whoami`, { method: "POST", body: { input: {} } })).response.status, 200);
+    assert.equal((await ctx.json(`/v1/actions/${SERVICE}.whoami`, { method: "POST", body: { input: {}, connectionName: "work" } })).response.status, 200);
+
+    // 删除命名连接保留默认连接。
+    const removed = await ctx.json(`/api/connections/${SERVICE}`, { method: "DELETE", body: { connectionName: "work" } });
+    assert.equal(removed.response.status, 200, JSON.stringify(removed.data));
+    connections = (await ctx.json("/api/connections")).data.filter((entry) => entry.service === SERVICE);
+    assert.deepEqual(connections.map((entry) => entry.connectionName), ["default"]);
   } finally {
     await ctx.cleanup();
   }

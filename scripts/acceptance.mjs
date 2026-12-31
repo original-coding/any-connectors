@@ -80,7 +80,7 @@ try {
   if (publicDoc.status !== 200) throw new Error("公开 /openapi.json 不可访问。");
   const document = await publicDoc.json();
   const openapiPaths = Object.keys(document.paths || {});
-  if (JSON.stringify([...openapiPaths].sort()) !== JSON.stringify([...OPENAPI_PATHS].sort()) || JSON.stringify(document).includes("list_connections")) {
+  if (JSON.stringify([...openapiPaths].sort()) !== JSON.stringify([...OPENAPI_PATHS].sort())) {
     throw new Error("OpenAPI 裁剪结果不符合目标 23 条路径。");
   }
   for (const path of ["/api/status", "/api/providers", "/api/actions/search?query=item", "/v1/health", "/mcp/tools"]) {
@@ -123,11 +123,11 @@ try {
   const toolsPreview = await (await call("/mcp/tools")).json();
   const expectedTools = MCP_TOOLS;
   if (JSON.stringify(toolsPreview.tools?.map((tool) => tool.name)) !== JSON.stringify(expectedTools)) {
-    throw new Error("/mcp/tools 工具面不符合目标 4 工具。");
+    throw new Error("/mcp/tools 工具面不符合目标 5 工具。");
   }
   const listed = await mcpCall({ jsonrpc: "2.0", id: 1, method: "tools/list" });
   if (JSON.stringify(listed.result?.tools?.map((tool) => tool.name)) !== JSON.stringify(expectedTools)) {
-    throw new Error("MCP tools/list 工具面不符合目标 4 工具。");
+    throw new Error("MCP tools/list 工具面不符合目标 5 工具。");
   }
   const apps = await mcpCall({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_apps", arguments: {} } });
   if (!apps.result?.structuredContent?.data?.some((app) => app.service === "hackernews")) {
@@ -143,7 +143,7 @@ try {
   }
   const runs = await fetch(`http://127.0.0.1:${port}/api/runs`, { headers: { authorization: `Bearer ${token}` } });
   if (runs.status !== 404) throw new Error("审计 runs 路由未被边缘拒绝。");
-  console.log("独立验收环境通过：健康检查、公开发现文档、管理/Agent 鉴权、Provider 包、/v1 搜索、OpenAPI 控制面路径、MCP 4 工具与 list_apps/search_actions。");
+  console.log("独立验收环境通过：健康检查、公开发现文档、管理/Agent 鉴权、Provider 包、/v1 搜索、OpenAPI 控制面路径、MCP 5 工具与 list_apps/list_connections/search_actions。");
 } catch (error) {
   failed = true;
   console.error(error.message);

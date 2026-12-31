@@ -1,7 +1,7 @@
 // Shared target-runtime contract used by scripts and tests.
 //
 // Keep these constants in one place so provider pruning, runtime measurement,
-// acceptance checks and tests cannot drift apart: KEEP providers, the four MCP
+// acceptance checks and tests cannot drift apart: KEEP providers, the five MCP
 // tools, the trimmed OpenAPI path set and the wording that must not reappear in
 // the agent-facing surface.
 
@@ -9,10 +9,10 @@
 export const KEEP_PROVIDERS = ["github", "gitlab", "hackernews", "wecom_bot", "wecom_mcp"];
 
 /** MCP tools exposed by the minimal runtime, in tool-list order. */
-export const MCP_TOOLS = ["list_apps", "search_actions", "get_action_guide", "execute_action"];
+export const MCP_TOOLS = ["list_apps", "list_connections", "search_actions", "get_action_guide", "execute_action"];
 
-/** Wording from removed multi-connection/policy/audit capabilities that must not leak back. */
-export const MCP_BANNED = /list_connections|connectionName|redactInputPaths|executionId|auditPersisted|remoteExecutionId|Execution Policy|\bpolicy\b|multiple accounts|named connection|connection grants/i;
+/** Wording from removed policy/audit capabilities that must not leak back. */
+export const MCP_BANNED = /redactInputPaths|executionId|auditPersisted|remoteExecutionId|Execution Policy|\bpolicy\b|connection grants/i;
 
 /** Target OpenAPI path set (23 paths). */
 export const OPENAPI_PATHS = [
@@ -57,7 +57,7 @@ export const OPENAPI_PATH_METHODS = {
   "/api/actions/{actionId}": ["get"],
   "/api/actions/{actionId}/agent.md": ["get"],
   "/api/connections": ["get"],
-  "/api/connections/{service}": ["put", "delete"],
+  "/api/connections/{service}": ["put", "patch", "delete"],
   "/api/oauth/configs": ["get"],
   "/api/oauth/configs/{service}": ["put", "delete"],
   "/api/oauth/authorizations": ["post"],

@@ -11,6 +11,7 @@ export type OAuthAuthorizationStart = {
 };
 export interface OAuthAuthorizationStartInput {
     service: string;
+    connectionName?: string;
     clientConfig?: OAuthClientConfigInput;
     authorizationOptionIds?: string[];
 }
@@ -26,6 +27,7 @@ export interface OAuthAuthorizationCompleteInput {
  */
 export interface OAuthAuthorizationState {
     service: string;
+    connectionName: string;
     retirementGeneration: string;
     state: string;
     createdAt: string;
@@ -60,7 +62,7 @@ export interface IOAuthStateStore {
     take(state: string): Promise<OAuthAuthorizationState | undefined>;
 }
 /**
- * Coordinates runtime OAuth authorization and token exchange for the single default connection.
+ * Coordinates runtime OAuth authorization and token exchange for named connections.
  */
 export declare class OAuthFlowService {
     private readonly clientConfigs;

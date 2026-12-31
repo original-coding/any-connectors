@@ -77,8 +77,8 @@ curl -sS -X POST http://127.0.0.1:4310/api/packages/install \
   -H "Authorization: Bearer $TOKEN" -F file=@provider-package.zip
 ```
 
-- 安装后在连接器详情配置单连接；Provider 提供凭据校验器时保存前运行校验，失败不覆盖已有连接且提示脱敏；控制台“已校验/未验证”按 `connector.json` 的 `credentialValidation` 显式声明（未声明即“未验证”，不按 `testAction` 推断；实际校验由 Provider 的 `credentialValidators` 执行）。setup 不暴露 `testAction`。
-- 禁用/启用/卸载：控制台连接器详情，或 `/api/connectors/:service/{enable,disable}`、`DELETE /api/packages/:service`。禁用保留连接；卸载删除包与对应本地连接；远端账号授权不自动撤销。
+- 安装后在连接器详情配置连接；同一连接器可保存多个命名连接（默认 `default`），保存同名连接会更新该连接；连接行支持单独停用/启用（`PATCH /api/connectors/:service/connection`，body `{connectionName, enabled}`；runtime 为 `PATCH /api/connections/:service`）；停用保留凭据，但连接不出现在 MCP `list_connections`、动作可用性、指南与执行中；默认连接停用后，未指定 `connectionName` 的调用会失败；Provider 提供凭据校验器时保存前运行校验，失败不覆盖已有连接且提示脱敏；控制台“已校验/未验证”按 `connector.json` 的 `credentialValidation` 显式声明（未声明即“未验证”，不按 `testAction` 推断；实际校验由 Provider 的 `credentialValidators` 执行）。setup 不暴露 `testAction`。
+- 禁用/启用/卸载：控制台连接器详情，或 `/api/connectors/:service/{enable,disable}`、`DELETE /api/packages/:service`。禁用保留全部连接；卸载删除包与对应本地连接；远端账号授权不自动撤销。
 - 包可以自带 `node_modules`；未自带时解析宿主 `node_modules`（Windows 目录 junction，其他平台符号链接；`@oomol-lab/open-connector/provider` → `vendor/open-connector/src/provider.js`）。安装/更新/启停/卸载均重建 runtime。
 - 重新安装/同步随包版本：控制台「安装 Provider 包」弹窗在已安装行点击「重新安装」，或在连接器详情页点击「重新安装」；也可调用 `POST /api/packages/install` 并传 `{"service":"<service>"}`。该操作覆盖本机包文件与旧代码，保留本地连接与凭据；已安装版本、随包版本与 `updateAvailable` 可在 `/api/packages` 查看。
 - 包版本：`connector.json` 的 `version` 是包独立版本，不随应用版本变化；包内容更新后必须递增。运行时每次重建都从独立加载副本导入自定义入口，重新安装后无需重启进程即可加载新的本地模块。
@@ -120,7 +120,7 @@ sha256sum zentao-1.1.0.zip   # 与响应头 X-Package-SHA256 及界面显示的 
 - **企业微信机器人**：详情页可扫码创建并绑定 API 模式智能机器人（二维码 5 分钟有效，扫码结果只读取一次，Secret 不返回浏览器）；也可按官网/字段链接手动填写 webhook 密钥，或选择自定义凭据填写 Bot ID 与 Secret。扫码失败/过期时可回退手动填写。
 - **企业微信 MCP**：按详情页的官网/接入帮助链接填写 MCP URL；内置路径使用真实 URL 验证；内网/本地测试可使用「添加远端 MCP」。
 - **自定义远端 MCP**：控制台「添加远端 MCP」或 `POST /api/mcp-services`；支持 Streamable HTTP / SSE 与 no-auth/headers/OAuth；保存后自动发现工具，后续可“测试并同步工具”、重命名或启停（`PATCH /api/custom-mcp/:service` 更新显示名、启停与回环访问许可；端点、传输与鉴权创建后固定，与 OpenConnector 上游一致）。弹窗内「粘贴 JSON」支持 `{"mcpServers": {...}}`、`{"servers": {...}}` 或单个服务器对象，识别 `url`/`serverUrl`/`endpoint`、`headers` 与 `type`/`transport`（含 `sse`）；解析后跳转到手动填写表单，用户确认提交即可。`Authorization: Bearer <token>` 等请求头值会按前缀/值拆分并填入表单，值作为本地连接凭据保存并触发工具同步；不支持本地 stdio。JSON 中含多个服务器时可在解析页选择。
-- **定期连接检查与凭据状态**：系统默认每 60 秒自动检查已保存凭据：API Key、自定义凭据、OAuth 等有 Provider 校验器的连接通过校验器检查，失败时列表与详情显示「连接异常」；自定义远端 MCP 通过同步检查工具并刷新列表；恢复成功后自动清除异常。连接详情显示最近检查时间和失败提示，无校验器的凭据仍显示「未验证」。可用 `ANY_CONNECTORS_HEALTH_CHECK_INTERVAL_MS` 调整间隔，设为 `0` 关闭后台检查；"测试并同步工具"仍可手动立即检查。
+- **定期连接检查与凭据状态**：系统默认每 60 秒自动检查已启用的已保存凭据（停用连接跳过后台检查）：API Key、自定义凭据、OAuth 等有 Provider 校验器的连接通过校验器检查，失败时列表与详情显示「连接异常」；自定义远端 MCP 通过同步检查工具并刷新列表，同步结果也写入所用连接的 `healthCheckedAt`/`healthErrorCode`（失败码 `mcp_sync_failed`）；恢复成功后自动清除异常。连接详情显示最近检查时间和失败提示，无校验器的凭据仍显示「未验证」。可用 `ANY_CONNECTORS_HEALTH_CHECK_INTERVAL_MS` 调整间隔，设为 `0` 关闭后台检查；"测试并同步工具"仍可手动立即检查。
 - **自定义 MCP 回环访问**：默认不允许访问 `127.0.0.1`、`localhost`、`::1` 等回环地址。确需连接受控本机 MCP 服务时，在添加表单中手动勾选「允许访问本机回环网络（仅此服务）」，或在连接器详情中按服务授予；仅 no-auth/headers 支持，OAuth2 不支持回环；JSON 解析不会自动授予权限。授权后仍阻止 link-local、云元数据、multicast 与其他保留地址；撤销后下一次同步或调用即受现有策略拒绝。
 ### 4.4 运行实例验证与重启
 
@@ -134,12 +134,12 @@ sha256sum zentao-1.1.0.zip   # 与响应头 X-Package-SHA256 及界面显示的 
 
 ## 5. Agent 接入
 
-- **MCP**：`http://127.0.0.1:4310/mcp`，无状态 POST JSON-RPC（Streamable HTTP 兼容；`Accept: application/json, text/event-stream`）；4 个工具：`list_apps`、`search_actions`、`get_action_guide`、`execute_action`；`GET /mcp/tools` 可查看工具摘要；`GET/DELETE /mcp` 返回 405；无 `resources`/`prompts`。
+- **MCP**：`http://127.0.0.1:4310/mcp`，无状态 POST JSON-RPC（Streamable HTTP 兼容；`Accept: application/json, text/event-stream`）；5 个工具：`list_apps`、`list_connections`、`search_actions`、`get_action_guide`、`execute_action`；`list_connections` 只返回已启用连接；`GET /mcp/tools` 可查看工具摘要；`GET/DELETE /mcp` 返回 405；无 `resources`/`prompts`。
 - **HTTP**：`http://127.0.0.1:4310/v1`；包含 `/v1/health`、`/v1/providers`、`/v1/providers/:service/setup`、`/v1/actions`、`/v1/actions/search`、`/v1/actions/:actionId`（GET 详情 / POST 执行）；`/v1/health` 需要 Token；动作指南见 `/api/actions/:actionId/agent.md`（与 MCP guide 同源，含完整输入/输出 schema）；执行响应 `meta:{}`，无审计字段。动作 ID 为 `<service>.<tool>`（service `[a-z0-9_-]{1,100}`，tool `[A-Za-z0-9_.-]{1,128}`）；含 `-`/`.` 的合法工具名可用。
 - **OpenAPI**：`http://127.0.0.1:4310/openapi.json` 是公开发现文档（浏览器可直接打开；边缘注入本地 Token 后转发 runtime，Token 不在 URL/响应中）；内容恰为 23 条目标路径，`/v1/health` 等需 Token。
 - **鉴权**：Agent 与 `/api/*` 请求使用同一个 `Authorization: Bearer <token>`；公开路径仅 `/health`、控制台静态资源、`/oauth/callback*`、`/openapi.json`。`/v1/*` 401 用 `{success:false,message,data:null,errorCode:"unauthorized",meta:{}}`；`/mcp*`、`/api/*` 401 用 `{error:{code:"unauthorized",message}}`，均带 `www-authenticate: Bearer`。
 - **边界**：`/api/*` 控制面包含控制台适配器（`/api/status`、`/api/connectors*`、`/api/packages*`、`/api/mcp-services*`、`/api/agent/token*`、`/api/settings`、`/api/backup`、`/api/restore`、`/api/reset`、`/api/logs*`）与 OpenAPI 列出的 runtime 控制面路径（providers/actions/connections/oauth configs+authorizations/custom-mcp，鉴权后原样转发）。目标外路径（`/api/runs*`、`/api/files*`、触发器/marketplace/OAuth 客户端/runtime tokens/policy/scopes 类路径、`/v1/proxy/*`、`/v1/apps*`、`/v1/connections*`、`/docs`、`/oauth/mcp*`、`/oauth/jwks`、`/.well-known/oauth-*` 与旧自写动作执行/指南路由等）带 Token 返回 404、未授权 401。
-- 发现顺序：`list_apps` 找连接器 → `search_actions` 找工具 → `get_action_guide` 取说明与 schema → `execute_action` 调用；每个连接器只有一份默认连接，请求中携带的连接名/别名/连接 ID 等上游选择器会被忽略，不会创建或选中第二份连接。
+- 发现顺序：`list_apps` 找连接器 → `list_connections` 查看该连接器的命名连接 → `search_actions` 找工具 → `get_action_guide` 取说明与 schema → `execute_action` 调用；`connectionName`/`alias` 选择命名连接，未提供时使用默认连接 `default`；停用的连接不会出现在 `list_connections`，显式选择它返回 `connection_not_found`；默认连接停用后未指定连接的调用失败；`connectionId` 未恢复。
 - 动作调试：控制台动作调试直接 `POST /v1/actions/:actionId`（`{input}`）；指南按钮请求 `/api/actions/:actionId/agent.md`。
 
 示例：
@@ -217,8 +217,9 @@ UI_SCREENSHOT_DIR=docs/acceptance/ui ./scripts/run.sh node scripts/ui-check.mjs 
 - Provider 包加载失败：启动或重建时单个启用包加载失败不会阻断服务；连接器列表显示「加载失败」，日志记录 `package_load_failed`（含 `service` 与错误码，不含凭据或正文）。在失败详情查看脱敏错误（入口语法错误、导出形状不符、`definition.service` 与 `connector.json` 不一致等）；修复包入口后重新启用/重启，或重装有效包，或禁用后再启用；修复前可从详情导出当前包文件。其他连接器不受影响，无需重置数据目录。
 - 资源包导出：仅 custom entry Provider 包可导出；GitHub、GitLab、Hacker News、企业微信机器人、企业微信 MCP 为 `builtinService`，请求导出返回 400 `package_not_exportable`。已安装目录或清单不存在、或随包目录不存在返回 404 `package_not_found`；清单存在但损坏/非法或 `service` 不一致返回 400 `invalid_package`（随包目录存在但清单缺失亦为 400）；不提供 `.sha256` 下载路由（访问返回 404），导出响应头 `X-Package-SHA256` 即整份 zip 的 SHA-256；导出不加载 Provider、不访问 runtime，禁用包与加载失败包仍可导出。
 - 数据：重置时停止服务并删除数据目录；备份/恢复按第 3 节复制/还原数据目录。
+- 多连接 schema：旧单连接数据目录不迁移；启动时检测到旧 `connections` schema 会拒绝，删除数据目录后重新启动即可重建（旧连接与凭据会丢失）。
 - `/api/runs`（或 `/api/runs/:id`）返回 404：目标运行时无执行审计/runs，属预期；动作执行响应不含 `executionId`/`auditPersisted`。
 - 文件类动作失败：transit files 已移除；依赖文件转存的 Provider 动作（如 GitHub workflow artifact 下载、企业微信智能机器人媒体上传）会返回“transit file storage is not enabled / 未启用本地 transit file 存储”类错误，属已知限制（Provider 代码未改写）。
-- 错误码：`unknown_action`（404）、`invalid_input`（400，`details[]` 为 schema 校验明细）、`authorization_failed`（未连接/缺凭据，403）、`credential_verification_failed`（凭据校验失败，400，旧连接保留）、`oauth_client_config_required`（OAuth 未配置，400）、`oauth_custom_app_not_allowed`（内联自定义客户端，400）、`unsupported_auth_type`（非 OAuth Provider 发起授权，400）。单连接下不再有连接名/连接 ID 校验错误：携带这些上游选择器被忽略，始终使用默认连接。
+- 错误码：`unknown_action`（404）、`invalid_input`（400，`details[]` 为 schema 校验明细）、`authorization_failed`（未连接/缺凭据/默认连接已停用，403）、`connection_not_found`（指定连接不存在或已停用，404）、`invalid_connection_name`（连接名不符合命名规则，400）、`credential_verification_failed`（凭据校验失败，400，旧连接保留）、`oauth_client_config_required`（OAuth 未配置，400）、`oauth_custom_app_not_allowed`（内联自定义客户端，400）、`unsupported_auth_type`（非 OAuth Provider 发起授权，400）。
 - 基线脚本失败：`Cannot find package ...` 或依赖安装失败表示 `tmp/baseline/native/package` 缺少完整上游依赖；确认网络/npm registry 与 `npm_config_cache` 可写后重试，或手动在该目录执行 `npm install --omit=dev --ignore-scripts --no-audit --no-fund`；不要复用不完整依赖。
 - 未授权/越界：确认请求带当前 Token（轮换后旧值失效）；目标外路径（如 `/api/runs`、`/api/files`、`/v1/proxy/*`、`/docs`）带 Token 仍为 404 属预期。

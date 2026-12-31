@@ -9,7 +9,7 @@ import { decodeOAuthClientConfigs, parseJson, readString } from "../runtime-sql.
 /**
  * Shared SQLite connection for local runtime state.
  *
- * The minimal runtime creates its own current schema (connections keyed by
+ * The minimal runtime creates its own current schema (named connections per
  * service, OAuth client configs and state, connection retirement fence, custom
  * MCP services). Existing data directories from older schemas are not migrated;
  * reset the data directory instead.
@@ -41,8 +41,13 @@ export class SqliteRuntimeDatabase {
     initialize(schemaFile, logger) {
         this.database.exec("pragma journal_mode = wal;");
         this.database.exec(readFileSync(schemaFile, "utf8"));
+        const connectionColumns = this.database.prepare("pragma table_info(connections)").all();
+        if (!connectionColumns.some((entry) => entry.name === "connection_name")) {
+            throw new Error("The data directory uses the previous single-connection schema. Reset the data directory before starting this version.");
+        }
         for (const [table, column, definition] of [
             ["custom_mcp", "allow_loopback", "integer not null default 0"],
+            ["connections", "enabled", "integer not null default 1"],
             ["connections", "health_checked_at", "text"],
             ["connections", "health_error", "text"],
         ]) {

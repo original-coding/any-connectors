@@ -12,15 +12,16 @@ export class SqlOAuthStateStore {
     }
     async set(state) {
         const value = await this.codec.encode(JSON.stringify(state));
-        const fence = retirementMatches(state.service, state.retirementGeneration);
+        const fence = retirementMatches(state.service, state.connectionName, state.retirementGeneration);
         await this.transaction([
-            initializeRetirement(state.service, state.retirementGeneration),
-            lockRetirement(state.service, state.retirementGeneration),
+            initializeRetirement(state.service, state.connectionName, state.retirementGeneration),
+            lockRetirement(state.service, state.connectionName, state.retirementGeneration),
             {
-                sql: `insert into oauth_states (state, value, created_at, service)
-        select ?, ?, ?, ? where ${fence.sql}
-        on conflict(state) do update set value = excluded.value, created_at = excluded.created_at, service = excluded.service`,
-                values: [state.state, value, state.createdAt, state.service, ...fence.values],
+                sql: `insert into oauth_states (state, value, created_at, service, connection_name)
+        select ?, ?, ?, ?, ? where ${fence.sql}
+        on conflict(state) do update set value = excluded.value, created_at = excluded.created_at, service = excluded.service,
+        connection_name = excluded.connection_name`,
+                values: [state.state, value, state.createdAt, state.service, state.connectionName, ...fence.values],
             },
         ]);
     }

@@ -33,14 +33,16 @@ export async function createConnectApp(options) {
         isCustomClientConfigAvailable: (service) => options.secretCodec.encrypted && isCustomClientConfigAllowed(service),
         environmentClients: readOAuthClientEnvironment(options.oauthClientEnvironment ?? {}, options.catalog.providers),
     });
+    let connections;
     const customMcp = new CustomMcpService({
         catalog,
         store: options.runtimeDatabase.customMcpStore,
         oauthClientConfigs,
         oauthClientMetadata: options.customMcpOAuthClient,
         logger: options.logger,
+        markConnectionHealth: (service, connectionName, errorCode) => connections?.markHealth(service, connectionName, errorCode) ?? Promise.resolve(false),
     });
-    const connections = new ConnectionService({
+    connections = new ConnectionService({
         onConnected: (summary, credential) => customMcp.connectionSaved(summary, credential),
         providerHttpDispatch: options.providerHttpDispatch,
         catalog,

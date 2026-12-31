@@ -13,14 +13,14 @@ export async function resolveExecutionTarget(input) {
         };
         try {
             input.signal?.throwIfAborted();
-            const summary = await input.connections.getConnectionSummary(input.service);
+            const summary = await input.connections.getConnectionSummary(input.service, input.connectionName);
             input.signal?.throwIfAborted();
             authorize(summary);
-            const connection = await waitForSignal(input.connections.resolveConnection(input.service), input.signal);
+            const connection = await waitForSignal(input.connections.resolveConnection(input.service, input.connectionName), input.signal);
             input.signal?.throwIfAborted();
             authorize(connection.summary);
             if (connection.source !== "local") {
-                throw new ExecutionError("connection_not_found", "Only local default connections are supported.", "not_found");
+                throw new ExecutionError("connection_not_found", "Only local connections are supported.", "not_found");
             }
             return {
                 kind: "local",

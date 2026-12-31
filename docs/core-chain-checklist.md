@@ -87,18 +87,18 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 目标行为 | 只配置 MCP 地址 + Token；`initialize`、`tools/list` 成功；4 工具；MCP/HTTP/OpenAPI 地址正确；Token 查看/复制/轮换；配置片段与实际参数一致；发现顺序说明；空态/失败态。 |
+| 目标行为 | 只配置 MCP 地址 + Token；`initialize`、`tools/list` 成功；5 工具；MCP/HTTP/OpenAPI 地址正确；Token 查看/复制/轮换；配置片段与实际参数一致；发现顺序说明；空态/失败态。 |
 | 实现 | `/mcp`、`/mcp/tools`、`/v1`、`/openapi.json` 由 runtime 原生提供；`public/app.js` 的 Agent 页与配置片段。 |
-| 验证证据 | `test/onboarding.test.js`（4 工具与 `/mcp/tools` 一致、端点/Token/OpenAPI、轮换后旧 Token 失效）；`test/mcp-client.test.js`（真实客户端端到端、`/v1` 等价）；`test/agent.test.js`（23 路径、鉴权、转发）；`test/lifecycle.test.js`（Token 轮换）；UI 检查（端点、配置片段、4 工具、空态/重试、Token 复制/轮换、OpenAPI 新窗口）；截图 07。 |
+| 验证证据 | `test/onboarding.test.js`（5 工具与 `/mcp/tools` 一致、端点/Token/OpenAPI、轮换后旧 Token 失效）；`test/mcp-client.test.js`（真实客户端端到端、`/v1` 等价）；`test/agent.test.js`（23 路径、鉴权、转发）；`test/lifecycle.test.js`（Token 轮换）；UI 检查（端点、配置片段、5 工具、空态/重试、Token 复制/轮换、OpenAPI 新窗口）；截图 07。 |
 | 状态 | 通过（自动化与真实 MCP 客户端）；真实外部环境依赖第 2 节 Provider 验证。 |
 
 ### 环节 6：找到连接器与工具
 
 | 项 | 内容 |
 | --- | --- |
-| 目标行为 | `list_apps` → `search_actions` 返回摘要与可用性；真实 MCP 客户端找到目标连接器与工具；结果与原生基线对照；单连接默认行为。 |
-| 实现 | runtime 原生实现，4 工具、去 `list_connections`/策略/审计；边缘转发与鉴权。 |
-| 验证证据 | `test/mcp-client.test.js`（真实客户端 `list_apps`/`search_actions`/guide/execute）；`test/runtime-composition.test.js`（4 工具、无 resources、无策略措辞、单连接）；`test/agent.test.js`（OpenAPI 与 `/mcp/tools`）。 |
+| 目标行为 | `list_apps` → `search_actions` 返回摘要与可用性；真实 MCP 客户端找到目标连接器与工具；结果与原生基线对照；命名连接可用 `connectionName` 选择。 |
+| 实现 | runtime 原生实现，5 工具、保留 `list_connections` 与 `connectionName`、去策略/审计；边缘转发与鉴权。 |
+| 验证证据 | `test/mcp-client.test.js`（真实客户端 `list_apps`/`search_actions`/guide/execute）；`test/runtime-composition.test.js`（5 工具、无 resources、无策略措辞、多命名连接）；`test/agent.test.js`（OpenAPI 与 `/mcp/tools`）。 |
 | 状态 | 通过。 |
 
 ### 环节 7：取说明并调用
@@ -133,11 +133,11 @@
 1. **凭据校验声明**：控制台“已校验/未验证”以 `connector.json` 的 `credentialValidation === true` 为唯一依据，不按 `auth.testAction` 推断；未声明时保存连接并标记“未验证”。
 2. **OAuth 描述与配置回显**：`detail()` 从 provider 原始 `auth` 合并 OAuth 描述；配置详情回显 `clientId` 与非 secret extra，secret 不回显；控制台按已有 extra 合并后提交，仅改其他字段不会丢失配置。
 3. **错误透传**：`upstreamError()` 只透出结构化错误信封中的消息（限长、无换行），网络错误使用本地中文兜底；凭据、Token 与上游正文不进入错误、日志或页面。
-4. **自定义 MCP 更新范围**：仅显示名/启停可更新；端点、传输与鉴权创建后固定，与 OpenConnector 一致；同步始终使用唯一默认连接，请求中的连接选择器被忽略。
+4. **自定义 MCP 更新范围**：仅显示名/启停可更新；端点、传输与鉴权创建后固定，与 OpenConnector 一致；同步使用默认连接，执行/指南可由 `connectionName` 选择命名连接。
 5. **OAuth 自动发现**：手动 OAuth 端点可创建并生成授权 URL；公网 MCP 的自动发现/令牌交换尚未验证。
 6. **扫码自动化方式**：服务层模拟官方远端接口，UI 层在浏览器模拟扫码响应；自动化不访问真实企业微信、不产生 Secret。真实企业微信机器人已单独验证。
 7. **Action ID**：`<service>.<tool>`；service `[a-z0-9_-]{1,100}`，tool `[A-Za-z0-9_.-]{1,128}`；含 `-`/`.` 的合法动作在详情、指南、`/v1` 与调试中可用；编码斜杠/点段穿越拒绝。
-8. **单连接**：每个连接器仅一份默认连接；连接名/别名/连接 ID 等上游选择器被忽略；连接摘要与 MCP `capability.connection` 无命名连接字段。
+8. **多命名连接与启停**：同一连接器可有多份连接，`default` 为默认连接；连接可单独停用/启用，停用保留凭据但不出现在 MCP `list_connections`、动作可用性、指南与执行中；默认连接停用后未指定 `connectionName` 的调用失败；`connectionName`/`alias` 选择命名连接；连接摘要与 MCP `capability.connection` 含 `connectionName`/`enabled`/`default`；旧单连接数据需重置数据目录。
 9. **设置页 Token 最小披露**：渲染不请求完整 Token；复制时按需读取并写入剪贴板、不展开；完整 Token 仅在 Agent 页与配置片段按需展示。
 10. **测试 fixture**：`test/fixtures/oauth_probe`、`unverified_probe` 仅用于模板与状态验证，不进入 `packages/` 生产清单。
 11. **文件类动作**：transit files 已移除，依赖文件转存的 Provider 动作不可用；Provider 代码不改，调用返回明确错误。

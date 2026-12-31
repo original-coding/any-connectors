@@ -1,3 +1,4 @@
+import { optionalString } from "../../core/cast.js";
 /**
  * Read an optional JSON object request body.
  *
@@ -90,4 +91,12 @@ export class HttpRequestError extends Error {
         this.code = code;
         this.status = status;
     }
+}
+
+export function readConnectionName(context, body) {
+    return (optionalString(body?.connectionName) ??
+        optionalString(body?.alias) ??
+        optionalString(context.req.header("x-oo-connector-alias")) ??
+        optionalString(context.req.query("connectionName")) ??
+        optionalString(context.req.query("alias")));
 }

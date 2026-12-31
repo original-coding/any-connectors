@@ -28,7 +28,7 @@ export interface IMcpToolSummary {
     description: string;
 }
 /**
- * Return the fixed four-tool MCP tool list: list_apps, search_actions,
+ * Return the fixed five-tool MCP tool list: list_apps, list_connections, search_actions,
  * get_action_guide and execute_action.
  */
 export declare function listMcpToolSummaries(): IMcpToolSummary[];

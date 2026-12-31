@@ -8,11 +8,11 @@
 | --- | --- | --- | --- |
 | [01-connectors-list.png](01-connectors-list.png) | 连接器页列表 | 4 个内置 Provider 卡片（GitHub、Hacker News、企业微信 MCP、企业微信机器人）、状态徽章、搜索/状态筛选、添加远端 MCP 与安装 Provider 包入口 | 截图前清理自动化 OAuth fixture；无凭据值 |
 | [02-packages-modal.png](02-packages-modal.png) | 安装 Provider 包弹窗 | 4 个已安装内置包行显示「已安装」与「重新安装」；未安装的 custom entry 禅道行显示 v1.1.0 并提供「安装」与「导出」（导出随包版本）；本机目录与 zip 导入入口 | 无凭据；目录/上传输入为空 |
-| [03-connector-detail-zentao.png](03-connector-detail-zentao.png) | 禅道详情（已连接 / 已校验） | 右上「导出资源包」「重新安装」按钮；官网、连接状态与校验状态、鉴权字段与引导、Provider 包版本 v1.1.0/来源/校验和、鉴权方式、54 个动作 | 假禅道 LAN 地址在账号标识中替换为 `http://zentao.example.test`；账号为假值、密码字段为密码输入且已清空；不含假 Token/假密码；校验和/安装时间随本轮运行变化 |
+| [03-connector-detail-zentao.png](03-connector-detail-zentao.png) | 禅道详情（已连接 / 已校验） | 右上「导出资源包」「重新安装」按钮；官网、连接列表与 default 连接、校验状态与停用/启用按钮、鉴权字段与引导、Provider 包版本 v1.1.0/来源/校验和、鉴权方式、54 个动作 | 假禅道 LAN 地址在账号标识中替换为 `http://zentao.example.test`；账号为假值、密码字段为密码输入且已清空；不含假 Token/假密码；校验和/安装时间随本轮运行变化 |
 | [04-github-oauth-onboarding.png](04-github-oauth-onboarding.png) | GitHub OAuth 接入引导 | 右上「重新安装」「禁用包」「卸载包」（`builtinService` 不提供导出）；OAuth 缺失客户端配置提示、回调地址、客户端字段、默认/必需 scopes、授权选项、未配置状态 | 截图于填写/保存客户端配置之前，页面不含 clientId/clientSecret；回调地址仅为验收环境 origin `http://127.0.0.1:4516` |
 | [05-action-debug.png](05-action-debug.png) | 动作调试弹窗（执行前） | 背景详情含「导出资源包」「重新安装」按钮；`zentao.project_get` 输入示例、输入/输出 schema 入口、执行与指南按钮 | 执行前截图，不含请求/响应正文；无凭据 |
 | [06-action-guide.png](06-action-guide.png) | 动作指南弹窗 | 背景详情含「导出资源包」「重新安装」按钮；`/api/actions/zentao.projects_list/agent.md`（与 MCP `get_action_guide` 同源）的 Markdown 指南与输入参数 | 不含响应正文、凭据或 Token；示例调用地址仅为验收环境 origin |
-| [07-agent-access.png](07-agent-access.png) | Agent 接入页 | MCP / HTTP `/v1` / OpenAPI 地址、Token 区域、MCP 配置片段、4 个工具及发现顺序与默认连接说明 | Token 输入切换为密码并替换为占位点；配置片段中 Token 替换为 `<RUNTIME_TOKEN>`；截图后恢复 DOM |
+| [07-agent-access.png](07-agent-access.png) | Agent 接入页 | MCP / HTTP `/v1` / OpenAPI 地址、Token 区域、MCP 配置片段、5 个工具及发现顺序、默认连接与 connectionName 说明 | Token 输入切换为密码并替换为占位点；配置片段中 Token 替换为 `<RUNTIME_TOKEN>`；截图后恢复 DOM |
 | [08-settings.png](08-settings.png) | 设置页 | 版本/数据目录/公开地址、运行时 Token（仅遮蔽值，按需复制/轮换与 Agent 页入口）、备份恢复、重置、最小运行日志 | Token 仅显示 `ac_••••…` 遮蔽值（渲染不请求完整 Token，复制时按需读取写入剪贴板、不展开）；日志为脱敏元数据（无凭据、请求/响应正文或 runs）；数据目录在存档中替换为 `data/acceptance-ui`（不显示本机绝对路径） |
 | [09-package-export.png](09-package-export.png) | 资源包导出结果对话框（已安装禅道导出） | 标题「资源包已导出」、文件名 `zentao-1.1.0.zip`、再安装说明、完整 64 位只读 SHA-256、复制与关闭；明确不再生成或下载 `.sha256` 文件 | 仅含导出文件名与整份 zip 的 SHA-256（公开校验值，不是凭据或 Token）；无 `.sha256` 下载链接；截图前清空 toast |
 | [10-package-load-failed.png](10-package-load-failed.png) | 加载失败详情（禅道入口被写坏后重启） | 「加载失败」徽章、包版本/来源、脱敏错误码 `package_load_failed` 与错误消息、导出资源包/重新安装/禁用包/卸载包入口；不显示动作与接入表单 | 错误消息为脱敏后可操作提示，不含数据目录/本机绝对路径/堆栈/凭据 |

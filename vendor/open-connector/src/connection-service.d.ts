@@ -8,6 +8,10 @@ import type { IProviderLoader } from "./providers/provider-loader.ts";
 export interface ConnectionSummary {
     id: string;
     service: string;
+    connectionName: string;
+    /** Whether this connection is selectable by MCP/HTTP; disabled connections remain in the console. */
+    enabled: boolean;
+    default: boolean;
     authType: AuthType;
     configured: boolean;
     /** Known credential state; token expiry alone does not require new consent when refresh is available. */
@@ -26,6 +30,7 @@ export interface ConnectionSummary {
 }
 /** Request body for local credential connections. */
 export interface ConnectWithCredentialInput {
+    connectionName?: string;
     values?: Record<string, unknown>;
     signal?: AbortSignal;
 }
@@ -51,6 +56,7 @@ export interface CredentialCheckResult {
 }
 export interface DisconnectedConnectionSummary {
     service: string;
+    connectionName: string;
     configured: false;
     /** What the disconnect did about the grant at the provider; see {@link OAuthRevocationOutcome}. */
     revoked: OAuthRevocationOutcome;
@@ -81,24 +87,28 @@ export declare class ConnectionService {
     private readonly onConnected?;
     constructor(input: ConnectionServiceOptions);
     listConnections(services?: ReadonlySet<string>): Promise<ConnectionSummary[]>;
-    private summarizeProviderConnection;
+    listConnectionsByService(service: string): Promise<ConnectionSummary[]>;
+    private summarizeProviderConnections;
     listAuthenticatedServices(services: string[]): Promise<string[]>;
-    getConnectionSummary(service: string): Promise<ConnectionSummary | undefined>;
-    resolveConnection(service: string): Promise<ResolvedConnection>;
-    getCredential(service: string): Promise<ResolvedCredential | undefined>;
-    forConnection(): Pick<ConnectionService, "getCredential">;
-    connectWithoutAuth(service: string): Promise<ConnectionSummary>;
+    getConnectionSummary(service: string, connectionName?: string): Promise<ConnectionSummary | undefined>;
+    resolveConnection(service: string, connectionName?: string): Promise<ResolvedConnection>;
+    getCredential(service: string, connectionName?: string): Promise<ResolvedCredential | undefined>;
+    forConnection(connectionName?: string): Pick<ConnectionService, "getCredential">;
+    private assertNamedConnection;
+    connectWithoutAuth(service: string, input?: { connectionName?: string }): Promise<ConnectionSummary>;
     connectWithApiKey(service: string, input: ConnectWithCredentialInput): Promise<ConnectionSummary>;
     connectWithCustomCredential(service: string, input: ConnectWithCredentialInput): Promise<ConnectionSummary>;
-    setOAuthCredential(service: string, credential: OAuthCredential, signal?: AbortSignal, retirementGeneration?: string): Promise<ConnectionSummary>;
-    getRetirementGeneration(service: string): Promise<string>;
+    setOAuthCredential(service: string, credential: OAuthCredential, connectionName?: string, signal?: AbortSignal, retirementGeneration?: string): Promise<ConnectionSummary>;
+    getRetirementGeneration(service: string, connectionName?: string): Promise<string>;
     prepareOAuthCredential(service: string, credential: OAuthCredential, signal?: AbortSignal): Promise<OAuthCredential>;
     private selectStoredConnection;
     getStoredConnection(id: string): Promise<StoredConnection>;
-    checkStoredConnection(service: string, signal?: AbortSignal): Promise<CredentialCheckResult>;
+    checkStoredConnection(service: string, connectionName?: string, signal?: AbortSignal): Promise<CredentialCheckResult>;
+    markHealth(service: string, connectionName?: string, errorCode?: string | null): Promise<boolean>;
+    setConnectionEnabled(service: string, connectionName: string | undefined, enabled: boolean): Promise<ConnectionSummary>;
     private saveCredential;
     connectionSaved(connectionId: string): Promise<void>;
-    disconnect(service: string, options?: DisconnectOptions): Promise<(ConnectionSummary & {
+    disconnect(service: string, connectionName?: string, options?: DisconnectOptions): Promise<(ConnectionSummary & {
         revoked: OAuthRevocationOutcome;
     }) | DisconnectedConnectionSummary>;
     revokeUnstoredCredential(service: string, credential: OAuthCredential): Promise<void>;
@@ -125,4 +135,5 @@ export declare class ConnectionService {
     private createDefaultAccountId;
     private createDefaultDisplayName;
 }
-export {};
+export declare function normalizeConnectionName(value?: string): string;
+export declare const defaultConnectionName: string;

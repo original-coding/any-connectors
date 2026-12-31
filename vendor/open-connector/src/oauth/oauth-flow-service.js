@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ConnectionError } from "../connection-error.js";
+import { normalizeConnectionName } from "../connection-service.js";
 import { providerFetch, withProviderHttpDispatchResult } from "../providers/provider-runtime.js";
 import { resolveOAuthClientSnapshot, resolveRequestedOAuthScopes } from "./oauth-client-config-service.js";
 import { readOAuthScopes } from "./oauth-scopes.js";
@@ -45,8 +46,9 @@ export class OAuthFlowService {
     }
     async prepareAuthorization(input) {
         const { service } = input;
+        const connectionName = normalizeConnectionName(input.connectionName);
         this.connections.assertProviderAvailable(service);
-        const retirementGeneration = await this.connections.getRetirementGeneration(service);
+        const retirementGeneration = await this.connections.getRetirementGeneration(service, connectionName);
         const auth = this.clientConfigs.getOAuthDefinition(service);
         const config = input.clientConfig
             ? this.resolveCustomClientConfig(service, input.clientConfig)
@@ -61,6 +63,7 @@ export class OAuthFlowService {
         const redirectUri = this.clientConfigs.expectedRedirectUri(service, config);
         const pending = {
             service,
+            connectionName,
             retirementGeneration,
             state,
             createdAt: now.toISOString(),
@@ -192,7 +195,7 @@ export class OAuthFlowService {
                 },
             };
             try {
-                await this.connections.setOAuthCredential(pending.service, oauthCredential, input.signal, pending.retirementGeneration);
+                await this.connections.setOAuthCredential(pending.service, oauthCredential, pending.connectionName, input.signal, pending.retirementGeneration);
             }
             catch (error) {
                 if (error instanceof ConnectionError && error.code === "connection_retired") {

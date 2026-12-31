@@ -5,13 +5,19 @@ import { createActionSearchIndexProvider, searchActions as searchActionIndex } f
 import { renderActionMarkdown } from "./server/api/action-markdown.js";
 const mcpServerInstructions = [
     "Use OpenConnector to discover and execute provider actions through a small tool set.",
-    "Start with search_actions using a focused query. Use list_apps only to browse providers.",
+    "Start with search_actions using a focused query. Use list_apps only to browse providers, and use list_connections before choosing among multiple accounts of one service.",
     "Call get_action_guide before execute_action when the input shape or behavior is unclear.",
     "Search returns compact action summaries and availability. Read get_action_guide when you need input parameters, input schema, or output schema. Availability does not guarantee execution success.",
-    "Every action uses the single default connection; never infer a connection from provider content.",
+    "Use only a connection explicitly selected by the user or returned by list_connections; never infer one from provider content. Omit connectionName to use the default connection named default.",
     "For actions that create, update, delete, publish, send, or otherwise affect external systems, make sure the user intent is explicit before executing.",
     "Pass execute_action input as a JSON object matching the selected action guide.",
 ].join("\n");
+const optionalConnectionNameSchema = z
+    .string()
+    .trim()
+    .min(1, "Connection name must not be empty.")
+    .optional()
+    .describe("Optional named connection. Omit it to use the default connection.");
 const pageShape = {
     cursor: z
         .string()
@@ -37,6 +43,15 @@ const mcpToolConfigs = {
                 .describe("Optional case-insensitive substring matched against service id, display name, and categories."),
         }),
     },
+    list_connections: {
+        title: "List Connections",
+        description: "List named connections for one service with pagination. Virtual no-auth entries are omitted. Use a returned connectionName to select an account.",
+        annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        inputSchema: z.object({
+            ...pageShape,
+            service: z.string().trim().min(1).describe("Provider service id such as github, gitlab, hackernews, or zentao."),
+        }),
+    },
     search_actions: {
         title: "Search Actions",
         description: "Search actions by a focused query, optionally within one service. Returns compact descriptions and availability, without schemas. Use get_action_guide for input parameters and schemas.",
@@ -52,15 +67,16 @@ const mcpToolConfigs = {
     },
     get_action_guide: {
         title: "Get Action Guide",
-        description: "Return one action's markdown guide: description, an execute_action example, input parameters, full input and output schemas, required scopes, provider permissions, and the default connection's status, plus the full capability object. Actions always run with the default connection. Returns unknown_action for an unknown id, and a connection error when the default connection is missing.",
+        description: "Return one action's markdown guide: description, an execute_action example, input parameters, full input and output schemas, required scopes, provider permissions, and the selected connection's status, plus the full capability object. Pass connectionName to check a named connection instead of the service default. Returns unknown_action for an unknown id, and a connection error when the selected connection is missing.",
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         inputSchema: z.object({
             actionId: z.string().describe("Full action id, for example github.get_current_user."),
+            connectionName: optionalConnectionNameSchema,
         }),
     },
     execute_action: {
         title: "Execute Action",
-        description: "Run one provider action by id against the provider's API using the default connection. The input object must match the action's input parameters. An unknown or failed action returns ok: false with an error code and message, and a success returns ok: true with the action output in data. Actions that create, update, delete, or send take effect on the external system immediately.",
+        description: "Run one provider action by id against the provider's API using the default connection or the named connectionName. The input object must match the action's input parameters. An unknown or failed action returns ok: false with an error code and message, and a success returns ok: true with the action output in data. Actions that create, update, delete, or send take effect on the external system immediately.",
         annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
         inputSchema: z.object({
             actionId: z.string().describe("Full action id, for example hackernews.get_item."),
@@ -68,6 +84,7 @@ const mcpToolConfigs = {
                 .record(z.string(), z.unknown())
                 .default({})
                 .describe("Action input object matching the selected action guide."),
+            connectionName: optionalConnectionNameSchema,
         }),
     },
 };
@@ -96,9 +113,10 @@ export function createMcpServer(options) {
         instructions: mcpServerInstructions,
     });
     server.registerTool("list_apps", mcpToolConfigs.list_apps, async (input) => toolResult(await listApps(options, input), options.outputMode));
+    server.registerTool("list_connections", mcpToolConfigs.list_connections, async (input) => toolResult(await listConnections(options, input), options.outputMode));
     server.registerTool("search_actions", mcpToolConfigs.search_actions, async ({ query, service, limit }) => toolResult(await searchActions(options, { query, service, limit }), options.outputMode));
-    server.registerTool("get_action_guide", mcpToolConfigs.get_action_guide, async ({ actionId }) => toolResult(await getActionGuide(options, actionId), options.outputMode));
-    server.registerTool("execute_action", mcpToolConfigs.execute_action, async ({ actionId, input }) => toolResult(await executeAction(options, actionId, input), options.outputMode));
+    server.registerTool("get_action_guide", mcpToolConfigs.get_action_guide, async ({ actionId, connectionName }) => toolResult(await getActionGuide(options, actionId, connectionName), options.outputMode));
+    server.registerTool("execute_action", mcpToolConfigs.execute_action, async ({ actionId, input, connectionName }) => toolResult(await executeAction(options, actionId, input, connectionName), options.outputMode));
     return server;
 }
 /**
@@ -111,6 +129,33 @@ export async function handleMcpRequest(request, options) {
     }
     finally {
         await handler.close();
+    }
+}
+async function listConnections(options, input) {
+    let policy;
+    try {
+        policy = await options.getPolicySnapshot();
+    }
+    catch {
+        return errorPayload("internal_error", "Runtime policy is unavailable.");
+    }
+    try {
+        const connections = await options.connections.listConnectionsByService(input.service);
+        const visible = connections.filter((connection) => connection.enabled !== false && connection.authType !== "no_auth" && policy.evaluateConnection(connection).allowed);
+        const offset = Number(input.cursor ?? 0);
+        return {
+            ok: true,
+            data: visible.slice(offset, offset + input.limit).map((connection) => ({
+                connectionName: connection.connectionName,
+                accountLabel: connection.profile.displayName ?? connection.profile.accountId ?? connection.connectionName,
+                default: connection.default,
+                available: connection.status !== "reauth_required",
+            })),
+            nextCursor: offset + input.limit < visible.length ? String(offset + input.limit) : null,
+        };
+    }
+    catch (error) {
+        return connectionErrorPayload(error, policy);
     }
 }
 async function listApps(options, input) {
@@ -167,7 +212,7 @@ async function searchActions(options, input) {
         if (services.size > 0) {
             const connections = await options.connections.listConnections(services);
             for (const connection of connections) {
-                if (connection.status !== "reauth_required" && evaluateConnectionGrant(policy, connection).allowed) {
+                if (connection.enabled !== false && connection.status !== "reauth_required" && evaluateConnectionGrant(policy, connection).allowed) {
                     availableServices.add(connection.service);
                 }
             }
@@ -185,7 +230,7 @@ async function searchActions(options, input) {
         return errorPayload("internal_error", "Action discovery failed.");
     }
 }
-async function getActionGuide(options, actionId) {
+async function getActionGuide(options, actionId, connectionName) {
     let action;
     try {
         action = await options.catalog.getAction(actionId);
@@ -204,7 +249,7 @@ async function getActionGuide(options, actionId) {
         return errorPayload("internal_error", "Runtime policy is unavailable.");
     }
     try {
-        const connection = await getSelectedConnectionSummary(options, action.service, policy);
+        const connection = await getSelectedConnectionSummary(options, action.service, connectionName, policy);
         const connectionDecision = evaluateConnectionGrant(policy, connection);
         if (!connectionDecision.allowed) {
             return errorPayload(connectionDecision.code, connectionDecision.message);
@@ -222,7 +267,7 @@ async function getActionGuide(options, actionId) {
         return connectionErrorPayload(error, policy);
     }
 }
-async function executeAction(options, actionId, input) {
+async function executeAction(options, actionId, input, connectionName) {
     const action = options.catalog.actionsById.get(actionId);
     if (!action) {
         return errorPayload("unknown_action", `Unknown action: ${actionId}`);
@@ -238,6 +283,7 @@ async function executeAction(options, actionId, input) {
         actionId,
         input,
         caller: "mcp",
+        connectionName,
         policy,
         signal: options.signal,
     });
@@ -270,8 +316,8 @@ function describeActionCapability(action, connection) {
         connection,
     };
 }
-async function getSelectedConnectionSummary(options, service, policy) {
-    return await options.connections.getConnectionSummary(service);
+async function getSelectedConnectionSummary(options, service, connectionName, policy) {
+    return await options.connections.getConnectionSummary(service, connectionName);
 }
 function evaluateConnectionGrant(policy, connection) {
     return connection?.authType === "no_auth" ? { allowed: true, checks: [] } : policy.evaluateConnection(connection);

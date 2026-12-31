@@ -15,7 +15,7 @@
 - **Provider 与包**：内置可选 Provider 固定为 `github`、`hackernews`、`wecom_bot`、`wecom_mcp`；
   支持 `customProviders` 注册、`getConnectorBuildOptions({ providers })` 按选定集合生成 catalog
   与迁移资产；KEEP Provider 源码与 catalog 与上游 1.12.1 逐字节一致。
-- **连接与凭据**：单连接默认连接；凭据本地加密保存、不回显、不写日志；保存前可执行 Provider
+- **连接与凭据**：同一连接器多命名连接，默认 `default`；连接可单独停用/启用，停用保留凭据且不出现在 MCP 列表/动作执行中；凭据本地加密保存、不回显、不写日志；保存前可执行 Provider
   凭据校验器。
 - **授权**：Provider OAuth 客户端配置（`PUT /api/oauth/configs/:service`，不回显 secret）、授权发起与
   `/oauth/callback`；自定义远端 MCP 的 no-auth / headers / OAuth。
@@ -23,7 +23,7 @@
 - **动作**：目录、搜索、详情、指南（`/api/actions/:actionId/agent.md`）与执行
   （`POST /v1/actions/:actionId`）；指南与 MCP `get_action_guide` 同源，含完整输入/输出 schema；
   执行结果无审计元数据。
-- **MCP**：`POST /mcp` 恰 4 个工具：`list_apps`、`search_actions`、`get_action_guide`、
+- **MCP**：`POST /mcp` 恰 5 个工具：`list_apps`、`list_connections`、`search_actions`、`get_action_guide`、
   `execute_action`；`GET /mcp/tools` 同源摘要；无 `resources`/`prompts`。
 - **HTTP / OpenAPI**：`/v1` 发现与动作链路、`/openapi.json` 恰 23 条目标路径、单 Token 鉴权与
   回环访问。

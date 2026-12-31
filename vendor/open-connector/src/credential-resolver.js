@@ -103,7 +103,7 @@ export class CredentialResolver {
         });
     }
     async refreshOAuthCredential(connection, credential, refresher) {
-        const selected = await this.store.get(connection.service);
+        const selected = await this.store.getById(connection.id);
         if (this.disconnectingConnections.has(connection.id)) {
             throw new ConnectionError("connection_changed", "The connection is being disconnected.");
         }
@@ -140,7 +140,7 @@ export class CredentialResolver {
         for (let attempt = 0; attempt < OAUTH_REFRESH_PERSIST_ATTEMPTS; attempt++) {
             if (await this.store.updateCredential(target, true))
                 return target.credential;
-            const current = await this.store.get(service);
+            const current = await this.store.getById(id);
             if (current?.id !== id ||
                 current.credential.authType !== "oauth2" ||
                 current.credential.refreshToken !== spent.refreshToken ||

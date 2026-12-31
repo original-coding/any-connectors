@@ -108,6 +108,27 @@ test("Provider 保存凭据定期检查：失效显示连接异常，恢复后�
     const recovered = (await ctx.json("/api/connectors/gitlab")).data.connection;
     assert.equal(recovered.healthErrorCode, undefined);
     assert.ok(recovered.healthCheckedAt);
+
+    // 停用后跳过后台检查，凭据保留且不再以该连接提供服务。
+    const disabled = await ctx.json("/api/connectors/gitlab/connection", {
+      method: "PATCH", body: { enabled: false },
+    });
+    assert.equal(disabled.response.status, 200, JSON.stringify(disabled.data));
+    assert.equal(disabled.data.enabled, false);
+    await waitStatus("not_configured");
+    const disabledBefore = (await ctx.json("/api/connectors/gitlab")).data.connection;
+    fake.invalidate();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const disabledAfter = (await ctx.json("/api/connectors/gitlab")).data.connection;
+    assert.equal(disabledAfter.enabled, false);
+    assert.equal(disabledAfter.healthCheckedAt, disabledBefore.healthCheckedAt, "停用连接不应被后台健康检查更新");
+    assert.equal(disabledAfter.healthErrorCode, undefined);
+    const enabled = await ctx.json("/api/connectors/gitlab/connection", {
+      method: "PATCH", body: { enabled: true },
+    });
+    assert.equal(enabled.response.status, 200, JSON.stringify(enabled.data));
+    assert.equal(enabled.data.enabled, true);
+    await waitStatus("error");
   } finally { fake.restore(); await ctx.cleanup(); await fake.close(); }
 });
 

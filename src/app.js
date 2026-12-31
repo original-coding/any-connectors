@@ -108,8 +108,8 @@ function isForwardableControlPlanePath(method, pathname) {
   if (pathname === "/api/providers") return method === "GET";
   if (isServicePath(pathname, /^\/api\/providers\/([^/]+)$/)) return method === "GET";
   if (pathname === "/api/connections") return method === "GET";
-  if (isServicePath(pathname, /^\/api\/connections\/([^/]+)$/)) return method === "PUT" || method === "DELETE";
-  // Runtime/OpenAPI accept only GET on the collection and PUT/DELETE on an item.
+  if (isServicePath(pathname, /^\/api\/connections\/([^/]+)$/)) return method === "PUT" || method === "PATCH" || method === "DELETE";
+  // Runtime/OpenAPI accept only GET on the collection and PUT/PATCH/DELETE on an item.
   if (pathname === "/api/oauth/configs") return method === "GET";
   if (isServicePath(pathname, /^\/api\/oauth\/configs\/([^/]+)$/)) return method === "PUT" || method === "DELETE";
   if (pathname === "/api/oauth/authorizations") return method === "POST";
@@ -273,8 +273,25 @@ export class App {
       const rest = connector[2] || "";
       if (method === "GET" && rest === "") return json(await this.connectors.detail(service));
       if (method === "PUT" && rest === "connection") return json(await this.connectors.saveConnection(service, await this.readJson(request)));
+      if (method === "POST" && rest === "connection/check") {
+        const body = await this.readJson(request, true);
+        const connectionName = typeof body.connectionName === "string" && body.connectionName.trim()
+          ? body.connectionName.trim()
+          : (url.searchParams.get("connectionName") || undefined);
+        return json(await this.connectors.checkConnection(service, connectionName));
+      }
+      if (method === "PATCH" && rest === "connection") {
+        const body = await this.readJson(request, true);
+        if (typeof body.enabled !== "boolean") return adminError(400, "invalid_input", "enabled 必须是布尔值。");
+        return json(await this.connectors.setConnectionEnabled(service, body.connectionName, body.enabled));
+      }
       if (method === "DELETE" && rest === "connection") {
-        return json(await this.connectors.deleteConnection(service));
+        const contentType = request.headers.get("content-type") || "";
+        const body = contentType.includes("application/json") ? await this.readJson(request, true) : {};
+        const connectionName = typeof body.connectionName === "string" && body.connectionName.trim()
+          ? body.connectionName.trim()
+          : (url.searchParams.get("connectionName") || undefined);
+        return json(await this.connectors.deleteConnection(service, connectionName));
       }
       if (method === "PUT" && rest === "oauth/config") return json(await this.connectors.saveOAuthConfig(service, await this.readJson(request)));
       if (method === "POST" && rest === "oauth/start") return json(await this.connectors.startOAuth(service, await this.readJson(request, true)));
@@ -282,7 +299,7 @@ export class App {
       if (method === "POST" && rest === "disable") return json(await this.connectors.disableConnector(service));
       if (method === "POST" && rest === "sync") return json(await this.connectors.syncMcpService(service));
       if (method === "POST" && rest === "test") return json(await this.connectors.syncMcpService(service, { test: true }));
-      if (method === "POST" && rest === "scan" && service === "wecom_bot") return json(await this.wecomScan.startScan());
+      if (method === "POST" && rest === "scan" && service === "wecom_bot") return json(await this.wecomScan.startScan(await this.readJson(request, true)));
       const scan = /^scan\/([^/]+)$/.exec(rest);
       if (method === "GET" && scan && service === "wecom_bot") return json(await this.wecomScan.poll(decodePathSegment(scan[1]) ?? ""));
     }

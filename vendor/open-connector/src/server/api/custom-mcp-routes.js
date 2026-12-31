@@ -24,7 +24,9 @@ export function createCustomMcpRoutes({ mcp, connections, publicOrigin }) {
         const service = context.req.param("service");
         mcp.get(service);
         const connection = await connections.resolveConnection(service);
-        return context.json(await mcp.sync(service, connection.credential, context.req.raw.signal));
+        const result = await mcp.sync(service, connection.credential, context.req.raw.signal);
+        await connections.markHealth(service, connection.summary?.connectionName ?? "default", result.syncError ? "mcp_sync_failed" : null);
+        return context.json(result);
     });
     app.delete("/:service", async (context) => {
         await mcp.delete(context.req.param("service"));

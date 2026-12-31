@@ -9,6 +9,7 @@ export type ExecutionTarget = {
 interface ResolveExecutionTargetInput {
     connections: Pick<ConnectionService, "getConnectionSummary" | "resolveConnection">;
     service: string;
+    connectionName?: string;
     operation: "action";
     actionId?: string;
     policy?: ActionPolicySnapshot;
